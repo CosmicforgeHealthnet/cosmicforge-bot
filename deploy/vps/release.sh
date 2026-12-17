@@ -31,6 +31,12 @@ trap 'exit 130' INT
 
 previous="$(cat "$STATE/current_tag")"
 valid_tag "$previous"
+active_second_worker="$("$DOCKER" ps -q --filter label=com.docker.compose.project=cosmicforge-trading \
+  --filter label=com.docker.compose.service=bot-trading-assigned)"
+if [ -n "$active_second_worker" ]; then
+  echo "Refused: a second trading worker is running on this project"
+  exit 2
+fi
 # Check the host's actual mounts before creating any replacement container.
 for pair in postgres:/var/lib/postgresql/data:pg-data bot-trading:/var/lib/cosmicforge:runtime-state; do
   IFS=: read -r service destination volume <<< "$pair"

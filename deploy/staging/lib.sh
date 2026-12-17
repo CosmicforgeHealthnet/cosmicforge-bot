@@ -185,6 +185,10 @@ stop_trading_service() {  # TAG SERVICE OUTGOING: graceful stop (SIGTERM, GRACE_
     echo "WARNING: $svc did not drain cleanly ($outcome). Its lease is taken over by the replacement, which"
     echo "recovers unknown submissions by read-back before it submits anything; review $STATE/logs." ;;
   esac
+  if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+    case "$outcome" in DRAINED|NOT_RUNNING|EXITED_ON_SIGTERM) ;; *) return 1 ;; esac
+    [ "$quiesce" != unclean ] || return 1
+  fi
 }
 
 release_gate() {  # TAG SERVICE: ask the trading process itself; print the verdict; return the gate's status
@@ -263,10 +267,10 @@ wait_vps_health() {
   done
 }
 
-roll_trading() {  # TAG OUTGOING: drain and replace each trading process in turn, each through the release gate
-  local tag="$1" outgoing="$2" svc
+roll_trading() {  # TAG OUTGOING [DRAINED]: replace each trading process and run its release gate
+  local tag="$1" outgoing="$2" drained="${3:-}" svc
   for svc in "${TRADING_SERVICES[@]}"; do
-    stop_trading_service "$tag" "$svc" "$outgoing" || return 1
+    if [ "$svc" != "$drained" ]; then stop_trading_service "$tag" "$svc" "$outgoing" || return 1; fi
     compose_at "$tag" up -d --no-deps "$svc" || { echo "$svc ($tag) did not start"; return 1; }
     wait_release_ready "$tag" "$svc" || return 1
   done

@@ -130,14 +130,16 @@ wait_database_ready "$NEW_TAG"
 
 # 3. backup (restore point)
 PHASE=backup
-compose_at "$NEW_TAG" exec -T postgres pg_dump -U cosmicforge -Fc cosmicforge > "$BACKUPS/platform-$STAMP.dump"
-test -s "$BACKUPS/platform-$STAMP.dump"
+backup_id="$STAMP"
+if [ "${DEPLOY_VPS:-0}" = 1 ]; then backup_id="$RUN_ID"; fi
+compose_at "$NEW_TAG" exec -T postgres pg_dump -U cosmicforge -Fc cosmicforge > "$BACKUPS/platform-$backup_id.dump"
+test -s "$BACKUPS/platform-$backup_id.dump"
 if [ "$PREV_TAG" != none ]; then
   # a one-off container on the runtime volume: works whether or not the trading container is up
   compose_at "$PREV_TAG" run --rm --no-deps -T bot-trading python /srv/cosmicforge/scripts/backup_trading_db.py \
     --output-dir /var/lib/cosmicforge/backups --keep 14 --compress
 fi
-(cd "$BACKUPS" && sha256sum "platform-$STAMP.dump") | tee "$STATE/backup-$STAMP.sha256"
+(cd "$BACKUPS" && sha256sum "platform-$backup_id.dump") | tee "$STATE/backup-$backup_id.sha256"
 
 # 4. migrate with the new image
 PHASE=migrate
@@ -165,12 +167,17 @@ if [ "${DEPLOY_VPS:-0}" = 1 ]; then vps_require_current_main "$NEW_TAG"; fi
 
 # 6. API tier
 PHASE=api
+drained=
+if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$PREV_TAG"; then
+  stop_trading_service "$NEW_TAG" bot-trading "$PREV_TAG"
+  drained=bot-trading
+fi
 archive_logs "$NEW_TAG" "$PREV_TAG" "${API_SERVICES[@]}"
 compose_at "$NEW_TAG" up -d --no-deps "${API_SERVICES[@]}"
 
 # 7 + 8. trading processes, one at a time, each through the release gate; then the health check
 PHASE=trading
-if ! roll_trading "$NEW_TAG" "$PREV_TAG"; then
+if ! roll_trading "$NEW_TAG" "$PREV_TAG" "$drained"; then
   FINISHED=1; code=0
   reject_release "release gate refused $NEW_TAG" || code=$?
   exit "$code"

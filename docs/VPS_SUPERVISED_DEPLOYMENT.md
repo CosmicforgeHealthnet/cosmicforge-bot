@@ -52,8 +52,8 @@ for file in request-release.sh queue-release.sh release.sh; do
   rm "$bundle/vps/$file.new"
 done
 # Restrict access to host-side logs, state and backups without replacing their contents.
-chown root:root /var/lib/cosmicforge-trading "$state" /var/backups/cosmicforge-trading
-chmod 0700 /var/lib/cosmicforge-trading "$state" /var/backups/cosmicforge-trading
+chown root:root /var/lib/cosmicforge-trading "$state"
+chmod 0700 /var/lib/cosmicforge-trading "$state"
 ```
 
 The existing `trading.env` remains the source of credentials and bot configuration. Keep its database connection string pointing at `postgres:5432/cosmicforge`. The user API requires the existing shared `SECRET_KEY` and `CREDENTIAL_KEY` to satisfy the production validators. Verify the encryption key matches the stored records before proceeding. The launcher validates production settings before the swap. If a staged setting conflicts with the production runtime, stop and review the specific conflict. Existing account settings, risk parameters and risk strategies are outside this cutover.
@@ -91,11 +91,7 @@ printf 'deny all;\n' | sudo tee /etc/nginx/cosmicforge-trading/admin-allowlist.i
 sudoedit /etc/nginx/cosmicforge-trading/admin-allowlist.inc
 ```
 
-Add the actual office or VPN CIDRs as `allow CIDR;` lines before `deny all;`. Use the direct trusted gateway address as the source for that ACL. If an existing trusted load balancer fronts Nginx, ensure its verified client-address configuration applies to these vhosts. In the TLS server block for the user API add `include /etc/nginx/cosmicforge-trading/user.inc;`. In the admin API TLS server block add `include /etc/nginx/cosmicforge-trading/admin.inc;`. These are dedicated API hostnames. Keep all other vhosts, default routes and listeners. For a gateway other than host Nginx, translate these fragments into that gateway's configuration, including its access controls, KYC upload limit and unbuffered SSE. A gateway running inside a container needs an existing trusted path to the host loopback upstreams. Verify it before cutover.
-
-```bash
-sudo nginx -t && sudo systemctl reload nginx
-```
+Add the actual office or VPN CIDRs as `allow CIDR;` lines before `deny all;`. Use the direct trusted gateway address as the source for that ACL. If an existing trusted load balancer fronts Nginx, ensure its verified client-address configuration applies to these vhosts. In the TLS server block for the user API add `include /etc/nginx/cosmicforge-trading/user.inc;`. In the admin API TLS server block add `include /etc/nginx/cosmicforge-trading/admin.inc;`. These are dedicated API hostnames. Keep all other vhosts, default routes and listeners. For a gateway other than host Nginx, translate these fragments into that gateway's configuration, including its access controls, KYC upload limit and unbuffered SSE. A gateway running inside a container needs an existing trusted path to the host loopback upstreams. Verify it before cutover. Leave the new API vhosts inactive until the internal acceptance check passes.
 
 ## 3. Set up the Actions-only SSH identity
 
@@ -176,9 +172,10 @@ curl -fsS http://127.0.0.1:18100/health
 
 Confirm `DEPLOYED`, release verdict `READY`, and infrastructure health `HEALTHY`. The supervisor, ownership lease, completed cycle, disk, market collection and the exact code revision are mandatory. Existing broker accounts must reconcile with fresh reads. An empty stack can pass without an account or a first CATI decision. An existing stale decision or unhealthy market collector blocks acceptance. The application rejects broker mutations, including reduce-only orders and cancels, during this acceptance phase. Ensure existing exposure has independent venue-side protection before moving to this mode.
 
-Check TLS, CORS and ACLs before directing browser traffic to the new Vercel builds. Run the admin CORS request from the allowlisted network, then verify the admin hostname returns 403 from outside it.
+Enable the dedicated API vhosts after the internal acceptance check passes. Check TLS, CORS and ACLs before directing browser traffic to the new Vercel builds. Run the admin CORS request from the allowlisted network, then verify the admin hostname returns 403 from outside it.
 
 ```bash
+sudo nginx -t && sudo systemctl reload nginx
 curl -si -X OPTIONS https://api.example.com/api/v1/auth/csrf \
   -H 'Origin: https://app.example.com' -H 'Access-Control-Request-Method: GET'
 curl -si -X OPTIONS https://admin-api.example.com/admin-api/api/admin/dashboard/summary \
