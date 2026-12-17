@@ -186,6 +186,7 @@ _add("PROTECTION_STATE_UNKNOWN_OPERATOR_REVIEW", CRITICAL, "Protection could not
 
 # ── order submission gates ───────────────────────────────────────────────────
 _add("DEMO_ORDER_SUBMISSION_DISABLED", BLOCKED, "Demo order submission is switched off on this server.", "Operator enables it after the safety tests pass.")
+_add("BROKER_MUTATIONS_DISABLED", BLOCKED, "Broker orders and changes are paused during infrastructure acceptance.", "Wait for the operator to complete acceptance.")
 _add("LIVE_ORDER_SUBMISSION_DISABLED", BLOCKED, "Live order submission is disabled (Step 1).", "Not available yet.")
 _add("ORDER_SUBMISSION_DISABLED", BLOCKED, "Order submission is disabled on this server.", "Operator configuration.")
 _add("CATI_ENTRY_AUTHORITY_REQUIRED", BLOCKED, "An order was attempted outside the engine's entry authority and refused.", "No customer action; operator review.")
