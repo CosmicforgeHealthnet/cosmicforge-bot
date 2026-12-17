@@ -168,6 +168,7 @@ services:
     command: ["sh", "-c", "while true; do python scripts/vps_health_check.py --url http://bot-trading:8000 || true; sleep 120; done"]
     depends_on: [bot-trading]
     restart: unless-stopped
+    healthcheck: {disable: true}
 
   # The operations tick (Section H Step 8.5): alert evaluators over the platform and runtime databases, escalation
   # and delivery, every 60 s, as a long-running loop. Ownership is a lease in the platform database (fencing token,

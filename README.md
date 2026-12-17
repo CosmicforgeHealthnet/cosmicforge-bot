@@ -16,6 +16,8 @@ Legacy note: the old tracked `backend/` and `frontend/` roots were split into `b
 
 Running the trading backend unattended on a server (systemd service, database backup, health check, upgrade and rollback): [docs/VPS_TRADING_DEPLOYMENT.md](docs/VPS_TRADING_DEPLOYMENT.md). Deployment artifacts live in `deploy/`.
 
+For the existing Docker VPS, see the [supervised infrastructure acceptance and CI deployment runbook](docs/VPS_SUPERVISED_DEPLOYMENT.md).
+
 # Backend Reference
 ## Folder Structure
 ```text

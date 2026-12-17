@@ -1,0 +1,7 @@
+#!/bin/bash
+# Forced SSH command. Never evaluate SSH_ORIGINAL_COMMAND.
+set -euo pipefail
+export LC_ALL=C
+request=${SSH_ORIGINAL_COMMAND:-}
+[[ "$request" =~ ^deploy\ ([0-9a-f]{40})\ ([1-9][0-9]{0,18})\ ([1-9][0-9]{0,8})$ ]] || exit 2
+printf '%s %s %s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" | /usr/bin/sudo -n /usr/local/lib/cosmicforge-trading/vps/queue-release.sh

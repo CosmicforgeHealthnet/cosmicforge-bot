@@ -38,14 +38,23 @@ NEW_TAG="${1:?usage: deploy.sh <image-tag>}"
 # shellcheck source=lib.sh
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 valid_tag "$NEW_TAG" || { echo "invalid image tag: $NEW_TAG"; exit 2; }
-PREV_TAG="$(cat "$STATE/current_tag" 2>/dev/null || echo none)"
 exec > >(tee -a "$STATE/deploy-$RUN_ID.log") 2>&1
-acquire_lock "deploy $PREV_TAG -> $NEW_TAG"
+acquire_lock "deploy $NEW_TAG"
+PREV_TAG="$(cat "$STATE/current_tag" 2>/dev/null || echo none)"
+if ! valid_tag "$PREV_TAG"; then echo "Invalid current_tag"; release_lock; exit 2; fi
 PHASE=preflight
 FINISHED=0
 
 reject_release() {  # the release failed after the swap began: back to the release it replaced
   local why="$1" rc=0 serving
+  if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$PREV_TAG"; then
+    if stop_vps_release "$NEW_TAG"; then
+      record_result deploy REJECTED_NO_SAFE_BASELINE "$PHASE" "$PREV_TAG" "$NEW_TAG" none "$why; verdict $LAST_VERDICT"
+      return 13
+    fi
+    record_result deploy ROLLBACK_FAILED "$PHASE" "$PREV_TAG" "$NEW_TAG" unknown "$why; application shutdown failed"
+    return 12
+  fi
   if [ "$PREV_TAG" = none ]; then
     echo "$why. There is no previous release: $NEW_TAG is left as started and NOT accepted (operator decision)."
     record_result deploy REJECTED_NO_PREVIOUS "$PHASE" none "$NEW_TAG" "$NEW_TAG" "$why; verdict $LAST_VERDICT"
@@ -63,6 +72,9 @@ reject_release() {  # the release failed after the swap began: back to the relea
     2|3|9) serving="$NEW_TAG" ;;                                     # refused before it changed anything
     *) serving="$(cat "$STATE/current_tag" 2>/dev/null || echo unknown)" ;;
   esac
+  if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+    if stop_vps_release "$NEW_TAG"; then serving=none; else serving=unknown; fi
+  fi
   record_result deploy ROLLBACK_FAILED "$PHASE" "$PREV_TAG" "$NEW_TAG" "$serving" "$why; rollback exit $rc"
   return 12
 }
@@ -95,6 +107,8 @@ on_exit() {  # every way out of this script records an outcome
   exit "$code"
 }
 trap 'on_exit $? "$BASH_COMMAND"' EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 
 echo "deploy $PREV_TAG -> $NEW_TAG at $STAMP (run $RUN_ID)"
 
@@ -103,6 +117,9 @@ compose_at "$NEW_TAG" config -q
 IMAGES=()
 for svc in bot-trading "${API_SERVICES[@]}"; do image_of "$svc"; IMAGES+=("cosmicforge/$REPLY:$NEW_TAG"); done
 if [ "$PREV_TAG" != none ]; then IMAGES+=("cosmicforge/bot-backend:$PREV_TAG"); fi
+if [ "${DEPLOY_VPS:-0}" = 1 ] && vps_accepted "$PREV_TAG"; then
+  IMAGES+=("cosmicforge/user-backend:$PREV_TAG" "cosmicforge/admin-backend:$PREV_TAG")
+fi
 "$DOCKER" image inspect "${IMAGES[@]}" >/dev/null
 RANGE="$(schema_range "$NEW_TAG")"
 echo "new image schema range: $RANGE"
@@ -124,17 +141,27 @@ fi
 
 # 4. migrate with the new image
 PHASE=migrate
-compose_at "$NEW_TAG" run --rm migrate
+if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+  [ "$PREV_TAG" != none ] || { echo "Existing deployment state is required"; exit 2; }
+  schema_compatible "$PREV_TAG"
+  previous_range="$(schema_range "$PREV_TAG")"
+  previous_max="$("$PY" -c 'import json,sys; print(json.loads(sys.argv[1])["app_schema_max"])' "$previous_range")"
+  compose_at "$NEW_TAG" run --rm --no-deps -T migrate python -m shared_lib.persistence.sql check-upgrade --app-max "$previous_max"
+fi
+run_migration "$NEW_TAG"
 
 # 5. can the previous image still run on this schema?
 PHASE=compat
+if [ "${DEPLOY_VPS:-0}" = 1 ]; then schema_compatible "$NEW_TAG"; fi
 if [ "$PREV_TAG" != none ]; then
   if schema_compatible "$PREV_TAG"; then
     echo "rollback path: REDEPLOY of $PREV_TAG is schema-compatible" | tee "$STATE/rollback-mode"
   else
     echo "rollback path: RESTORE REQUIRED (previous image incompatible with migrated schema)" | tee "$STATE/rollback-mode"
+    if [ "${DEPLOY_VPS:-0}" = 1 ]; then exit 3; fi
   fi
 fi
+if [ "${DEPLOY_VPS:-0}" = 1 ]; then vps_require_current_main "$NEW_TAG"; fi
 
 # 6. API tier
 PHASE=api
@@ -154,8 +181,11 @@ if ! strict_health_check "$NEW_TAG"; then
   reject_release "post-deploy health check failed" || code=$?
   exit "$code"
 fi
-echo "$PREV_TAG" > "$STATE/previous_tag"
-echo "$NEW_TAG" > "$STATE/current_tag"
+if [ "$PREV_TAG" != "$NEW_TAG" ]; then write_state previous_tag "$PREV_TAG"; fi
+write_state current_tag "$NEW_TAG"
+if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$NEW_TAG"; then
+  printf '%s\n' "$NEW_TAG" >> "$STATE/vps-accepted-tags"
+fi
 PHASE=done
 record_result deploy DEPLOYED done "$PREV_TAG" "$NEW_TAG" "$NEW_TAG" "verdict $LAST_VERDICT"
 echo "deployed $NEW_TAG"

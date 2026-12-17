@@ -44,7 +44,8 @@ def _verdict(verdict: str, reason: str, **detail: Any) -> Dict[str, Any]:
 
 def evaluate(http_status: Optional[int], body: Any, *, emergency_status: Optional[int] = None,
              require_supervised: bool = False, expect_role: str = "trading",
-             lease_optional: bool = False) -> Dict[str, Any]:
+             lease_optional: bool = False, acceptance: bool = False,
+             expect_revision: Optional[str] = None) -> Dict[str, Any]:
     """The verdict for one readiness answer. ``http_status`` None/0 means the process did not answer at all."""
     if not http_status:
         return _verdict(NOT_READY, "NO_ANSWER")
@@ -53,6 +54,8 @@ def evaluate(http_status: Optional[int], body: Any, *, emergency_status: Optiona
                         http_status=http_status)
     if body.get("live_system_gate") is True:
         return _verdict(UNSAFE, "LIVE_ORDER_GATE_OPEN_ON_STAGING", http_status=http_status)
+    if acceptance and body.get("demo_system_gate") is True:
+        return _verdict(UNSAFE, "DEMO_ORDER_GATE_OPEN_DURING_ACCEPTANCE", http_status=http_status)
     role = body.get("process_role")
     if role != expect_role:
         return _verdict(NOT_READY, f"PROCESS_ROLE_{str(role).upper()}", http_status=http_status)
@@ -60,10 +63,17 @@ def evaluate(http_status: Optional[int], body: Any, *, emergency_status: Optiona
     state = runtime.get("state") if isinstance(runtime, dict) else None
     if http_status != 200:
         return _verdict(NOT_READY, f"HTTP_{http_status}", http_status=http_status, runtime_state=state)
+    if acceptance and (body.get("live_system_gate") is not False or body.get("demo_system_gate") is not False
+                       or body.get("broker_mutations_disabled") is not True):
+        return _verdict(UNSAFE, "BROKER_MUTATION_LOCK_UNVERIFIED", http_status=http_status)
+    if expect_revision and body.get("runtime_revision") != expect_revision:
+        return _verdict(NOT_READY, "RUNTIME_REVISION_MISMATCH", http_status=http_status)
+    if acceptance and emergency_status is None:
+        return _verdict(NOT_READY, "EMERGENCY_STATUS_UNVERIFIED", http_status=http_status)
     if emergency_status is not None and emergency_status not in EMERGENCY_SERVED:
         return _verdict(NOT_READY, f"EMERGENCY_ROUTES_NOT_SERVED_HTTP_{emergency_status}", http_status=http_status)
     if not isinstance(runtime, dict):
-        if require_supervised:
+        if require_supervised or acceptance:
             return _verdict(NOT_READY, "RUNTIME_UNSUPERVISED", http_status=http_status)
         return _verdict(READY_UNSUPERVISED, "NON_PRODUCTION_PROFILE_NO_SUPERVISOR_NO_BROKER_RECONCILIATION",
                         http_status=http_status)
@@ -91,6 +101,8 @@ def main(argv=None) -> int:
     ap.add_argument("--expect-role", default="trading")
     ap.add_argument("--lease-optional", action="store_true",
                     help="multi-worker topology: the runtime-owner lease is held by ONE of the trading processes")
+    ap.add_argument("--acceptance", action="store_true", help="require explicit evidence of closed order gates")
+    ap.add_argument("--expect-revision", help="require the exact tested Git revision")
     a = ap.parse_args(argv)
     raw = sys.stdin.read()
     try:
@@ -99,7 +111,7 @@ def main(argv=None) -> int:
         body = None
     result = evaluate(a.http_status, body, emergency_status=a.emergency_status,
                       require_supervised=a.require_supervised, expect_role=a.expect_role,
-                      lease_optional=a.lease_optional)
+                      lease_optional=a.lease_optional, acceptance=a.acceptance, expect_revision=a.expect_revision)
     print(json.dumps(result, sort_keys=True))
     return EXIT[result["verdict"]]
 

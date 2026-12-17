@@ -604,3 +604,21 @@ def test_every_failure_is_a_non_zero_exit_so_systemd_alerts(tmp_path, monkeypatc
     code, used = run_offsite(monkeypatch, tmp_path / "empty", {"BACKUP_ENCRYPTION_RECIPIENT": "age1q",
                                                               "BACKUP_RCLONE_REMOTE": "b2:b/c"})
     assert code == offsite.EXIT_NO_BACKUP and used.calls == []
+
+
+def test_acceptance_requires_supervision_and_closed_mutation_gate_without_broker_accounts():
+    health = healthy()
+    health.update(status="degraded", discovered_accounts=0, synced_accounts=0, demo_system_gate=False,
+                  process_role="trading", broker_mutations_disabled=True)
+    health["trading"].update(latest_decision=None, auto_trading_enabled_accounts=0)
+    health["runtime"]["scheduler"]["cycles_completed"] = 1
+    assert verdict(health, acceptance=True, expect_revision=health["runtime_revision"])[0] == 0
+    assert verdict(health)[0] == 2
+
+    health["broker_mutations_disabled"] = False
+    assert verdict(health, acceptance=True)[1]["broker_mutations_disabled"] == "FAIL"
+    health["broker_mutations_disabled"] = True
+    health["runtime"]["state"] = "FAILING"
+    assert verdict(health, acceptance=True)[1]["runtime_supervisor"] == "FAIL"
+    health["discovered_accounts"] = 1
+    assert verdict(health, acceptance=True)[1]["broker_sync"] == "FAIL"

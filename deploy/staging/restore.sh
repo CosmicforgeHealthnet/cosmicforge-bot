@@ -24,6 +24,10 @@ TAG="${2:?usage: restore.sh <platform-dump> <image-tag> --confirm}"
 [ "${3:-}" = "--confirm" ] || { echo "add --confirm"; exit 2; }
 # shellcheck source=lib.sh
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$TAG"; then
+  echo "REFUSED: $TAG has no supervised VPS acceptance record"
+  exit 2
+fi
 valid_tag "$TAG" || { echo "invalid image tag: $TAG"; exit 2; }
 CURRENT="$(cat "$STATE/current_tag" 2>/dev/null || true)"
 exec > >(tee -a "$STATE/restore-$RUN_ID.log") 2>&1
@@ -77,8 +81,8 @@ compose_at "$TAG" exec -T postgres sh -c 'dropdb -U cosmicforge --force cosmicfo
 compose_at "$TAG" exec -T postgres pg_restore -U cosmicforge -d cosmicforge < "$DUMP"
 
 PHASE=migrate
-compose_at "$TAG" run --rm migrate
-compose_at "$TAG" run --rm migrate python -m shared_lib.persistence.sql status
+run_migration "$TAG"
+run_migration "$TAG" python -m shared_lib.persistence.sql status
 schema_compatible "$TAG" || refuse "$TAG cannot run on the restored schema; the stack stays stopped"
 
 PHASE=start
@@ -92,6 +96,10 @@ for svc in "${TRADING_SERVICES[@]}"; do
     FINISHED=1; exit 4
   fi
 done
+if [ "${DEPLOY_VPS:-0}" = 1 ] && ! strict_health_check "$TAG"; then
+  stop_vps_release "$TAG"
+  refuse "restored stack failed VPS health verification"
+fi
 PHASE=done
 record_result restore RESTORED done "${CURRENT:-unknown}" "$TAG" "$TAG" "from $(basename "$DUMP"); verdict $LAST_VERDICT"
 echo "restored from $DUMP on $TAG. The go-live gate re-checks the ledger against the revocation anchor; protection"

@@ -1,0 +1,76 @@
+# Overlay on deploy/staging/docker-compose.staging.yml. Keep the existing
+# project and volume identities. Only the two gateway upstreams publish ports.
+x-vps-env: &vps-env
+  APP_ENV: PRODUCTION
+  RUNTIME_ENV: PRODUCTION
+  API_ENV: PRODUCTION
+  UI_ENV: PRODUCTION
+  ENVIRONMENT_NAME: production
+  DATABASE_ROLE: production
+  EXECUTION_MODE: live
+  LIVE_ORDER_SUBMISSION_ENABLED: "false"
+  DEMO_ORDER_SUBMISSION_ENABLED: ${VPS_DEMO_ENABLED:-false}
+  BROKER_MUTATIONS_DISABLED: ${VPS_ACCEPTANCE:-true}
+  API_DOCS_ENABLED: "false"
+
+services:
+  bot-trading:
+    environment: *vps-env
+  bot-api:
+    environment: *vps-env
+  user-backend:
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5))['database_reachable'] is True"]
+    environment:
+      <<: *vps-env
+      # The trading role owns SSE/runtime and emergency endpoints.
+      BOT_BACKEND_URL: http://bot-trading:8000
+      # Required by the shared production validator; the portal does not select strategies.
+      STRATEGY_NAME: RESIDUAL_MOMENTUM_PORTFOLIO_TOP1
+      AUTH_COOKIE_DOMAIN: ""
+      AUTH_COOKIE_SECURE: "true"
+      FORWARDED_ALLOW_IPS: ${VPS_GATEWAY_BRIDGE_IP:?set the existing Docker bridge gateway}
+  admin-backend:
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5))['database_reachable'] is True"]
+    environment:
+      <<: *vps-env
+      BOT_BACKEND_URL: http://bot-api:8000
+      USER_BACKEND_URL: http://user-backend:8000
+    # The admin backend verifies the host-only cookie issued by user-backend
+    # on the admin gateway hostname.
+  user-frontend:
+    profiles: [vps-unused]
+  admin-frontend:
+    profiles: [vps-unused]
+  healthcheck:
+    env_file: !reset []
+    environment:
+      VPS_ACCEPTANCE: ${VPS_ACCEPTANCE:-true}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    command:
+      - sh
+      - -c
+      - |
+        mode=--require-demo
+        if [ "$$VPS_ACCEPTANCE" = true ]; then mode=--acceptance; fi
+        while true; do
+          python scripts/vps_health_check.py --url http://bot-trading:8000 --expect-revision "$$BUILD_VERSION" "$$mode" || true
+          sleep 120
+        done
+    healthcheck:
+      disable: false
+      # Probes the trading service over Docker DNS, with the same checks as deploy.
+      test: ["CMD-SHELL", "mode=--require-demo; if [ \"$$VPS_ACCEPTANCE\" = true ]; then mode=--acceptance; fi; python scripts/vps_health_check.py --url http://bot-trading:8000 --expect-revision \"$$BUILD_VERSION\" \"$$mode\""]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 180s
+  ops-tick:
+    environment: *vps-env

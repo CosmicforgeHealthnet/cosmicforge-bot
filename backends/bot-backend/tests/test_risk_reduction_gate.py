@@ -129,3 +129,15 @@ def test_the_endpoint_check_still_applies_to_risk_reducing_mutations(switched_of
     with pytest.raises(ValueError, match="BROKER_ENVIRONMENT_MISMATCH"):
         require_broker_mutation_permission("DELETE", "/fapi/v1/order", environment="DEMO", broker="binance",
                                            base_url=url("binance", "live"), payload={"orderId": 1})
+
+
+@pytest.mark.parametrize("environment", ["DEMO", "LIVE"])
+def test_acceptance_blocks_risk_reduction_but_allows_reads(monkeypatch, environment):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "BROKER_MUTATIONS_DISABLED", True)
+    assert risk_reduction_gate(environment)["enabled"] is False
+    require_broker_mutation_permission("GET", "/fapi/v1/order", environment=environment)
+    for method, payload in (("DELETE", None), ("POST", {"reduceOnly": True})):
+        with pytest.raises(PermissionError, match="BROKER_MUTATIONS_DISABLED"):
+            require_broker_mutation_permission(method, "/fapi/v1/order", environment=environment, payload=payload)
