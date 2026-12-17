@@ -556,6 +556,7 @@ def health_summary(db):
     """Public aggregate truth; no credentials or private account identifiers."""
     accounts = status(db)["accounts"]
     summary = {"broker_execution_scope": "ACCOUNT_SCOPED", "strategy": FAMILY,
+        "broker_mutations_disabled": settings.BROKER_MUTATIONS_DISABLED,
         "demo_system_gate": order_submission_gate("demo")["enabled"],
         "live_system_gate": order_submission_gate("live")["enabled"],
         "discovered_accounts": len(accounts),

@@ -30,6 +30,7 @@ STATE="${DEPLOY_STATE_DIR:-$STAGING_DIR/.deploy-state}"
 BACKUPS="${DEPLOY_BACKUP_DIR:-$STAGING_DIR/backups}"
 COMPOSE=("$DOCKER" compose -f "$STAGING_DIR/docker-compose.staging.yml")
 if [ -n "${DEPLOY_COMPOSE_OVERRIDE:-}" ]; then COMPOSE+=(-f "$DEPLOY_COMPOSE_OVERRIDE"); fi
+if [ "${DEPLOY_VPS:-0}" = 1 ]; then COMPOSE+=(--env-file /dev/null); fi
 read -r -a API_SERVICES <<< "${DEPLOY_API_SERVICES:-bot-api user-backend admin-backend user-frontend admin-frontend}"
 TRADING_SERVICES=(bot-trading)
 case ",${COMPOSE_PROFILES:-}," in *,multi-worker,*) TRADING_SERVICES+=(bot-trading-assigned) ;; esac
@@ -50,9 +51,20 @@ mkdir -p "$STATE" "$STATE/logs" "$BACKUPS"
 
 valid_tag() { [[ "${1:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; }
 
+vps_accepted() {
+  grep -Fxq -- "$1" "$STATE/vps-accepted-tags" 2>/dev/null
+}
+
+stop_vps_release() {
+  local tag="$1" rc=0
+  stop_trading_service "$tag" bot-trading "$tag" || rc=1
+  compose_at "$tag" stop -t 30 "${API_SERVICES[@]}" healthcheck ops-tick || rc=1
+  return "$rc"
+}
+
 image_of() {  # compose service -> image repository, in REPLY (no subshell)
   case "$1" in
-    bot-api|bot-trading|bot-trading-assigned|healthcheck|migrate) REPLY=bot-backend ;;
+    bot-api|bot-trading|bot-trading-assigned|healthcheck|migrate|ops-tick) REPLY=bot-backend ;;
     *) REPLY="$1" ;;
   esac
 }
@@ -72,8 +84,16 @@ schema_compatible() {  # schema_compatible RANGE_TAG: can RANGE_TAG's image run 
   range="$(schema_range "$1")" || return 1
   bounds="$("$PY" -c 'import json, sys; r = json.loads(sys.argv[1]); print(int(r["app_schema_min"]), int(r["app_schema_max"]))' \
     "$range")" || return 1
-  compose_at "$1" run --rm migrate python -m shared_lib.persistence.sql check-compat \
+  run_migration "$1" python -m shared_lib.persistence.sql check-compat \
     --app-min "${bounds% *}" --app-max "${bounds#* }"
+}
+
+run_migration() {
+  local tag="$1"; shift
+  local opts=()
+  # PostgreSQL is already running. A Compose dependency start can recreate it.
+  if [ "${DEPLOY_VPS:-0}" = 1 ]; then opts+=(--no-deps -T); fi
+  compose_at "$tag" run --rm "${opts[@]}" migrate "$@"
 }
 
 record_result() {  # operation status phase from_tag to_tag serving_tag [detail]
@@ -83,9 +103,21 @@ keys = ("operation", "status", "phase", "from_tag", "to_tag", "serving_tag", "de
 d = dict(zip(keys, sys.argv[1:]))
 d["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 print(json.dumps(d, sort_keys=True))' "$@")"
-  printf '%s\n' "$line" > "$STATE/last_result.json"
+  write_state last_result.json "$line"
   printf '%s\n' "$line" >> "$STATE/history.jsonl"
   echo "result: $line"
+}
+
+write_state() {
+  printf '%s\n' "$2" > "$STATE/.$1-$RUN_ID"
+  mv -fT "$STATE/.$1-$RUN_ID" "$STATE/$1"
+}
+
+vps_require_current_main() {
+  local tip
+  tip="$(/usr/sbin/runuser -u cftrading -- /usr/bin/git -C /opt/cosmicforge-trading/repo \
+    ls-remote --exit-code git@github.com:CosmicforgeHealthnet/cosmicforge-bot.git refs/heads/main)" || return 1
+  [[ "$tip" == "$1"$'\t'refs/heads/main ]] || { echo "Refused: $1 is no longer the main tip"; return 1; }
 }
 
 acquire_lock() {  # one deploy / rollback / restore at a time; deploy.sh hands its lock to the rollback it runs
@@ -106,7 +138,14 @@ release_lock() { if [ "$LOCK_OWNED" = 1 ]; then rm -rf "$STATE/lock"; LOCK_OWNED
 
 wait_database_ready() {  # TAG: PostgreSQL started (never recreated here) and accepting connections
   local deadline=$((SECONDS + DB_TIMEOUT_S))
-  compose_at "$1" up -d --no-recreate postgres
+  if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+    local cid
+    cid="$(compose_at "$1" ps -aq postgres)" || return 1
+    [ -n "$cid" ] || { echo "Existing PostgreSQL container missing"; return 1; }
+    "$DOCKER" start "$cid" >/dev/null || return 1
+  else
+    compose_at "$1" up -d --no-recreate postgres
+  fi
   until compose_at "$1" exec -T postgres pg_isready -U cosmicforge -d cosmicforge >/dev/null 2>&1; do
     if [ "$SECONDS" -ge "$deadline" ]; then echo "PostgreSQL not accepting connections within ${DB_TIMEOUT_S}s"; return 1; fi
     sleep "$POLL_S"
@@ -123,7 +162,7 @@ archive_logs() {  # TAG LABEL SERVICE...: keep outgoing containers' logs; a recr
 stop_trading_service() {  # TAG SERVICE OUTGOING: graceful stop (SIGTERM, GRACE_S) and a record of how it ended
   local tag="$1" svc="$2" outgoing="$3" ids id out code oom outcome="NOT_RUNNING" log quiesce=not_logged
   ids="$(compose_at "$tag" ps -q "$svc" 2>/dev/null || true)"
-  compose_at "$tag" stop -t "$GRACE_S" "$svc" || true
+  compose_at "$tag" stop -t "$GRACE_S" "$svc" || return 1
   for id in $ids; do
     out="$("$DOCKER" inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' "$id" 2>/dev/null || echo "unknown false")"
     code="${out%% *}"; oom="${out##* }"
@@ -146,6 +185,10 @@ stop_trading_service() {  # TAG SERVICE OUTGOING: graceful stop (SIGTERM, GRACE_
     echo "WARNING: $svc did not drain cleanly ($outcome). Its lease is taken over by the replacement, which"
     echo "recovers unknown submissions by read-back before it submits anything; review $STATE/logs." ;;
   esac
+  if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+    case "$outcome" in DRAINED|NOT_RUNNING|EXITED_ON_SIGTERM) ;; *) return 1 ;; esac
+    [ "$quiesce" != unclean ] || return 1
+  fi
 }
 
 release_gate() {  # TAG SERVICE: ask the trading process itself; print the verdict; return the gate's status
@@ -160,6 +203,7 @@ release_gate() {  # TAG SERVICE: ask the trading process itself; print the verdi
     [[ "$ecode" =~ ^[0-9]{3}$ ]] && args+=(--emergency-status "$ecode")
   fi
   [ "${DEPLOY_REQUIRE_SUPERVISED:-0}" = 1 ] && args+=(--require-supervised)
+  [ "${DEPLOY_VPS:-0}" = 1 ] && args+=(--acceptance --expect-revision "$tag")
   # several trading processes: exactly one holds the runtime-owner lease, not necessarily this one
   [ "${#TRADING_SERVICES[@]}" -gt 1 ] && args+=(--lease-optional)
   printf '%s' "$body" | "$PY" "$STAGING_DIR/release_gate.py" --http-status "$code" ${args[@]+"${args[@]}"}
@@ -179,7 +223,11 @@ wait_release_ready() {  # TAG SERVICE: until the release gate accepts, or the de
   done
 }
 
-strict_health_check() {  # TAG: the full production health check, gating only when DEPLOY_STRICT_HEALTH_CHECK=1
+strict_health_check() {  # TAG: gate VPS releases on all long-running services and the trading report
+  if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+    wait_vps_health "$1"
+    return
+  fi
   local rc=0
   compose_at "$1" exec -T bot-trading python /srv/cosmicforge/scripts/vps_health_check.py \
     --url http://127.0.0.1:8000 --json > "$STATE/health-check-$RUN_ID.json" 2>&1 || rc=$?
@@ -191,14 +239,44 @@ strict_health_check() {  # TAG: the full production health check, gating only wh
   fi
 }
 
-roll_trading() {  # TAG OUTGOING: drain and replace each trading process in turn, each through the release gate
-  local tag="$1" outgoing="$2" svc
+wait_vps_health() {
+  local tag="$1" deadline=$((SECONDS + READY_TIMEOUT_S)) svc expected count cid desired_image healthy
+  while :; do
+    healthy=1
+    for svc in bot-trading bot-api user-backend admin-backend healthcheck ops-tick; do
+      image_of "$svc"
+      desired_image="$("$DOCKER" image inspect -f '{{.Id}}' "cosmicforge/$REPLY:$tag")" || return 1
+      expected=1; [ "$svc" != bot-api ] || expected=2
+      count=0
+      for cid in $(compose_at "$tag" ps -q "$svc"); do
+        count=$((count + 1))
+        [ "$("$DOCKER" inspect -f '{{.Image}} {{.State.Health.Status}}' "$cid")" = "$desired_image healthy" ] || healthy=0
+      done
+      [ "$count" = "$expected" ] || healthy=0
+    done
+    if [ "$healthy" = 1 ] && compose_at "$tag" exec -T healthcheck python scripts/vps_health_check.py \
+      --url http://bot-trading:8000 --acceptance --expect-revision "$tag" --json > "$STATE/health-check-$RUN_ID.json" &&
+      compose_at "$tag" exec -T user-backend curl -fsS --max-time 10 http://bot-trading:8000/health >/dev/null &&
+      compose_at "$tag" exec -T admin-backend curl -fsS --max-time 10 http://bot-api:8000/health >/dev/null &&
+      compose_at "$tag" exec -T admin-backend curl -fsS --max-time 10 http://user-backend:8000/health >/dev/null
+    then
+      return 0
+    fi
+    [ "$SECONDS" -lt "$deadline" ] || { compose_at "$tag" ps; echo "VPS health verification timed out"; return 1; }
+    sleep "$POLL_S"
+  done
+}
+
+roll_trading() {  # TAG OUTGOING [DRAINED]: replace each trading process and run its release gate
+  local tag="$1" outgoing="$2" drained="${3:-}" svc
   for svc in "${TRADING_SERVICES[@]}"; do
-    stop_trading_service "$tag" "$svc" "$outgoing"
+    if [ "$svc" != "$drained" ]; then stop_trading_service "$tag" "$svc" "$outgoing" || return 1; fi
     compose_at "$tag" up -d --no-deps "$svc" || { echo "$svc ($tag) did not start"; return 1; }
     wait_release_ready "$tag" "$svc" || return 1
   done
   compose_at "$tag" up -d --no-deps healthcheck || { echo "healthcheck ($tag) did not start"; return 1; }
-  # the operations tick (alerting): not gating -- a second ticker only waits on the platform-database lease
-  compose_at "$tag" up -d --no-deps ops-tick || echo "WARNING ops-tick ($tag) did not start"
+  if ! compose_at "$tag" up -d --no-deps ops-tick; then
+    [ "${DEPLOY_VPS:-0}" != 1 ] || return 1
+    echo "WARNING ops-tick ($tag) did not start"
+  fi
 }

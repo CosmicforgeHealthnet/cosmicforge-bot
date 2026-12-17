@@ -21,12 +21,12 @@ set -euo pipefail
 # shellcheck source=lib.sh
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 # deploy.sh names the release it is rolling back FROM (its current_tag still names the accepted one)
+acquire_lock "rollback"
 CURRENT="${ROLLBACK_FROM_TAG:-$(cat "$STATE/current_tag" 2>/dev/null || true)}"
 TARGET="${1:-$(cat "$STATE/previous_tag" 2>/dev/null || true)}"
-[ -n "$TARGET" ] && [ "$TARGET" != none ] || { echo "no rollback target recorded"; exit 2; }
-valid_tag "$TARGET" || { echo "invalid image tag: $TARGET"; exit 2; }
+[ -n "$TARGET" ] && [ "$TARGET" != none ] || { echo "no rollback target recorded"; release_lock; exit 2; }
+valid_tag "$TARGET" || { echo "invalid image tag: $TARGET"; release_lock; exit 2; }
 exec > >(tee -a "$STATE/rollback-$RUN_ID.log") 2>&1
-acquire_lock "rollback ${CURRENT:-?} -> $TARGET"
 PHASE=compat
 FINISHED=0
 
@@ -46,6 +46,11 @@ on_exit() {
 trap 'on_exit $? "$BASH_COMMAND"' EXIT
 
 echo "rollback ${CURRENT:-?} -> $TARGET at $STAMP (run $RUN_ID)"
+if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$TARGET"; then
+  echo "REFUSED: $TARGET has no supervised VPS acceptance record"
+  record_result rollback REFUSED_BASELINE compat "${CURRENT:-unknown}" "$TARGET" "${CURRENT:-unknown}"
+  FINISHED=1; exit 2
+fi
 "$DOCKER" image inspect "cosmicforge/bot-backend:$TARGET" >/dev/null
 if ! schema_compatible "$TARGET"; then
   echo "REFUSED: $TARGET cannot run on the current schema. Use restore.sh with the pre-deploy backup."
@@ -57,15 +62,17 @@ fi
 PHASE=api
 archive_logs "$TARGET" "${CURRENT:-unknown}" "${API_SERVICES[@]}"
 compose_at "$TARGET" up -d --no-deps "${API_SERVICES[@]}"
-echo "$TARGET" > "$STATE/current_tag"     # from here on the stack runs the target, accepted or not
+if [ "${DEPLOY_VPS:-0}" != 1 ]; then write_state current_tag "$TARGET"; fi
 
 PHASE=trading
-if ! roll_trading "$TARGET" "${CURRENT:-unknown}"; then
+if ! roll_trading "$TARGET" "${CURRENT:-unknown}" ||
+   { [ "${DEPLOY_VPS:-0}" = 1 ] && ! strict_health_check "$TARGET"; }; then
   echo "rolled-back trading process did not pass the release gate: page the operations owner"
   record_result rollback ROLLED_BACK_NOT_READY trading "${CURRENT:-unknown}" "$TARGET" "$TARGET" \
     "verdict $LAST_VERDICT"
   FINISHED=1; exit 4
 fi
+write_state current_tag "$TARGET"
 PHASE=done
 record_result rollback ROLLED_BACK done "${CURRENT:-unknown}" "$TARGET" "$TARGET" "verdict $LAST_VERDICT"
 echo "rolled back to $TARGET"

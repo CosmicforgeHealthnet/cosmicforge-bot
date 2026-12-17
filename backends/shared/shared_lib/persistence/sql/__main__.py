@@ -3,6 +3,7 @@
     python -m shared_lib.persistence.sql status     [--url URL]
     python -m shared_lib.persistence.sql migrate    [--url URL] [--target N]
     python -m shared_lib.persistence.sql check-compat --app-min N --app-max M [--url URL]
+    python -m shared_lib.persistence.sql check-upgrade --app-max M [--url URL]
     python -m shared_lib.persistence.sql rollback   --to N [--url URL] --i-have-a-backup
 
 ``--url`` defaults to ``PLATFORM_DATABASE_URL`` (then ``DATABASE_URL``). Output is one JSON object; the exit status
@@ -27,7 +28,7 @@ APP_SCHEMA_MIN = APP_SCHEMA_MAX = max(m.version for m in all_migrations())
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m shared_lib.persistence.sql")
-    ap.add_argument("command", choices=["status", "migrate", "check-compat", "rollback", "build-range"])
+    ap.add_argument("command", choices=["status", "migrate", "check-compat", "check-upgrade", "rollback", "build-range"])
     ap.add_argument("--url")
     ap.add_argument("--target", type=int)
     ap.add_argument("--to", type=int)
@@ -56,6 +57,18 @@ def main(argv=None) -> int:
             print(json.dumps({"ok": True, "applied": r.applied, "version": r.final_version,
                               "durations_ms": r.durations_ms}))
             return 0
+        if a.command == "check-upgrade":
+            if a.app_max is None:
+                ap.error("check-upgrade needs --app-max")
+            done = applied(db)
+            migrations = {m.version: m for m in all_migrations()}
+            changed = sorted(v for v, (_, checksum, _) in done.items()
+                             if v in migrations and migrations[v].checksum() != checksum)
+            irreversible = sorted(v for v, m in migrations.items()
+                                  if v not in done and v > a.app_max and m.irreversible)
+            print(json.dumps({"ok": not (changed or irreversible), "changed": changed,
+                              "irreversible_pending": irreversible}))
+            return 3 if changed or irreversible else 0
         if a.command == "check-compat":
             if a.app_min is None or a.app_max is None:
                 ap.error("check-compat needs --app-min and --app-max")

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Run with CI's disposable staging env and password file.
+set -euo pipefail
+cd "$(dirname "$0")/../staging"
+export STAGING_ENV_FILE="$PWD/staging.env" POSTGRES_PASSWORD_FILE="$PWD/secrets/postgres_password"
+export VPS_GATEWAY_BRIDGE_IP=172.17.0.1 COMPOSE_PROFILES=
+compose=(docker compose -f docker-compose.staging.yml -f ../vps/compose.yml --env-file /dev/null)
+"${compose[@]}" config --format json |
+  python3 -c '
+import json, sys
+config = json.load(sys.stdin)
+services = config["services"]
+ports = {
+    name: [(p["host_ip"], p["published"]) for p in spec["ports"]]
+    for name, spec in services.items() if spec.get("ports")
+}
+assert ports == {
+    "user-backend": [("127.0.0.1", "18000")],
+    "admin-backend": [("127.0.0.1", "18100")],
+}, ports
+assert set(services) == {"postgres", "migrate", "bot-api", "bot-trading", "user-backend",
+                         "admin-backend", "healthcheck", "ops-tick"}
+for service in ("bot-trading", "bot-api", "user-backend", "admin-backend", "ops-tick"):
+    env = services[service]["environment"]
+    assert env["APP_ENV"] == "PRODUCTION"
+    assert env["BROKER_MUTATIONS_DISABLED"] == "true"
+    for flag in ("LIVE_ORDER_SUBMISSION_ENABLED", "DEMO_ORDER_SUBMISSION_ENABLED"):
+        assert env[flag] == "false"
+assert services["user-backend"]["environment"]["BOT_BACKEND_URL"] == "http://bot-trading:8000"
+assert services["admin-backend"]["environment"]["BOT_BACKEND_URL"] == "http://bot-api:8000"
+assert services["admin-backend"]["environment"]["USER_BACKEND_URL"] == "http://user-backend:8000"
+probe = services["healthcheck"]["healthcheck"]
+assert not probe.get("disable") and "http://bot-trading:8000" in probe["test"][1]
+assert set(config["volumes"]) == {"pg-data", "runtime-state", "golive-anchor"}
+'
+# Validate real production settings in the built images with synthetic secrets.
+if [ "${1:-}" = --validate-images ]; then
+  for service in bot-trading user-backend admin-backend; do
+    "${compose[@]}" run --rm --no-deps -T \
+      -e SECRET_KEY=synthetic-ci-95mcFY48HYuxgeSaPCQYZp16 \
+      -e CREDENTIAL_KEY=synthetic-ci-WuYuCukiD37DA7NT8gnVzq32 \
+      "$service" python -c \
+      'from app.core.config import settings; settings.assert_production_secrets(); assert settings.production and settings.BROKER_MUTATIONS_DISABLED'
+  done
+fi

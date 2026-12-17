@@ -41,7 +41,7 @@ def collect_runtime_baseline(
     environment_name: str | None = None,
 ) -> dict[str, Any]:
     """Return the identity of this process. Safe to call more than once."""
-    revision = _git("rev-parse", "HEAD")
+    revision = _git("rev-parse", "HEAD") or os.getenv("BUILD_VERSION")
     branch = _git("rev-parse", "--abbrev-ref", "HEAD")
     dirty = _git("status", "--porcelain")
 

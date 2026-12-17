@@ -48,12 +48,15 @@ class ProductionSettings(BaseSettings):
     FALLBACK_ENGINE_ENABLED: bool = False
     LIVE_ORDER_SUBMISSION_ENABLED: bool = False
     DEMO_ORDER_SUBMISSION_ENABLED: bool = False
+    BROKER_MUTATIONS_DISABLED: bool = False
     #: Step 1.5: subscription entitlements gate operations only when true. The
     #: Stripe integration stays installed either way (shared_lib.billing.enforcement).
     BILLING_ENFORCED: bool = False
 
     @model_validator(mode="after")
     def validate_production_profile(self):
+        if self.BROKER_MUTATIONS_DISABLED and (self.DEMO_ORDER_SUBMISSION_ENABLED or self.LIVE_ORDER_SUBMISSION_ENABLED):
+            raise ValueError("BROKER_MUTATIONS_DISABLED requires both order switches off")
         if self.APP_ENV != "PRODUCTION":
             return self
         expected = {"RUNTIME_ENV": "PRODUCTION", "CATI_MODE": "LIVE",
@@ -183,6 +186,9 @@ def risk_reduction_gate(environment):
     The answer carries ``risk_reduction_only=True`` in that case; ``reason`` stays the switch's own reason, which
     is what every risk-increasing order is refused with."""
     gate = dict(order_submission_gate(environment))
+    from app.core.config import settings
+    if settings.BROKER_MUTATIONS_DISABLED:
+        return {**gate, "enabled": False, "risk_reduction_only": False, "reason": "BROKER_MUTATIONS_DISABLED"}
     if gate["enabled"]:
         return {**gate, "risk_reduction_only": False}
     if gate["environment"] == "LIVE":
@@ -216,6 +222,9 @@ def require_broker_mutation_permission(method: str, path: str = "", *, environme
                                        broker: str = "", base_url: str = "", client=None, payload=None) -> None:
     if method.upper() in {"GET", "HEAD", "OPTIONS"}:
         return
+    from app.core.config import settings
+    if settings.BROKER_MUTATIONS_DISABLED:
+        raise PermissionError("BROKER_MUTATIONS_DISABLED")
     # Step 5.2 (bot backend): while the broker cycle processes an account under its durable assignment, every
     # mutation must be made with that account's client and the assignment must still verify (AssignmentLost
     # before the request leaves). Outside an account fence this adds nothing. It only ever refuses.
@@ -225,7 +234,6 @@ def require_broker_mutation_permission(method: str, path: str = "", *, environme
         require_transport = None
     if require_transport is not None:
         require_transport(client)
-    from app.core.config import settings
     if settings.production:
         # Unbound legacy transports retain the conservative real-money gate.
         env = environment or (endpoint_environment(broker, base_url) if broker and base_url else "LIVE")
