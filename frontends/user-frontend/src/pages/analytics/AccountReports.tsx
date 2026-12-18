@@ -233,9 +233,13 @@ export function AccountReports() {
           )}
         </section>
       </div>
-      <ReportExplorer key={account.id+days} id={account.id} days={days}/>
+      <ReportExplorer
+        key={`reports:${account.id}:${days}`}
+        id={account.id}
+        days={days}
+      />
       <EquityCurve
-        key={account.id + days}
+        key={`equity:${account.id}:${days}`}
         brokerAccountId={account.id}
         defaultDays={days}
       />

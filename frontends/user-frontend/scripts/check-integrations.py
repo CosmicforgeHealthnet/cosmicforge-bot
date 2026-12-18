@@ -141,7 +141,26 @@ with sync_playwright() as pw:
         expect(button("Report unavailable. Retry")).to_be_visible()
         expect(page.get_by_label("Reporting account")).to_have_value("other")
         expect(table).to_have_count(0)
-        print(theme,"14 reports, pagination, insufficient observations and account isolation passed",flush=True)
+        # Sibling charts must never share React keys. A collision used to leave
+        # detached report controls and stale values after repeated switches.
+        report_selector = page.get_by_label("Detailed report")
+        account_selector = page.get_by_label("Reporting account")
+        expect(report_selector).to_have_count(1)
+        for _ in range(5):
+            account_selector.select_option("review")
+            expect(table).to_contain_text("Peak equity")
+            expect(report_selector).to_have_count(1)
+            account_selector.select_option("other")
+            expect(button("Report unavailable. Retry")).to_be_visible()
+            expect(report_selector).to_have_count(1)
+            expect(table).to_have_count(0)
+        account_selector.select_option("review")
+        expect(table).to_contain_text("Peak equity")
+        for period in ("7","90","365","30"):
+            page.get_by_label("Report period").select_option(period)
+            expect(table).to_contain_text("Peak equity")
+            expect(report_selector).to_have_count(1)
+        print(theme,"14 reports, pagination, insufficient observations, repeated account and period isolation passed",flush=True)
         goto("portfolio")
         page.get_by_text("Check risk percentages",exact=True).click()
         for field in ["portfolio_risk_pct","per_trade_risk_pct","max_margin_usage_pct","max_drawdown_pct","daily_loss_limit_pct"]:
