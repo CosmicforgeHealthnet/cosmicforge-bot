@@ -4,6 +4,37 @@ This is a one-time handover of the existing Ubuntu VPS. Use the existing reposit
 
 **Stop on any failed check.** These blocks assume PowerShell 7.4+ (`pwsh` on Windows), GitHub CLI, OpenSSH and an existing trusted administrative SSH session. Keep the PowerShell window open. Use a second window for the VPS. Run Linux sections in the same root Bash session unless indicated. Never paste secret material into chat, terminal history or logs. Do not use any command to submit, change or cancel orders.
 
+## Run the read-only inventory first
+
+Use an existing administrator session or the VPS provider console. The inventory never installs credentials, restarts services, changes a gateway, executes a migration or contacts a broker. The Git fetch below updates only repository objects and FETCH_HEAD. It runs under the existing read-only outbound identity. The audit prints statuses, the recorded revision and public fingerprints only. Never share raw logs, key data, env files or tokens.
+
+Get the exact successful main push SHA and run ID from the Actions run. Compare the audit script digest to the trusted copy in that revision. Run this in the existing root Bash session.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  read -rp 'Verified main SHA: ' sha
+  read -rp 'Successful main run ID: ' run
+  read -rp 'Independent SHA256 of deploy/vps/audit-host.py: ' digest
+  [[ "$sha" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[1-9][0-9]{0,18}$ && "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 1
+  repo=/opt/cosmicforge-trading/repo
+  git_cf() {
+    runuser -u cftrading -- env GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10' \
+      git -c core.hooksPath=/dev/null -C "$repo" "$@"
+  }
+  git_cf fetch -q --no-tags --no-recurse-submodules git@github.com:CosmicforgeHealthnet/cosmicforge-bot.git refs/heads/main
+  test "$(git_cf rev-parse --verify 'FETCH_HEAD^{commit}')" = "$sha"
+  file=$(mktemp /root/cftradex-audit.XXXXXXXX)
+  trap 'unlink "$file"' EXIT
+  git_cf show "$sha:deploy/vps/audit-host.py" > "$file"
+  printf '%s  %s\n' "$digest" "$file" | sha256sum --check --status
+  python3 -I -B "$file" "$sha" "$run"
+)
+```
+
+A missing check is never permission to replace a credential. Resolve REVIEW or UNAVAILABLE results only for the affected component. An older installation may lack the bundle and supervised service counts. The audit checks loopback sshd policy, standard Ubuntu sudo output and Docker settings. Confirm any source-specific SSH policy, the host fingerprint through an independent trusted channel, the actual venue protection and live runtime evidence separately. A verified Git fetch proves read access only. Do not copy its key into Actions. Check existing GitHub settings using section 1 before making changes.
+
 ## 1. Confirm the existing GitHub settings in PowerShell
 
 ```powershell
@@ -525,6 +556,8 @@ fi
 Put approved office or VPN CIDRs as `allow CIDR;` lines before `deny all;`. Use the real client address at the gateway. If a trusted proxy terminates traffic upstream, confirm its existing verified-client-IP configuration before relying on the ACL.
 
 ## 11. Check the live gateway and publish through CI
+
+For already provisioned portals, run `python3 -I deploy/vps/publish_portals.py --check-public` from the exact checkout outside the admin network. Run `python3 -I deploy/vps/publish_portals.py --check-admin` from an approved network. Neither mode publishes, submits credentials or needs a Vercel token. The public check fetches the served JavaScript, validates production API addresses, then verifies unauthenticated gateway behavior. The admin check confirms CSRF, CORS and anonymous session and dashboard rejection. Successful deployment and promotion automatically repeat the public checks. If either portal has never been published, validate the API checks below before first publication. Test authorized sessions and MFA separately.
 
 Run the admin checks from the allowlisted network and again from outside it. Use the existing authorized SSH session where its network is allowed.
 

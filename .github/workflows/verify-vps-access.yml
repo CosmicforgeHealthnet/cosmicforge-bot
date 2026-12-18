@@ -13,6 +13,8 @@ jobs:
     steps:
       - name: Authenticate without queuing a release
         env:
+          AUTO_DISABLED: ${{ vars.VPS_AUTO_DEPLOY == 'false' }}
+          PUBLICATION_DISABLED: ${{ vars.CFTRADEX_PUBLISH_PORTALS == 'false' }}
           VPS_HOST: ${{ vars.VPS_HOST }}
           VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
@@ -20,7 +22,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$VPS_HOST" == 77.216.185.254 ]]
-          : "${VPS_DEPLOY_KEY:?}" "${VPS_KNOWN_HOSTS:?}"
+          echo "Deployment explicitly disabled: $AUTO_DISABLED"
+          echo "Portal publication explicitly disabled: $PUBLICATION_DISABLED"
+          missing=0
+          if [[ -z "$VPS_DEPLOY_KEY" ]]; then echo "::error::VPS_DEPLOY_KEY unavailable"; missing=1; fi
+          if [[ -z "$VPS_KNOWN_HOSTS" ]]; then echo "::error::VPS_KNOWN_HOSTS unavailable"; missing=1; fi
+          (( missing == 0 ))
           umask 077
           dir="$(mktemp -d "$RUNNER_TEMP/cf-check.XXXXXXXX")"
           trap 'rm -rf -- "$dir"' EXIT

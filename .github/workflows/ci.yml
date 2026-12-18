@@ -465,4 +465,4 @@ jobs:
       run: |
         set -euo pipefail
         : "${VERCEL_TOKEN:?}"
-        python3 -I deploy/vps/publish_portals.py
+        python3 -I deploy/vps/publish_portals.py --publish
