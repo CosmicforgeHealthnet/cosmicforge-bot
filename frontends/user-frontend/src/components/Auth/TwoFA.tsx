@@ -21,8 +21,8 @@ export function TwoFASetup({ onComplete }: { onComplete: () => void }) {
             const data = await api.setup2FA();
             setSetupData(data);
             setStep("verify");
-        } catch (err: any) {
-            setError(err?.message || "Failed to initialize 2FA setup");
+        } catch (err) {
+            setError((err instanceof Error && err.message) || "Failed to initialize 2FA setup");
         } finally {
             setLoading(false);
         }

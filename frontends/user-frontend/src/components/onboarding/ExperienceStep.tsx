@@ -60,7 +60,7 @@ export function ExperienceStep({ onNext, isLoading, defaultValue }: ExperienceSt
     );
 }
 
-function ExperienceCard({ title, description, icon: Icon, value, color, borderColor, bgGradient, onSelect, isLoading, isSelected }: any) {
+function ExperienceCard({ title, description, icon: Icon, value, color, borderColor, bgGradient, onSelect, isLoading, isSelected }: {value:string;title:string;description:string;icon:import("lucide-react").LucideIcon;color:string;isSelected?:boolean;isLoading:boolean;borderColor:string;bgGradient:string;onSelect:(value:string)=>void}) {
     return (
         <button
             onClick={() => onSelect(value)}

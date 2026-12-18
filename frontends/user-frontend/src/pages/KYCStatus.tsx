@@ -6,7 +6,7 @@ import { api } from "@/api/client";
 export default function KYCStatus() {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
-    const [statusData, setStatusData] = useState<any>(null);
+    const [statusData, setStatusData] = useState<import("@/api/contracts").VerificationChecklist|null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -22,8 +22,8 @@ export default function KYCStatus() {
                     // The intro page is the index route of /dashboard/kyc.
                     navigate("/dashboard/kyc");
                 }
-            } catch (e: any) {
-                setError(e.message || "Failed to load status");
+            } catch (e) {
+                setError((e instanceof Error && e.message) || "Failed to load status");
             } finally {
                 setLoading(false);
             }
@@ -39,8 +39,8 @@ export default function KYCStatus() {
             // Refresh status
             const data = await api.kycGetChecklist();
             setStatusData(data);
-        } catch (e: any) {
-            setError(e.message || "Failed to submit for review");
+        } catch (e) {
+            setError((e instanceof Error && e.message) || "Failed to submit for review");
         } finally {
             setIsSubmitting(false);
         }
@@ -95,7 +95,7 @@ export default function KYCStatus() {
                             completed = isApproved;
                         } else {
                             // Find matching step in checklist
-                            const checkStep = checklist.find((s: any) => s.step === step.stepKey);
+                            const checkStep = checklist.find((s) => s.step === step.stepKey);
                             if (checkStep) {
                                 completed = checkStep.is_complete;
                                 // If this step is not complete but previous ones are, it's active
@@ -175,7 +175,7 @@ export default function KYCStatus() {
                     {/* Status Timeline / Checklist */}
                     <div className="bg-secondary rounded-xl p-6 mb-6 text-left">
                         <div className="space-y-4">
-                            {checklist.map((step: any, idx: number) => (
+                            {checklist.map((step, idx: number) => (
                                 <div key={step.step} className="flex items-center gap-4">
                                     <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${step.is_complete ? "bg-green-500" : "bg-secondary"
                                         }`}>

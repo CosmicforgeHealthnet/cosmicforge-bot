@@ -1,3 +1,5 @@
+import type {Broker} from "@/api/contracts";
+import type {BrokerAccount} from "@/api/client";
 import {ask} from "@/components/UI/feedback";
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -50,38 +52,6 @@ function CapitalSummary({ accountId }: { accountId: string }) {
 }
 
 // --- Types ---
-interface Broker {
-    id: string;
-    name: string;
-    market_types: string[];
-    logo: string;
-    connect_type?: string; // Added for different connection flows
-    auth_fields: {
-        name: string;
-        label: string;
-        type: string;
-        required: boolean;
-        options?: any[];
-    }[];
-    features: string[];
-    required_permissions: string[];
-    is_available: boolean;
-    unavailable_reason?: string;
-    signup_url?: string;
-}
-
-interface BrokerAccount {
-    id: string;
-    broker_id: string;
-    label: string;
-    status: "draft" | "validating" | "connected" | "restricted" | "disconnected" | "disabled" | "error";
-    masked_key: string;
-    last_validated_at: string;
-    capabilities: string[];
-    market_type: string;
-    environment?: "live" | "demo" | "testnet" | "practice";
-}
-
 export default function BrokerConnection() {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -114,7 +84,6 @@ export default function BrokerConnection() {
     const showNotice = (text: string) => setNotice(text);
     const [pendingAccountAction, setPendingAccountAction] = useState<{ type: "disconnect" | "delete"; id: string } | null>(null);
     const [accountActionBusy, setAccountActionBusy] = useState(false);
-    useState<any>(null); // Store test result for modal/alert
 
     // --- Queries ---
     const catalogQuery = useQuery({
@@ -148,7 +117,7 @@ export default function BrokerConnection() {
     });
 
     const submitCredsMutation = useMutation({
-        mutationFn: (creds: any) => api.submitBrokerCredentials(accountId!, creds, environment),
+        mutationFn: (creds: Record<string,string>) => api.submitBrokerCredentials(accountId!, creds, environment),
         onSuccess: () => {
             setCredentials({});
             if (returnUrl) {
@@ -160,7 +129,7 @@ export default function BrokerConnection() {
             }
             queryClient.invalidateQueries({ queryKey: ["broker-accounts"] });
         },
-        onError: (error: any) => {
+        onError: (error) => {
             showNotice(`Failed to submit credentials: ${error.message}`);
         }
     });
@@ -175,7 +144,7 @@ export default function BrokerConnection() {
                 showNotice(`Validation failed: ${data.error || "Unknown error"}`);
             }
         },
-        onError: (error: any) => {
+        onError: (error) => {
             showNotice(`Validation failed: ${error.message}`);
         }
     });
@@ -187,7 +156,7 @@ export default function BrokerConnection() {
             credentials,
             environment
         }),
-        onSuccess: (data: any) => {
+        onSuccess: (data) => {
             if (data.success || data.ok) {
                 // If it's MT bridge, show details
                 if (data.platform) {
@@ -200,7 +169,7 @@ export default function BrokerConnection() {
                 showNotice(`Test failed: ${data.error}`);
             }
         },
-        onError: (e: any) => showNotice(`Test Error: ${e.message}`)
+        onError: (e) => showNotice(`Test Error: ${e instanceof Error ? e.message : "Request failed"}`)
     });
 
     // --- MT Pairing Logic (Magic Link) ---
@@ -211,8 +180,8 @@ export default function BrokerConnection() {
             setPairingExpiresAt(data.expires_at);
             setStep("pairing");
         },
-        onError: (err: any) => {
-            showNotice(err.message || "Failed to create pairing session");
+        onError: (err) => {
+            showNotice((err instanceof Error && err.message) || "Failed to create pairing session");
         }
     });
 
@@ -503,10 +472,10 @@ export default function BrokerConnection() {
                                                 <span>{account.market_type || "Market unconfirmed"}</span>
                                             </div>
 
-                                            {(account.status === 'restricted' || account.status === 'error') && (account as any).last_error_message && (
+                                            {(account.status === 'restricted' || account.status === 'error') && account.last_error_message && (
                                                 <div className="mt-3 text-xs bg-red-500/10 border border-red-500/20 text-loss p-2 rounded-lg flex items-start gap-2">
                                                     <span className="shrink-0 mt-0.5">⚠️</span>
-                                                    <span>{(account as any).last_error_message}</span>
+                                                    <span>{account.last_error_message}</span>
                                                 </div>
                                             )}
                                         </div>
@@ -817,8 +786,8 @@ export default function BrokerConnection() {
                         } else {
                             showNotice(`Connection Failed: ${data.message}`);
                         }
-                    } catch (e: any) {
-                        showNotice(`Test Error: ${e.message}`);
+                    } catch (e) {
+                        showNotice(`Test Error: ${e instanceof Error ? e.message : "Request failed"}`);
                     }
                 };
 
@@ -839,8 +808,8 @@ export default function BrokerConnection() {
                         } else {
                             showNotice(`Connection Failed: ${data.message || "Unknown error"}`);
                         }
-                    } catch (e: any) {
-                        showNotice(`Error: ${e.message}`);
+                    } catch (e) {
+                        showNotice(`Error: ${e instanceof Error ? e.message : "Request failed"}`);
                     }
                 };
 
@@ -1065,7 +1034,7 @@ export default function BrokerConnection() {
                     </div>
 
                     <div className="space-y-5">
-                        {selectedBroker.auth_fields.map((field: { name: string, label: string, type: string, required: boolean, options?: any[] }) => (
+                        {selectedBroker.auth_fields.map((field) => (
                             <div key={field.name} className="space-y-2">
                                 <div className="flex justify-between items-center">
                                     <label className="text-sm font-semibold text-foreground/80">{field.label}</label>
@@ -1074,13 +1043,13 @@ export default function BrokerConnection() {
                                 {field.type === 'select' && field.options ? (
                                     <div className="relative">
                                         <select
-                                            value={credentials[field.name] || (field.options[0] as any).value || ''}
+                                            value={credentials[field.name] || (typeof field.options[0]==="string"?field.options[0]:field.options[0]?.value) || ''}
                                             onChange={(e) => handleCredentialInput(field.name, e.target.value)}
                                             className="flex h-12 w-full rounded-xl border border-input bg-card/50 px-4 py-3 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all font-mono appearance-none"
                                         >
-                                            {field.options.map((opt: any) => (
-                                                <option key={opt.value || opt} value={opt.value || opt}>
-                                                    {opt.label || opt}
+                                            {field.options.map((opt) => (
+                                                <option key={typeof opt==="string"?opt:opt.value} value={typeof opt==="string"?opt:opt.value}>
+                                                    {typeof opt==="string"?opt:opt.label}
                                                 </option>
                                             ))}
                                         </select>
@@ -1102,8 +1071,8 @@ export default function BrokerConnection() {
                                         data-lpignore="true"
                                     />
                                 )}
-                                {(field as any).help && (
-                                    <p className="text-[11px] text-muted-foreground px-1">{(field as any).help}</p>
+                                {field.help && (
+                                    <p className="text-[11px] text-muted-foreground px-1">{field.help}</p>
                                 )}
                             </div>
                         ))}

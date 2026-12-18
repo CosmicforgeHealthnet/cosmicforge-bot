@@ -13,7 +13,7 @@ export interface PnLRealized {
     profitable_trades: number;
     losing_trades: number;
     currency: string;
-    filters: Record<string, any>;
+    filters: Record<string, unknown>;
 }
 
 export interface PnLUnrealizedAccount {
@@ -211,7 +211,7 @@ export interface TaxReport {
     disclaimer: string;
     summary: TaxReportSummary;
     trades: TaxReportTrade[];
-    by_symbol: any[]; // Simplified
+    by_symbol: {symbol:string;net_pnl:number}[]; // Simplified
     currency: string;
     generated_at: string;
     method: string;
@@ -267,7 +267,7 @@ export const ReportsAPI = {
 
     // Trade Stats
     getWinRate: async (params?: { broker_account_id?: string; days?: number }) => {
-        const response = await apiClient.get<any>("/api/v1/reports/stats/win-rate", { params });
+        const response = await apiClient.get<{win_rate:number;total_trades:number}>("/api/v1/reports/stats/win-rate", { params });
         return response.data;
     },
     getTradeSummary: async (params?: { broker_account_id?: string; bot_instance_id?: string; days?: number }) => {

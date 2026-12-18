@@ -31,9 +31,9 @@ export default function KYCFaceVerification() {
                 if (cancelled) return;
                 setUploadRef(selfie_upload_ref);
                 setUploadUrl(upload_url);
-            } catch (e: any) {
+            } catch (e) {
 
-                if (!cancelled) setError(e?.message || "Failed to initialize verification session");
+                if (!cancelled) setError((e instanceof Error && e.message) || "Failed to initialize verification session");
             }
         };
         startSession();
@@ -86,8 +86,8 @@ export default function KYCFaceVerification() {
             await api.kycCompleteFaceVerification(uploadRef);
 
             setIsSubmitted(true);
-        } catch (e: any) {
-            setError(e.message || "Failed to submit your selfie. Please try again.");
+        } catch (e) {
+            setError((e instanceof Error && e.message) || "Failed to submit your selfie. Please try again.");
         } finally {
             setIsSubmitting(false);
         }

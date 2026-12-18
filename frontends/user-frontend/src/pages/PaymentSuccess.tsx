@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertCircle, ArrowRight, CheckCircle, Clock, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
@@ -21,57 +21,35 @@ type Phase =
 export default function PaymentSuccess() {
     const [searchParams] = useSearchParams();
     const sessionId = searchParams.get("session_id");
-    const [phase, setPhase] = useState<Phase>(sessionId ? "checking" : "missing");
-    const [round, setRound] = useState(0);
-    // Identifies the current polling run; an older run stops as soon as it changes
-    // (unmount, "Check Again", or React re-running the effect).
-    const activeRun = useRef(0);
-
-    const poll = useCallback(async (id: string, run: number) => {
-        const stale = () => activeRun.current !== run;
-        for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-            if (stale()) return;
-            try {
-                const result = await api.getCheckoutStatus(id);
-                if (stale()) return;
-                if (result.status === "active") {
-                    setPhase("confirmed");
-                    return;
+    return <PaymentCheck key={sessionId} sessionId={sessionId}/>;
+}
+function PaymentCheck({sessionId}:{sessionId:string|null}) {
+    const [phase,setPhase]=useState<Phase>(()=>!sessionId?"missing":!hasSessionHint()?"unauthenticated":"checking");
+    const [round,setRound]=useState(0);
+    useEffect(()=>{
+        if(!sessionId||!hasSessionHint())return;
+        let canceled=false;
+        let timer:number|undefined;
+        let attempts=0;
+        const poll=async()=>{
+            if(canceled)return;
+            try{
+                const result=await api.getCheckoutStatus(sessionId);
+                if(canceled)return;
+                if(result.status==="active"){setPhase("confirmed");return;}
+            }catch(err){
+                if(canceled)return;
+                if(err instanceof Error && "status" in err){
+                    if(err.status===401){setPhase("unauthenticated");return;}
+                    if(err.status===404){setPhase("not_found");return;}
                 }
-            } catch (err: any) {
-                if (stale()) return;
-                if (err?.status === 401) {
-                    setPhase("unauthenticated");
-                    return;
-                }
-                if (err?.status === 404) {
-                    setPhase("not_found");
-                    return;
-                }
-                // Anything else (network blip, 5xx) is retried until the window closes.
             }
-            await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-        }
-        if (!stale()) setPhase("pending");
-    }, []);
-
-    useEffect(() => {
-        const run = ++activeRun.current;
-        if (!sessionId) {
-            setPhase("missing");
-            return;
-        }
-        if (!hasSessionHint()) {
-            setPhase("unauthenticated");
-            return;
-        }
-        setPhase("checking");
-        poll(sessionId, run);
-        return () => {
-            // Invalidate this run so its loop exits.
-            if (activeRun.current === run) activeRun.current++;
+            if(++attempts>=MAX_ATTEMPTS)setPhase("pending");
+            else timer=window.setTimeout(poll,POLL_INTERVAL_MS);
         };
-    }, [sessionId, round, poll]);
+        timer=window.setTimeout(poll,0);
+        return ()=>{canceled=true;window.clearTimeout(timer)};
+    },[sessionId,round]);
 
     const card = (() => {
         switch (phase) {
@@ -147,7 +125,7 @@ export default function PaymentSuccess() {
                     )}
                     {phase === "pending" && (
                         <button
-                            onClick={() => setRound((value) => value + 1)}
+                            onClick={() => {setPhase("checking");setRound((value) => value + 1)}}
                             className="block w-full py-3 bg-primary text-primary-foreground rounded-lg font-bold hover:bg-primary/90 transition-colors"
                         >
                             Check Again

@@ -1,6 +1,5 @@
+import {MarketingContext} from "./MarketingContext";
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
   ReactNode,
@@ -9,16 +8,6 @@ import { api } from "@/api/client";
 import { analytics, measure } from "@/site/analytics";
 import { pages } from "@/site/catalog";
 import { useLocation, useSearchParams } from "react-router-dom";
-
-interface MarketingContextType {
-  consent: boolean;
-  allow: (value: boolean) => void;
-  sessionId: string | null;
-  trackEvent: (eventType: string, page: string, metadata?: any) => void;
-  createPricingIntent: (planId: string) => Promise<string | null>;
-}
-
-const MarketingContext = createContext<MarketingContextType | null>(null);
 
 const STORAGE_KEY = "cosmic_marketing_sid";
 
@@ -41,7 +30,10 @@ export function MarketingProvider({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     try {
-      if (localStorage.getItem("cx-analytics") === "yes") allow(true);
+      const sync=()=>setConsent(localStorage.getItem("cx-analytics")==="yes");
+      const timer=window.setTimeout(sync,0);
+      window.addEventListener("storage",sync);
+      return ()=>{window.clearTimeout(timer);window.removeEventListener("storage",sync)};
     } catch {
       /* optional */
     }
@@ -60,7 +52,7 @@ export function MarketingProvider({ children }: { children: ReactNode }) {
       // For now, simpler: if no session, create one.
       if (!sid) {
         try {
-          const params: any = {
+          const params: Record<string,string|null> = {
             landing_page: window.location.pathname,
           };
 
@@ -121,7 +113,7 @@ export function MarketingProvider({ children }: { children: ReactNode }) {
     };
   }, [searchParams, consent, pathname]);
 
-  const trackEvent = (eventType: string, page: string, metadata?: any) => {
+  const trackEvent = (eventType: string, page: string, metadata?: Record<string,unknown>) => {
     if (!consent || !sessionId) return;
     measure(eventType, page);
     api.trackEvent({
@@ -154,10 +146,3 @@ export function MarketingProvider({ children }: { children: ReactNode }) {
     </MarketingContext.Provider>
   );
 }
-
-export const useMarketing = () => {
-  const context = useContext(MarketingContext);
-  if (!context)
-    throw new Error("useMarketing must be used within MarketingProvider");
-  return context;
-};

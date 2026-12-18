@@ -79,7 +79,7 @@ export function CatiBotPanel({ botId,tab="overview" }: { botId: string;tab?:stri
     const view = botStatusView(s?.status);
     const engine = s?.engine;
     const eligibility = s?.eligibility;
-    const uncertain: any[] = s?.protection_uncertain ?? [];
+    const uncertain = s?.protection_uncertain ?? [];
     const windows = summary.data?.windows;
 
     return (
@@ -130,7 +130,7 @@ export function CatiBotPanel({ botId,tab="overview" }: { botId: string;tab?:stri
                             {([["today", "Today"], ["seven_days", "7 days"], ["thirty_days", "30 days"], ["all_time", "All time"]] as const).map(([key, label]) => (
                                 <div key={key} className="bg-secondary rounded-xl p-3 border border-border">
                                     <div className="text-xs text-muted-foreground">{label}</div>
-                                    {windows[key].trades === 0 ? (
+                                    {!windows[key]?<div>Unavailable</div>:windows[key].trades === 0 ? (
                                         <div className="text-sm text-muted-foreground mt-1">No closed trades</div>
                                     ) : (
                                         <>
@@ -145,8 +145,8 @@ export function CatiBotPanel({ botId,tab="overview" }: { botId: string;tab?:stri
                         </div>
                         <p className="text-xs text-muted-foreground">
                             Net result = realized profit or loss − fees + funding.{" "}
-                            {summary.data.equity?.current !== null && summary.data.equity?.current !== undefined
-                                ? `Account equity ${formatUsdt(summary.data.equity.current)} (read ${ageLabel(summary.data.equity.observed_at, now)}).`
+                            {summary.data?.equity?.current !== null && summary.data?.equity?.current !== undefined
+                                ? `Account equity ${formatUsdt(summary.data?.equity.current)} (read ${ageLabel(summary.data?.equity.observed_at, now)}).`
                                 : "Account equity has not been read yet."}
                         </p>
                     </div>
@@ -156,7 +156,7 @@ export function CatiBotPanel({ botId,tab="overview" }: { botId: string;tab?:stri
             <Block title="Open positions" query={positions}
                 empty={positions.data && positions.data.positions.length === 0 ? "No open position." : null}>
                 <div className="space-y-2">
-                    {(positions.data?.positions ?? []).map((p: any) => {
+                    {(positions.data?.positions ?? []).map((p) => {
                         const protection = protectionView(p.protection?.state);
                         return (
                             <div key={p.trade_plan_id} className="bg-secondary rounded-xl p-3 border border-border text-sm">
@@ -193,7 +193,7 @@ export function CatiBotPanel({ botId,tab="overview" }: { botId: string;tab?:stri
                             </tr>
                         </thead>
                         <tbody>
-                            {(trades.data?.trades ?? []).map((t: any) => (
+                            {(trades.data?.trades ?? []).map((t) => (
                                 <tr key={t.trade_id} className="border-t border-border text-muted-foreground">
                                     <td className="py-1.5 pr-3 font-mono">{t.symbol}</td>
                                     <td className="pr-3">{t.side}</td>
@@ -211,7 +211,7 @@ export function CatiBotPanel({ botId,tab="overview" }: { botId: string;tab?:stri
             {tab==="logs"&&<Block title="Activity" query={events}
                 empty={events.data && events.data.events.length === 0 ? "Nothing has happened yet." : null}>
                 <ul className="space-y-2">
-                    {(events.data?.events ?? []).map((e: any) => (
+                    {(events.data?.events ?? []).map((e) => (
                         <li key={e.event_id} className="text-sm flex gap-3">
                             <span className="text-xs text-muted-foreground w-28 flex-shrink-0">{time(e.at)}</span>
                             <span className="text-muted-foreground">{e.payload?.message || e.event_type}</span>

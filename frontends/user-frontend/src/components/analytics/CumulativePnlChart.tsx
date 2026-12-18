@@ -92,7 +92,7 @@ export function CumulativePnlChart({ timeframe = 'ALL' }: Props) {
         staleTime: 60_000,
     });
 
-    const items = data?.items ?? [];
+    const items = useMemo(()=>data?.items ?? [],[data?.items]);
     const chartData = useMemo(() => buildChartData(items), [items]);
     const lastPnl = chartData[chartData.length - 1]?.cumPnl ?? 0;
     const isPositive = lastPnl >= 0;

@@ -33,7 +33,6 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                     description="Smaller position sizes and tighter limits. Capital preservation is the priority; losses are still possible."
                     icon={Anchor}
                     color="text-gain"
-                    accentColor="emerald"
                     onClick={() => handleSelect('low')}
                     isSelected={selected === 'low'}
                     isLoading={isLoading}
@@ -44,7 +43,6 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                     description="Middle setting between Conservative and Aggressive, with moderate position sizes and limits."
                     icon={TrendingUp}
                     color="text-link"
-                    accentColor="blue"
                     onClick={() => handleSelect('medium')}
                     isSelected={selected === 'medium'}
                     isLoading={isLoading}
@@ -55,7 +53,6 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                     description="Larger position sizes and wider limits. Expect significant swings and the possibility of large losses."
                     icon={AlertTriangle}
                     color="text-loss"
-                    accentColor="rose"
                     onClick={() => handleSelect('high')}
                     isSelected={selected === 'high'}
                     isLoading={isLoading}
@@ -72,7 +69,7 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
     );
 }
 
-function RiskCard({ value, title, description, icon: Icon, color, onClick, isSelected, isLoading }: any) {
+function RiskCard({ value, title, description, icon: Icon, color, onClick, isSelected, isLoading }: {value:string;title:string;description:string;icon:import("lucide-react").LucideIcon;color:string;isSelected?:boolean;isLoading:boolean;onClick:()=>void}) {
     // accentColor is used for dynamic class names, but Tailwind needs full class names to scan.
     // We'll map them explicitly or assume they are safe-listed. safest is to use standard colors or style objects.
     // For simplicity here, I'll use inline styles or specific mappings if I knew the full tailwind config, but let's stick to known classes.

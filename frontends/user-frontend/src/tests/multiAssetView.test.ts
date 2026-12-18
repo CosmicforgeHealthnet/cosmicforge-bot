@@ -42,7 +42,7 @@ describe("secrets never render", () => {
     it("permission health shows states only; withdrawal is never required", () => {
         const rows = permissionRows({ TRADE: { state: "VERIFIED", use: "REQUIRED_FOR_TRADING" },
             INTERNAL_TRANSFER: { state: "UNVERIFIED", use: "REQUIRED_ONLY_FOR_PHYSICAL_TRANSFER" },
-            WITHDRAW: { state: "ABSENT", use: "NEVER_REQUIRED" }, api_key: "leak" } as any);
+            WITHDRAW: { state: "ABSENT", use: "NEVER_REQUIRED" }, api_key: "leak" });
         assert.equal(rows.find((r) => r.permission === "WITHDRAW")!.state, "Not required");
         assert.equal(rows.find((r) => r.permission === "INTERNAL_TRANSFER")!.tone, "warn");
         assert.doesNotMatch(JSON.stringify(rows), /leak/);

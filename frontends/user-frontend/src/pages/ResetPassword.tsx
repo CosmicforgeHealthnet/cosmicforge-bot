@@ -50,9 +50,9 @@ export default function ResetPassword() {
             setSuccess(true);
             // Redirect to login after 3 seconds
             setTimeout(() => navigate("/login"), 3000);
-        } catch (err: any) {
+        } catch (err) {
 
-            setError(err.message || "Failed to reset password. Please check your code and try again.");
+            setError((err instanceof Error && err.message) || "Failed to reset password. Please check your code and try again.");
         } finally {
             setLoading(false);
         }

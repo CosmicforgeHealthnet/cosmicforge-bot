@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { AuthProvider } from "@/auth/AuthContext";
-import { MarketingProvider } from "@/context/MarketingContext";
+import { AuthProvider } from "@/auth/AuthProvider";
+import { MarketingProvider } from "@/context/MarketingProvider";
 import { ProtectedRoute } from "@/components/Auth/ProtectedRoute";
 import { PageHead } from "./site/PageHead";
 import { lazy, Suspense } from "react";

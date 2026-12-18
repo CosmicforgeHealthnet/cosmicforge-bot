@@ -131,10 +131,10 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
       qc.invalidateQueries({ queryKey: ["broker-market-status", accountId] }),
   });
 
-  const [draft, setDraft] = useState<Record<string, any>>({});
+  const [draft, setDraft] = useState<Record<string,unknown>>({});
   const [authorize, setAuthorize] = useState(false);
   const saveSettings = useMutation({
-    mutationFn: (values: Record<string, any>) =>
+    mutationFn: (values: Record<string,unknown>) =>
       api.updateTransferSettings(accountId, values),
     onSuccess: () => {
       setDraft({});
@@ -151,20 +151,21 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
     destination_wallet: "",
   });
   const plan = useMutation({
-    mutationFn: (body: Record<string, any>) =>
+    mutationFn: (body: Record<string,unknown>) =>
       api.planCapitalTransfer(accountId, body),
   });
   const execute = useMutation({
     // the user's explicit approval: THIS plan instance is the idempotency key, so repeated clicks on the same
     // displayed plan can never submit a second transfer (a later, fresh plan is a new intent)
-    mutationFn: (p: any) =>
-      api.createInternalTransfer(accountId, {
+    mutationFn: (p: import("@/api/contracts").BrokerReads["plan"]) => {
+      if(!p.route)throw new Error("Missing transfer route");
+      return api.createInternalTransfer(accountId, {
         asset: p.asset,
         amount: p.amount,
         source_wallet: p.route.source_wallet,
         destination_wallet: p.route.destination_wallet,
         idempotency_key: `${p.plan_id}-${p.observed_at_ms}`,
-      }),
+      });},
     onSuccess: refresh,
   });
 
@@ -189,7 +190,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
   };
   const s = status.data;
   const cfg = settings.data || {};
-  const pendingPolicy: Record<string, any> = {
+  const pendingPolicy: Record<string,unknown> = {
     ...draft,
     ...(authorize ? { authorize_automated_reallocation: true } : {}),
   };
@@ -281,7 +282,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                 {s.topology.logical_allocation}
               </p>
             )}
-            {(s?.topology?.routes || []).map((r: any) => (
+            {(s?.topology?.routes || []).map((r) => (
               <div
                 key={`${r.from}-${r.to}`}
                 className="text-xs flex flex-wrap items-center gap-2 mt-1"
@@ -337,7 +338,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                       {f.label}
                       <input
                         className="bg-muted/40 rounded px-2 py-1"
-                        defaultValue={cfg[f.key] ?? ""}
+                        defaultValue={String(cfg[f.key] ?? "")}
                         onChange={(e) =>
                           setDraft({
                             ...draft,
@@ -537,7 +538,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                 Reconciliation returned. Review each transfer status.
               </p>
             )}
-            {(transfers.data?.transfers || []).slice(0, 5).map((t: any) => {
+            {(transfers.data?.transfers || []).slice(0, 5).map((t) => {
               const st = transferStage(t);
               return (
                 <div
@@ -574,7 +575,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
             <h4 className="font-semibold mb-2 flex items-center gap-2">
               <ListChecks className="w-4 h-4" /> FX instruments
             </h4>
-            {(s?.instruments || []).slice(0, 12).map((i: any) => (
+            {(s?.instruments || []).slice(0, 12).map((i) => (
               <div
                 key={i.venue_symbol}
                 className="flex flex-wrap items-center gap-2 py-0.5 text-xs"

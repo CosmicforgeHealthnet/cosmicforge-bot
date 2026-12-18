@@ -68,25 +68,8 @@ export default function KYCPersonalInfo() {
         address_postal_code: formData.postalCode,
       });
       navigate("/dashboard/kyc/id-upload");
-    } catch (e: any) {
-      if (e.response && e.response.data) {
-        // Handle Pydantic validation errors
-        if (e.response.data.detail) {
-          if (Array.isArray(e.response.data.detail)) {
-            setError(
-              e.response.data.detail
-                .map((err: any) => `${err.loc.join(".")}: ${err.msg}`)
-                .join(", "),
-            );
-          } else {
-            setError(e.response.data.detail);
-          }
-        } else {
-          setError(JSON.stringify(e.response.data));
-        }
-      } else {
-        setError(e.message || "Failed to submit personal information");
-      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to submit personal information");
     } finally {
       setIsSubmitting(false);
     }

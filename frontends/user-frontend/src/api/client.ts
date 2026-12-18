@@ -1,3 +1,4 @@
+import type {VerificationChecklist, VerificationRequirement, MaskedProfile,Broker,BrokerCheck,Subscription,Invoice,BrokerReads,Transfer,CatiPosition,CatiTrade,CatiStatus,CatiSummary,CatiEvent} from "./contracts";
 
 
 // ... (Rest of the client.ts content, rewritten to include new methods)
@@ -25,8 +26,8 @@ async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}
 
     try {
         return await apiFetch(input, { ...init, signal: controller.signal });
-    } catch (error: any) {
-        if (didTimeout || error?.name === "AbortError") {
+    } catch (error) {
+        if (didTimeout || (error instanceof Error && error.name === "AbortError")) {
             throw new Error(timeoutMessage);
         }
         throw error;
@@ -43,8 +44,8 @@ export const apiClient = axios.create({
     withCredentials: true,
 });
 
-apiClient.interceptors.request.use((config: any) => {
-    config._startedAt = Date.now();
+apiClient.interceptors.request.use((config) => {
+    Object.assign(config,{_startedAt:Date.now()});
     if (isUnsafeMethod(config.method)) {
         const csrf = getCsrfToken();
         if (csrf) config.headers[CSRF_HEADER] = csrf;
@@ -88,7 +89,7 @@ export interface User {
     status: string;
     role: string;
     permissions?: string[];
-    entitlements?: Record<string, any>;
+    entitlements?: Record<string, unknown>;
     is_verified: boolean;
     is_2fa_enabled?: boolean;
     created_at?: string;
@@ -101,7 +102,7 @@ export const hasPermission = (user: User | null, permission: string): boolean =>
     return user.permissions?.includes(permission) || false;
 };
 
-export const hasEntitlement = (user: User | null, key: string, value?: any): boolean => {
+export const hasEntitlement = (user: User | null, key: string, value?: unknown): boolean => {
     if (!user || !user.entitlements) return false;
     const ent = user.entitlements[key];
     if (ent === undefined) return false;
@@ -162,7 +163,7 @@ export interface RegisterRequest {
  * only present during the backend's AUTH_BEARER_COMPAT window and are never stored. */
 export interface AuthResponse { access_token?: string; refresh_token?: string; token_type: string; csrf_token?: string; }
 
-export interface PublicContent { [key: string]: any; }
+export interface PublicContent { "home.hero"?:{subtitle?:string};[key: string]: unknown; }
 
 export interface PlanEntitlements {
     max_bots: string;
@@ -181,6 +182,7 @@ export interface Plan {
     description?: string;
     price: number;
     billing_period: string; // Deprecated in favor of interval? No, backend sends interval.
+    features?: {name:string;included:boolean;limit?:number|string}[];
     interval: string;       // "month" | "year"
     badge?: string;
     is_popular?: boolean;
@@ -225,7 +227,7 @@ export interface Trace {
     intended_action?: string;
     order_id?: string;
     margin_level?: number;
-    [key: string]: any; // Allow additional properties
+    [key: string]: unknown; // Allow additional properties
 }
 
 export interface TraceListResponse { traces: Trace[]; }
@@ -247,7 +249,7 @@ export interface BrokerSummary {
     error?: string;
 }
 
-export interface Violation { id: string; rule: string; value: any; threshold: any; timestamp: string; }
+export interface Violation { id: string; rule: string; value: unknown; threshold: unknown; timestamp: string; }
 
 export interface MonthlyPnLItem {
     month: string;
@@ -313,7 +315,7 @@ export interface OverviewStats {
     equity_curve: EquityCurvePoint[];
     metadata?: {
         unavailable_metrics?: string[];
-        [key: string]: any;
+        [key: string]: unknown;
     };
 }
 
@@ -401,7 +403,7 @@ export interface PositionHistoryResponse {
         fills_without_position_id: number;
         timeframe_applied?: string;
         grouping_mode?: string;
-        [key: string]: any;
+        [key: string]: unknown;
     };
 }
 
@@ -628,8 +630,8 @@ export interface BotInstance {
     strategy_version: string;
 
     // Expanded structure for UI
-    strategy?: { name: string;[key: string]: any };
-    market?: { symbol: string; type: string;[key: string]: any };
+    strategy?: { name: string;[key: string]: unknown };
+    market?: { symbol: string; type: string;[key: string]: unknown };
 
     risk_level: string;
     config_id?: string | null;
@@ -712,13 +714,13 @@ export interface DeployAutoPilotRequest {
 function errorDetail(detail: unknown, fallback: string): string {
     if (!detail) return fallback;
     if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) return detail.map((d: any) => d?.msg ?? JSON.stringify(d)).join('; ');
+    if (Array.isArray(detail)) return detail.map((d) => d?.msg ?? JSON.stringify(d)).join('; ');
     const d = detail as Record<string, unknown>;
     return String(d.message ?? d.reason ?? JSON.stringify(detail));
 }
 
 /** GET on the CATI read model; a failure is an error, never an empty success. */
-async function catiGet(url: string): Promise<any> {
+async function catiGet<T>(url: string): Promise<T> {
     const response = await apiFetch(url, { headers: {} });
     if (!response.ok) {
         const error = await response.json().catch(() => ({ detail: null }));
@@ -777,7 +779,7 @@ async function twoFAError(res: Response, fallback: string): Promise<TwoFAError> 
     return new TwoFAError(serverText || `${fallback} (HTTP ${res.status})`, "FAILED", res.status);
 }
 
-function normalizeAnalyticsTrade(raw: Record<string, any>): AnalyticsTrade {
+function normalizeAnalyticsTrade(raw: AnalyticsTrade): AnalyticsTrade {
     const id = String(raw.id ?? raw.trade_id ?? '');
     const ts = String(raw.timestamp_utc ?? raw.timestamp ?? '');
     const qty = typeof raw.qty === 'number' ? raw.qty : 0;
@@ -817,7 +819,7 @@ export class ReasonedApiError extends Error {
     }
 }
 
-async function brokerJson(path: string, init: RequestInit = {}): Promise<any> {
+async function brokerJson<T>(path: string, init: RequestInit = {}): Promise<T> {
     const res = await apiFetch(`${API_BASE}${path}`, {
         ...init,
         headers: {
@@ -868,7 +870,7 @@ export const api = {
         if (!res.ok) {
             const errData = await res.json().catch(() => ({}));
             if (errData.detail && Array.isArray(errData.detail)) {
-                const errors = errData.detail.map((e: any) => e.msg);
+                const errors = errData.detail.map((e: {msg:string}) => e.msg);
                 throw new Error(errors.join('. '));
             }
             throw new Error(errData.detail || "Registration failed");
@@ -1033,7 +1035,7 @@ export const api = {
         return res.json();
     },
 
-    createMarketingSession: async (data: any): Promise<{ session_id: string }> => {
+    createMarketingSession: async (data: Record<string,unknown>): Promise<{ session_id: string }> => {
         const res = await fetch(`${PUBLIC_BASE}/session`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1043,7 +1045,7 @@ export const api = {
         return res.json();
     },
 
-    trackEvent: async (data: any): Promise<{ status: string }> => {
+    trackEvent: async (data: Record<string,unknown>): Promise<{ status: string }> => {
         return fetch(`${PUBLIC_BASE}/track`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1051,7 +1053,7 @@ export const api = {
         }).then(res => res.json()).catch(() => ({ status: "error" }));
     },
 
-    createPricingIntent: async (data: any): Promise<{ intent_id: string }> => {
+    createPricingIntent: async (data: Record<string,unknown>): Promise<{ intent_id: string }> => {
         const res = await fetch(`${PUBLIC_BASE}/pricing/intent`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1087,7 +1089,7 @@ export const api = {
     // --- KYC ---
     // All KYC calls go through apiFetch so an access token that expires
     // mid-flow is refreshed and the request retried instead of failing.
-    kycGetRequirements: async (action?: string): Promise<any> => {
+    kycGetRequirements: async (action?: string): Promise<VerificationRequirement> => {
         const url = action
             ? `${API_BASE}/kyc/requirements?action=${encodeURIComponent(action)}`
             : `${API_BASE}/kyc/requirements`;
@@ -1107,7 +1109,7 @@ export const api = {
         return res.json();
     },
 
-    kycGetStatus: async (): Promise<any> => {
+    kycGetStatus: async (): Promise<{status:string;has_case:boolean;can_submit:boolean}> => {
         const res = await apiFetch(`${API_BASE}/kyc/status`, {
             headers: {}
         });
@@ -1115,7 +1117,7 @@ export const api = {
         return res.json();
     },
 
-    kycGetChecklist: async (): Promise<any> => {
+    kycGetChecklist: async (): Promise<VerificationChecklist> => {
         const res = await apiFetch(`${API_BASE}/kyc/checklist`, {
             headers: {}
         });
@@ -1148,7 +1150,7 @@ export const api = {
         return res.json();
     },
 
-    kycGetPersonalInfo: async (): Promise<any> => {
+    kycGetPersonalInfo: async (): Promise<MaskedProfile> => {
         const res = await apiFetch(`${API_BASE}/kyc/personal-info`, {
             headers: {}
         });
@@ -1275,7 +1277,7 @@ export const api = {
     ,
 
     // --- Broker Management ---
-    getBrokerCatalog: async (): Promise<{ brokers: any[] }> => {
+    getBrokerCatalog: async (): Promise<{ brokers: Broker[] }> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/catalog`, {
             headers: {}
         });
@@ -1283,7 +1285,7 @@ export const api = {
         return res.json();
     },
 
-    getBrokerAccounts: async (): Promise<{ accounts: any[] }> => {
+    getBrokerAccounts: async (): Promise<{ accounts: BrokerAccount[] }> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/accounts`, {
             headers: {}
         });
@@ -1303,7 +1305,7 @@ export const api = {
         return res.json();
     },
 
-    linkBroker: async (brokerId: string, config?: any): Promise<{ connect_url: string; status?: string; message?: string; accounts?: string[] }> => {
+    linkBroker: async (brokerId: string, config?: Record<string,unknown>): Promise<{ connect_url: string; status?: string; message?: string; accounts?: string[] }> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/${brokerId}/link/start`, {
             method: 'POST',
             headers: {
@@ -1318,7 +1320,7 @@ export const api = {
         return res.json();
     },
 
-    submitBrokerCredentials: async (accountId: string, credentials: any, environment?: string): Promise<{ success: boolean, status: string }> => {
+    submitBrokerCredentials: async (accountId: string, credentials: Record<string,string|number|boolean>, environment?: string): Promise<{ success: boolean, status: string }> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/${accountId}/credentials`, {
             method: 'POST',
             headers: {
@@ -1330,10 +1332,10 @@ export const api = {
         return res.json();
     },
 
-    testSavedBridge: async(id:string):Promise<{ok?:boolean;success?:boolean}> =>
+    testSavedBridge: async(id:string):Promise<{ok?:boolean;success?:boolean;status?:string}> =>
         brokerJson(`/api/v1/brokers/${encodeURIComponent(id)}/test`,{method:"POST"}),
 
-    validateBrokerConnection: async (accountId: string): Promise<any> => {
+    validateBrokerConnection: async (accountId: string): Promise<BrokerCheck> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/${accountId}/validate`, {
             method: 'POST',
             headers: {
@@ -1373,16 +1375,16 @@ export const api = {
     },
 
     // --- CATI multi-asset account state (Section 20/21). Errors keep the backend's machine reason code. ---
-    getMarketStatus: async (accountId: string, params: Record<string, string> = {}): Promise<any> => {
+    getMarketStatus: async (accountId: string, params: Record<string, string> = {}): Promise<BrokerReads["market"]> => {
         const qs = new URLSearchParams(params).toString();
         return brokerJson(`/api/v1/brokers/${accountId}/market-status${qs ? `?${qs}` : ""}`);
     },
-    syncInstruments: async (accountId: string): Promise<any> =>
+    syncInstruments: async (accountId: string): Promise<{status:string;reason?:string}> =>
         brokerJson(`/api/v1/brokers/${accountId}/market-discovery/sync`, { method: 'POST', body: '{}' }),
     getTransferCapabilities: async (accountId:string):Promise<{environment:string;internal_transfer:{usable:boolean;permission_reason?:string}}> =>
         brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/transfer-capabilities`),
     brokerDetail:async(id:string)=>{
-        const {account}=await brokerJson(`/api/v1/brokers/${encodeURIComponent(id)}`);
+        const {account}=await brokerJson<{account:BrokerAccount}>(`/api/v1/brokers/${encodeURIComponent(id)}`);
         if(account?.id!==id || !account.status) throw new Error("Unverified account");
         return {status:String(account.status),environment:account.environment as string|undefined};
     },
@@ -1392,7 +1394,7 @@ export const api = {
         return data.accounts.map(row=>({account_id:row.account_id,environment:row.environment,status:row.status,permission:row.execution_permission,reason:row.execution?.reason??row.reason,uncertain:row.protection_uncertain?.length}));
     },
     transferEvents:async(account:string,id:string)=>{
-        const response=await brokerJson(`/api/v1/brokers/${encodeURIComponent(account)}/internal-transfers/${encodeURIComponent(id)}`);
+        const response=await brokerJson<{id:string;broker_account_id:string;events:{event_type:string;created_at:string;to_status:string}[]}>(`/api/v1/brokers/${encodeURIComponent(account)}/internal-transfers/${encodeURIComponent(id)}`);
         if(response.id!==id || response.broker_account_id!==account)throw new Error("Transfer mismatch");
         return response.events.map(({event_type,created_at,to_status}:{event_type:string;created_at:string;to_status:string})=>({event_type,created_at,to_status})) as {event_type:string;created_at:string;to_status:string}[];
     },
@@ -1400,31 +1402,22 @@ export const api = {
         brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/wallets`),
     reconcileTransfers: async (accountId:string):Promise<unknown> =>
         brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/internal-transfers/reconcile`,{method:"POST",body:"{}"}),
-    getTransferSettings: async (accountId: string): Promise<any> =>
+    getTransferSettings: async (accountId: string): Promise<BrokerReads["policy"]> =>
         brokerJson(`/api/v1/brokers/${accountId}/transfer-settings`),
-    updateTransferSettings: async (accountId: string, values: Record<string, any>): Promise<any> =>
+    updateTransferSettings: async (accountId: string, values: Record<string, unknown>): Promise<unknown> =>
         brokerJson(`/api/v1/brokers/${accountId}/transfer-settings`, { method: 'PUT', body: JSON.stringify(values) }),
-    planCapitalTransfer: async (accountId: string, body: Record<string, any>): Promise<any> =>
+    planCapitalTransfer: async (accountId: string, body: Record<string, unknown>): Promise<BrokerReads["plan"]> =>
         brokerJson(`/api/v1/brokers/${accountId}/capital-transfer-plan`, { method: 'POST', body: JSON.stringify(body) }),
-    listInternalTransfers: async (accountId: string): Promise<any> =>
+    listInternalTransfers: async (accountId: string): Promise<{transfers:Transfer[]}> =>
         brokerJson(`/api/v1/brokers/${accountId}/internal-transfers`),
     /** Execute an approved plan. The idempotency key makes a repeated request return the SAME transfer. */
     createInternalTransfer: async (accountId: string, body: { asset: string; amount: string; source_wallet: string;
-                                   destination_wallet: string; idempotency_key: string }): Promise<any> =>
+                                   destination_wallet: string; idempotency_key: string }): Promise<Transfer> =>
         brokerJson(`/api/v1/brokers/${accountId}/internal-transfers`, {
             method: 'POST', body: JSON.stringify(body), headers: { 'Idempotency-Key': body.idempotency_key },
         }),
 
-    validateBroker: async (accountId: string): Promise<any> => {
-        const res = await apiFetch(`${API_BASE}/api/v1/brokers/${accountId}/validate`, {
-            method: 'POST',
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Validation call failed");
-        return res.json();
-    },
-
-    testBrokerConnection: async (data: { broker_id: string, credentials: any, environment: string }): Promise<any> => {
+    testBrokerConnection: async (data: { broker_id: string, credentials: Record<string,string|number|boolean>, environment: string }): Promise<BrokerCheck> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/test-connection`, {
             method: 'POST',
             headers: {
@@ -1440,7 +1433,7 @@ export const api = {
     },
 
     // --- Forex ---
-    getForexInstruments: async (brokerId: string, brokerAccountId: string, environment: string): Promise<any> => {
+    getForexInstruments: async (brokerId: string, brokerAccountId: string, environment: string): Promise<{instruments:{symbol:string}[];source:string}> => {
         const params = new URLSearchParams({
             broker_id: brokerId,
             environment: environment
@@ -1493,7 +1486,7 @@ export const api = {
         return res.json();
     },
 
-    getSubscription: async (): Promise<any> => {
+    getSubscription: async (): Promise<Subscription> => {
         const res = await apiFetch(`${API_BASE}/api/billing/subscription`, {
             headers: {}
         });
@@ -1501,7 +1494,7 @@ export const api = {
         return res.json();
     },
 
-    getBillingHistory: async (): Promise<{ invoices: any[] }> => {
+    getBillingHistory: async (): Promise<{ invoices: Invoice[] }> => {
         const res = await apiFetch(`${API_BASE}/api/billing/history`, {
             headers: {}
         });
@@ -1523,98 +1516,6 @@ export const api = {
         }
         return res.json();
     },
-
-    // --- Strategy System ---
-    getStrategyCatalog: async (): Promise<{ strategies: any[] }> => {
-        const res = await apiFetch(`${API_BASE}/api/strategies/catalog`, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch strategies");
-        return res.json();
-    },
-    // Alias for compatibility
-    getStrategies: async (): Promise<{ strategies: any[] }> => {
-        const res = await apiFetch(`${API_BASE}/api/strategies/catalog`, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch strategies");
-        return res.json();
-    },
-    getStrategy: async (id: string) => {
-        const res = await apiFetch(`${API_BASE}/api/strategies/${id}`, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch strategy");
-        return res.json();
-    },
-    createStrategy: async (data: any) => {
-        const res = await apiFetch(`${API_BASE}/api/strategies/`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(data)
-        });
-        if (!res.ok) throw new Error("Failed to create strategy");
-        return res.json();
-    },
-
-
-
-    // (Removed duplicate getStrategies)
-
-    // --- Onboarding ---
-    getOnboardingState: async (): Promise<any> => {
-        const res = await apiFetch(`${API_BASE}/api/onboarding/state`, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch onboarding state");
-        return res.json();
-    },
-
-    saveOnboardingStep: async (step: string, data: any): Promise<{ status: string, step: string }> => {
-        const res = await apiFetch(`${API_BASE}/api/onboarding/step`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ step, data })
-        });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || "Failed to save step");
-        }
-        return res.json();
-    },
-
-    completeOnboarding: async (): Promise<any> => {
-        const res = await apiFetch(`${API_BASE}/api/onboarding/complete`, {
-            method: 'POST',
-            headers: {}
-        });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || "Failed to complete onboarding");
-        }
-        return res.json();
-    },
-
-    getOnboardingStrategies: async (): Promise<{ strategies: any[] }> => {
-        const res = await apiFetch(`${API_BASE}/api/onboarding/strategies`, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch strategies");
-        return res.json();
-    },
-
-    getOnboardingNextSteps: async (): Promise<{ ready_for_live: boolean, blockers: string[], next_action: string }> => {
-        const res = await apiFetch(`${API_BASE}/api/onboarding/next-steps`, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch next steps");
-        return res.json();
-    },
-
 
     // --- Analytics ---
     getAnalyticsOverview: async (timeframe = 'ALL', broker_account_id?: string, bot_instance_id?: string): Promise<OverviewStats> => {
@@ -1681,7 +1582,7 @@ export const api = {
         return res.json();
     },
 
-    getAnalyticsEquityCurve: async (timeframe = 'ALL', broker_account_id?: string): Promise<any> => {
+    getAnalyticsEquityCurve: async (timeframe = 'ALL', broker_account_id?: string): Promise<{points:{timestamp:string;equity:number}[]}> => {
         const params = new URLSearchParams({ timeframe });
         if (broker_account_id) params.append('broker_account_id', broker_account_id);
 
@@ -1723,7 +1624,7 @@ export const api = {
         return res.blob();
     },
 
-    getTaxReport: async (year: number, botInstanceId?: string, brokerAccountId?: string, format: 'json' | 'csv' = 'json'): Promise<any> => {
+    getTaxReport: async (year: number, botInstanceId?: string, brokerAccountId?: string, format: 'json' | 'csv' = 'json'): Promise<unknown> => {
         const params = new URLSearchParams({ year: year.toString(), format });
         if (botInstanceId) params.append('bot_instance_id', botInstanceId);
         if (brokerAccountId) params.append('broker_account_id', brokerAccountId);
@@ -1742,140 +1643,6 @@ export const api = {
     },
 
 
-    // --- Strategy System ---
-
-
-    getMyStrategies: async (): Promise<any> => {
-        const res = await apiFetch(`${API_BASE}/api/strategies/my/my`, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch my strategies");
-        return res.json();
-    },
-
-    createStrategyDraft: async (data: any): Promise<{ id: string, status: string }> => {
-        const res = await apiFetch(`${API_BASE}/api/strategies/my/`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(data)
-        });
-        if (!res.ok) throw new Error("Failed to create draft");
-        return res.json();
-    },
-
-    validateStrategySpec: async (spec: any): Promise<{ valid: boolean, errors: string[] }> => {
-        const res = await apiFetch(`${API_BASE}/api/strategies/build/validate`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(spec)
-        });
-        if (!res.ok) throw new Error("Validation failed");
-        return res.json();
-    },
-
-    saveStrategyVersion: async (id: string, spec: any, changelog: string): Promise<{ version: string }> => {
-        const res = await apiFetch(`${API_BASE}/api/strategies/build/${id}/versions`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ ...spec, changelog })
-        });
-        if (!res.ok) throw new Error("Failed to save version");
-        return res.json();
-    },
-    // --- Strategy Configurations (Risk & Safety) ---
-    createStrategyConfig: async (data: any) => {
-        const res = await apiFetch(`${API_BASE}/api/strategy-configs/`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(data)
-        });
-        if (!res.ok) throw new Error("Failed to create config");
-        return res.json();
-    },
-
-    getStrategyConfigs: async (brokerAccountId?: string) => {
-        const url = brokerAccountId
-            ? `${API_BASE}/api/strategy-configs/?broker_account_id=${brokerAccountId}`
-            : `${API_BASE}/api/strategy-configs/`;
-        const res = await apiFetch(url, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch configs");
-        return res.json();
-    },
-
-    getStrategyConfig: async (configId: string) => {
-        const res = await apiFetch(`${API_BASE}/api/strategy-configs/${configId}`, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch config");
-        return res.json();
-    },
-
-    updateStrategyConfig: async (configId: string, data: any) => {
-        const res = await apiFetch(`${API_BASE}/api/strategy-configs/${configId}`, {
-            method: 'PUT',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(data)
-        });
-        if (!res.ok) throw new Error("Failed to update config");
-        return res.json();
-    },
-
-    activateStrategyConfig: async (configId: string) => {
-        const res = await apiFetch(`${API_BASE}/api/strategy-configs/${configId}/activate`, {
-            method: 'POST',
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to activate config");
-        return res.json();
-    },
-
-    deactivateStrategyConfig: async (configId: string) => {
-        const res = await apiFetch(`${API_BASE}/api/strategy-configs/${configId}/deactivate`, {
-            method: 'POST',
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to deactivate config");
-        return res.json();
-    },
-
-    getActiveConfig: async (brokerAccountId: string) => {
-        const res = await apiFetch(`${API_BASE}/api/strategy-configs/account/${brokerAccountId}/active`, {
-            headers: {}
-        });
-        if (res.status === 404) return null;
-        if (!res.ok) throw new Error("Failed to fetch active config");
-        return res.json();
-    },
-
-    getProtectionStatus: async (configId: string) => {
-        const res = await apiFetch(`${API_BASE}/api/strategy-configs/${configId}/protection-status`, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch protection status");
-        return res.json();
-    },
-
-    resetProtection: async (configId: string) => {
-        const res = await apiFetch(`${API_BASE}/api/strategy-configs/${configId}/reset-protection`, {
-            method: 'POST',
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to reset protection");
-        return res.json();
-    },
-
     getRiskTemplates: async () => {
         const res = await apiFetch(`${API_BASE}/api/risk/templates`, {
             headers: {}
@@ -1886,7 +1653,7 @@ export const api = {
 
 
 
-    calculatePositionSize: async (data: any) => {
+    calculatePositionSize: async (data: Record<string,unknown>) => {
         const res = await apiFetch(`${API_BASE}/api/v1/risk-profiles/calculate`, {
             method: 'POST',
             headers: {
@@ -1898,7 +1665,7 @@ export const api = {
         return res.json();
     },
 
-    validateRiskParams: async (data: any) => {
+    validateRiskParams: async (data: Record<string,unknown>) => {
         const res = await apiFetch(`${API_BASE}/api/v1/risk-profiles/validate`, {
             method: 'POST',
             headers: {
@@ -1975,14 +1742,14 @@ export const api = {
     },
 
     // --- CATI account read model (the engine's own persisted records) ---
-    getCatiBotStatus: async (botId: string): Promise<any> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/status`),
-    getCatiBotPositions: async (botId: string): Promise<{ bot_id: string; positions: any[] }> =>
+    getCatiBotStatus: async (botId: string): Promise<CatiStatus> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/status`),
+    getCatiBotPositions: async (botId: string): Promise<{ bot_id: string; positions: CatiPosition[] }> =>
         catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/positions`),
-    getCatiBotTrades: async (botId: string, page = 1, pageSize = 20): Promise<any> =>
+    getCatiBotTrades: async (botId: string, page = 1, pageSize = 20): Promise<{trades:CatiTrade[]}> =>
         catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/trades?page=${page}&page_size=${pageSize}`),
-    getCatiBotSummary: async (botId: string): Promise<any> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/summary`),
+    getCatiBotSummary: async (botId: string): Promise<CatiSummary> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/summary`),
     getCatiBotEquity: async (botId: string): Promise<{points:{observed_at:number;asset:string;equity:string|null}[];latest:{stale:boolean}|null}> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/equity`),
-    getCatiBotEvents: async (botId: string, limit = 30): Promise<{ bot_id: string; events: any[] }> =>
+    getCatiBotEvents: async (botId: string, limit = 30): Promise<{ bot_id: string; events: CatiEvent[] }> =>
         catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/events?limit=${limit}`),
     // Step 7.3: which markets are available to this user and why not (read-only; enables nothing).
     getMarketAvailability: async (): Promise<MarketAvailability> => catiGet(`${API_BASE}/api/v1/markets/availability`),
@@ -2135,7 +1902,7 @@ export const api = {
                     errorMsg = err.detail;
                 } else if (Array.isArray(err.detail)) {
                     // Pydantic validation error array
-                    errorMsg = err.detail.map((e: any) => `${e.loc.join('.')} - ${e.msg}`).join('\n');
+                    errorMsg = err.detail.map((e: {loc:string[];msg:string}) => `${e.loc.join('.')} - ${e.msg}`).join('\n');
                 } else {
                     errorMsg = JSON.stringify(err.detail);
                 }
@@ -2159,7 +1926,7 @@ export const api = {
     },
 
     finishPairing:async(sessionId:string):Promise<string>=>{
-        const result=await brokerJson("/api/v1/mt/connect/finish",{method:"POST",body:JSON.stringify({session_id:sessionId})});
+        const result=await brokerJson<{account_id:string}>("/api/v1/mt/connect/finish",{method:"POST",body:JSON.stringify({session_id:sessionId})});
         if(!result.account_id)throw new Error("No account returned");
         return result.account_id;
     },

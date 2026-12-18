@@ -14,8 +14,8 @@ export default function KYCIntro() {
         try {
             await api.kycStart();
             navigate("/dashboard/kyc/personal-info");
-        } catch (e: any) {
-            setError(e.message || "Failed to start KYC");
+        } catch (e) {
+            setError((e instanceof Error && e.message) || "Failed to start KYC");
         } finally {
             setIsStarting(false);
         }

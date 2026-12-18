@@ -29,7 +29,7 @@ export default function Login() {
                 ...(totpRequired && totpCode ? { totp_code: totpCode } : {}),
             });
             navigate("/dashboard");
-        } catch (err: any) {
+        } catch (err) {
             const code = err instanceof LoginError ? err.code : null;
             if (code === "TOTP_REQUIRED") {
                 // Password accepted; ask for the authenticator code and resubmit.
@@ -44,12 +44,12 @@ export default function Login() {
                 return;
             }
 
-            if (err.message === "User not verified") {
+            if (err instanceof Error && err.message === "User not verified") {
                 navigate("/verify-email");
                 return;
             }
             // Use the actual error message if available (e.g. from our debug work) or fallback
-            setError(err.message || "Invalid credentials. Please try again.");
+            setError((err instanceof Error && err.message) || "Invalid credentials. Please try again.");
         } finally {
             setLoading(false);
         }

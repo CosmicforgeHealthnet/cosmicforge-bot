@@ -207,7 +207,7 @@ export default function BacktestDetails() {
                                             <YAxis domain={['auto', 'auto']} />
                                             <Tooltip
                                                 labelFormatter={(val) => new Date(val).toLocaleString()}
-                                                formatter={(value: any) => [Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD' }), "Equity"]}
+                                                formatter={(value) => [Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD' }), "Equity"]}
                                             />
                                             <Legend />
                                             <Area

@@ -43,7 +43,7 @@ export default function KYCIDUpload() {
     retry: false,
   });
   const locked = ["submitted", "under_review", "approved"].includes(
-    checklist.data?.case_status,
+    checklist.data?.case_status??"",
   );
   const remove = useMutation({
     mutationFn: api.kycDeleteDocument,
@@ -111,9 +111,9 @@ export default function KYCIDUpload() {
       }
 
       navigate("/dashboard/kyc/face-verification");
-    } catch (e: any) {
+    } catch (e) {
       void docs.refetch();
-      setError(e.message || "Failed to upload documents. Please try again.");
+      setError((e instanceof Error && e.message) || "Failed to upload documents. Please try again.");
       setIsUploading(false);
     }
   };

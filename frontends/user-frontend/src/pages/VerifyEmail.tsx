@@ -13,14 +13,14 @@ export default function VerifyEmail() {
     const navigate = useNavigate();
     const {trackEvent}=useMarketing();
     const location = useLocation();
-    const emailFromState = (location.state as any)?.email || "";
+    const emailFromState = (location.state as {email?:string;message?:string}|null)?.email || "";
 
     const [email, setEmail] = useState(emailFromState);
     const [code, setCode] = useState("");
     const [loading, setLoading] = useState(false);
     const [resending, setResending] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [success, setSuccess] = useState<string | null>((location.state as any)?.message || null);
+    const [success, setSuccess] = useState<string | null>((location.state as {email?:string;message?:string}|null)?.message || null);
     const [cooldown, setCooldown] = useState(0);
     // Verified, but the account has no password yet: it must be set through "Forgot password".
     const [passwordSetupRequired, setPasswordSetupRequired] = useState(false);
@@ -48,8 +48,8 @@ export default function VerifyEmail() {
             }
             setSuccess("Email verified! Redirecting to login...");
             setTimeout(() => navigate("/login"), 2000);
-        } catch (err: any) {
-            setError(err.message || "Verification failed");
+        } catch (err) {
+            setError((err instanceof Error && err.message) || "Verification failed");
         } finally {
             setLoading(false);
         }
@@ -69,8 +69,8 @@ export default function VerifyEmail() {
             await api.resendVerification(email);
             setSuccess("A new code has been sent to your email");
             setCooldown(RESEND_COOLDOWN_SECONDS); // Start countdown
-        } catch (err: any) {
-            setError(err.message || "Failed to resend code");
+        } catch (err) {
+            setError((err instanceof Error && err.message) || "Failed to resend code");
         } finally {
             setResending(false);
         }

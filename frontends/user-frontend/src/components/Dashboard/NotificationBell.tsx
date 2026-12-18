@@ -1,4 +1,4 @@
-import React, { useState, useEffect,useRef } from 'react';
+import React, { useState, useEffect,useRef,useCallback } from 'react';
 import { Bell } from 'lucide-react';
 import { apiClient } from '../../api/client';
 
@@ -12,14 +12,26 @@ interface Alert {
     acknowledged: boolean;
 }
 
+    const triggerBrowserNotification = (alert: Alert) => {
+        if (!('Notification' in window)) return;
+
+        if (Notification.permission === 'granted') {
+            new Notification(`CF TradeX: ${alert.severity}`, {
+                body: "Sign in to review your account alert.",
+                icon: '/cx/CX-app-192.png', // Ensure this asset exists or use a default
+                tag: `alert-${alert.id}` // Prevent duplicate notifications
+            });
+        }
+    };
+
 export const NotificationBell: React.FC = () => {
     const [alerts, setAlerts] = useState<Alert[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const lastSeenId=useRef(0);
     const [failed,setFailed]=useState(false);
-    const fetchAlerts = async () => {
+    const fetchAlerts = useCallback(async () => {
         try {
             // Don't set loading on every poll to avoid UI flicker
             // only on initial load or manual refresh if we wanted
@@ -50,26 +62,13 @@ export const NotificationBell: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    };
-
-    const triggerBrowserNotification = (alert: Alert) => {
-        if (!('Notification' in window)) return;
-
-        if (Notification.permission === 'granted') {
-            new Notification(`CF TradeX: ${alert.severity}`, {
-                body: "Sign in to review your account alert.",
-                icon: '/cx/CX-app-192.png', // Ensure this asset exists or use a default
-                tag: `alert-${alert.id}` // Prevent duplicate notifications
-            });
-        }
-    };
+    },[]);
 
     useEffect(() => {
-        setLoading(true);
-        fetchAlerts().then(() => setLoading(false));
+        const initial=window.setTimeout(fetchAlerts,0);
         const interval = setInterval(fetchAlerts, 30000); // Poll every 30s
-        return () => clearInterval(interval);
-    }, []);
+        return () => {window.clearTimeout(initial);clearInterval(interval)};
+    }, [fetchAlerts]);
 
     const handleAcknowledge = async (alertId: number) => {
         try {

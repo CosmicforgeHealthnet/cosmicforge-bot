@@ -34,6 +34,9 @@ function terminalCopy(status?: string): { title: string; body: string } {
 }
 
 export function SignalCountdown({ expiresAt, status, compact = false }: SignalCountdownProps) {
+  return <Countdown key={expiresAt} expiresAt={expiresAt} status={status} compact={compact}/>;
+}
+function Countdown({ expiresAt,status,compact }:SignalCountdownProps){
   const [timeLeft, setTimeLeft] = useState(() => secondsUntil(expiresAt));
   const terminal = useMemo(
     () => ["EXPIRED", "SL_HIT", "CANCELLED", "INVALIDATED", "TP3_HIT"].includes(status || ""),
@@ -41,7 +44,6 @@ export function SignalCountdown({ expiresAt, status, compact = false }: SignalCo
   );
 
   useEffect(() => {
-    setTimeLeft(secondsUntil(expiresAt));
     if (!expiresAt || terminal) return;
 
     const timer = window.setInterval(() => {

@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 interface SummaryStepProps {
     onComplete: () => void;
     isLoading: boolean; // For the completion mutation
-    onboardingState: any; // Passed to show summary
+    onboardingState: import("@/api/onboarding").OnboardingState|undefined; // Passed to show summary
 }
 
 export function SummaryStep({ onComplete, isLoading, onboardingState }: SummaryStepProps) {
@@ -89,7 +89,7 @@ export function SummaryStep({ onComplete, isLoading, onboardingState }: SummaryS
     );
 }
 
-function SummaryItem({ label, value }: { label: string, value: string }) {
+function SummaryItem({ label, value }: { label: string, value?: string }) {
     return (
         <div className="flex items-center justify-between p-4">
             <span className="text-muted-foreground">{label}</span>

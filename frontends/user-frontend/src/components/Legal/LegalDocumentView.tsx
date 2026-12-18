@@ -1,5 +1,6 @@
 import {useSearchParams} from "react-router-dom";
-import { useEffect, useState, type ReactNode } from "react";
+import type {ReactNode} from "react";
+import {useQuery} from "@tanstack/react-query";
 import { getCurrentDocuments,getPublishedVersion } from "@/api/legal";
 import { draftBannerText, isDraft, parseLegalBody, type LegalDocument } from "@/utils/legalDocuments";
 
@@ -42,27 +43,12 @@ export function DraftBanner({ doc }: { doc: LegalDocument }) {
 export function LegalDocumentView({ category, fallback }: { category: string; fallback: ReactNode }) {
     const [params]=useSearchParams();
     const version=params.get("version");
-    const [doc, setDoc] = useState<LegalDocument | null>(null);
-    const [state, setState] = useState<"loading" | "ready" | "missing">("loading");
-
-    useEffect(() => {
-        let active = true;
-        setState("loading");
-        (version?getPublishedVersion(version).then(doc=>({documents:[doc]})):getCurrentDocuments({ categories: [category] }))
-            .then((res) => {
-                if (!active) return;
-                const found = res.documents.find((d) => d.category === category) ?? null;
-                setDoc(found);
-                setState(found ? "ready" : "missing");
-            })
-            .catch(() => {
-                if (active) setState("missing");
-            });
-        return () => {
-            active = false;
-        };
-    }, [category,version]);
-
+    const query=useQuery({
+        queryKey:["legal-document",category,version],retry:false,
+        queryFn:async()=>version?getPublishedVersion(version):(await getCurrentDocuments({categories:[category]})).documents.find(doc=>doc.category===category)??null
+    });
+    const doc=query.data;
+    const state=query.isPending?"loading":doc?"ready":"missing";
     if (state === "loading") {
         return <article className="wrap blockSection min-h-[50vh]" aria-busy="true"><h1>{category==="TERMS_OF_SERVICE"?"Terms of service":category==="PRIVACY_POLICY"?"Privacy policy":"Risk disclosure"}</h1><p>Retrieving the current document and review status…</p></article>;
     }

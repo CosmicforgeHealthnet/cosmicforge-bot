@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { AlertTriangle, BarChart3, Clock3, LockKeyhole, RadioTower, ShieldCheck, Sparkles, Trophy } from "lucide-react";
@@ -127,23 +127,24 @@ export default function Signals() {
   });
 
   const defaultMinConfidence = preferences.data?.minimum_confidence ?? 70;
-  const [filters, setFilters] = useState<SignalFilterState>({
+  const [overrides,setFilters]=useState<SignalFilterState|null>(null);
+  const filters:SignalFilterState=overrides??{
     search: "",
     side: "",
     timeframe: "",
     status: "",
-    minConfidence: 70,
+    minConfidence: defaultMinConfidence,
     sort: "newest",
     favoritesOnly: false,
-    majorsOnly: false,
+    majorsOnly: preferences.data?.majors_only??false,
     includeHidden: false,
-  });
+  };
 
   const effectiveFilters = {
     search: filters.search || undefined,
     side: filters.side || undefined,
     timeframe: filters.timeframe || undefined,
-    min_confidence: filters.minConfidence || defaultMinConfidence,
+    min_confidence: filters.minConfidence ?? defaultMinConfidence,
     sort: filters.sort,
     favorites_only: filters.favoritesOnly ? 1 : undefined,
     majors_only: filters.majorsOnly ? 1 : undefined,
@@ -151,15 +152,6 @@ export default function Signals() {
   };
   const activeStatusFilter = filters.status && activeStatuses.has(filters.status) ? filters.status : undefined;
   const historyStatusFilter = filters.status && completedStatuses.has(filters.status) ? filters.status : undefined;
-
-  useEffect(() => {
-    if (!preferences.data) return;
-    setFilters((current) => ({
-      ...current,
-      minConfidence: preferences.data.minimum_confidence,
-      majorsOnly: preferences.data.majors_only,
-    }));
-  }, [preferences.data?.minimum_confidence, preferences.data?.majors_only]);
 
   const activeSignals = useQuery({
     queryKey: ["signals", "active", effectiveFilters],
@@ -233,7 +225,7 @@ export default function Signals() {
     });
   };
 
-  const historyItems = historySignals.data?.items || [];
+  const historyItems = useMemo(()=>historySignals.data?.items ?? [],[historySignals.data?.items]);
   const completedItems = useMemo(
     () => historyItems.filter((signal) => completedStatuses.has(signal.status) && signal.status !== "EXPIRED"),
     [historyItems]

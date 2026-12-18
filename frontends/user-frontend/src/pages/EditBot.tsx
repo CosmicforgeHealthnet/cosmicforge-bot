@@ -2,7 +2,7 @@ import { ask } from "@/components/UI/feedback";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import { useForm } from "react-hook-form";
+import { useForm,useWatch } from "react-hook-form";
 import { ArrowLeft, Save, AlertTriangle } from "lucide-react";
 import { useEffect } from "react";
 
@@ -41,15 +41,15 @@ export default function EditBot() {
     handleSubmit,
     setValue,
     reset,
-    watch,
+    control,
     formState: { errors, isDirty, dirtyFields },
   } = useForm<EditBotForm>();
-  const dailyLossInput = watch("daily_loss_limit_pct");
+  const dailyLossInput = useWatch({control,name:"daily_loss_limit_pct"});
 
   // Watch allocation type to update helper text or validation label
-  const allocationType = watch("allocation_type");
-  const capitalAllocation = watch("capital_allocation");
-  const capitalAllocationType = watch("capital_allocation_type");
+  const allocationType = useWatch({control,name:"allocation_type"});
+  const capitalAllocation = useWatch({control,name:"capital_allocation"});
+  const capitalAllocationType = useWatch({control,name:"capital_allocation_type"});
 
   useEffect(() => {
     if (bot && !isDirty) {

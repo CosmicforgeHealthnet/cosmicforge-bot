@@ -28,8 +28,8 @@ export default function Profile() {
             await refreshUser(); // Update context
             setSuccess("Profile updated successfully");
             setIsEditing(false);
-        } catch (err: any) {
-            setError(err.message || "Failed to update profile");
+        } catch (err) {
+            setError((err instanceof Error && err.message) || "Failed to update profile");
         } finally {
             setIsLoading(false);
         }

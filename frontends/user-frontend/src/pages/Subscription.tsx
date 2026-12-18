@@ -1,5 +1,5 @@
 import {notify,ask} from "@/components/UI/feedback";
-import { useState, useEffect } from "react";
+import { useState, useEffect,useCallback } from "react";
 import { Check, CreditCard, Calendar, Zap, Shield, TrendingUp, Download, Loader2, AlertTriangle, ExternalLink } from "lucide-react";
 import { motion } from "framer-motion";
 import { api } from "../api/client";
@@ -22,7 +22,7 @@ const TONE_NOTICE: Record<Tone, string> = {
 
 // --- Components ---
 
-const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: any, billingCycle: "monthly" | "yearly", onSelect: () => void, currentPlanId?: string }) => {
+const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: import("@/api/client").Plan, billingCycle: "monthly" | "yearly", onSelect: () => void, currentPlanId?: string }) => {
     // Backend plans are monthly by default in this MVP
     const price = plan.price;
     const isCurrent = currentPlanId === plan.id;
@@ -51,7 +51,7 @@ const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: any, billingCycl
             </div>
 
             <ul className="space-y-3 mb-8 flex-1">
-                {plan.features.map((feature: any, i: number) => (
+                {(plan.features??[]).map((feature, i: number) => (
                     <li key={i} className={`flex items-start gap-3 text-sm ${feature.included ? '' : 'text-muted-foreground line-through'}`}>
                         <Check className="w-4 h-4 text-gain shrink-0 mt-0.5" />
                         <span>{feature.name} {feature.limit ? `(${feature.limit})` : ''}</span>
@@ -75,10 +75,10 @@ const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: any, billingCycl
     );
 };
 
-const UsageBar = ({ label, current, max, icon: Icon }: { label: string, current: number, max: number, icon: any }) => {
-    const percentage = Math.min((current / max) * 100, 100);
+const UsageBar = ({ label, current, max, icon: Icon }: { label: string, current?: number, max?: number, icon: import("lucide-react").LucideIcon }) => {
     if(current==null||max==null||max<=0)return <p>{label} · {current??"—"} / {max??"—"}</p>;
 
+    const percentage = Math.min((current / max) * 100, 100);
     return (
         <div className="bg-card/50 p-4 rounded-xl border border-border/50">
             <div className="flex items-center justify-between mb-3">
@@ -112,17 +112,13 @@ export default function Subscription() {
     const [isProcessing, setIsProcessing] = useState(false);
 
     // Data State
-    const [plans, setPlans] = useState<any[]>([]);
-    const [subscription, setSubscription] = useState<any | null>(null);
-    const [invoices, setInvoices] = useState<any[]>([]);
+    const [plans, setPlans] = useState<import("@/api/client").Plan[]>([]);
+    const [subscription, setSubscription] = useState<import("@/api/contracts").Subscription | null>(null);
+    const [invoices, setInvoices] = useState<import("@/api/contracts").Invoice[]>([]);
     const [failed,setFailed]=useState(false);
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        loadData();
-    }, []);
-
-    const loadData = async () => {
+    const loadData = useCallback(async () => {
         setFailed(false);setLoading(true);
         try {
             const [plansRes, subRes, historyRes] = await Promise.all([
@@ -152,7 +148,11 @@ export default function Subscription() {
         } finally {
             setLoading(false);
         }
-    };
+    },[requestedPlan]);
+    useEffect(()=>{
+        const timer=window.setTimeout(loadData,0);
+        return ()=>window.clearTimeout(timer);
+    },[loadData]);
 
     const handleSubscribe = async (planId: string) => {
         const onPaidPlan = !!subscription?.plan && subscription.plan.id !== 'plan_free';
@@ -186,8 +186,8 @@ export default function Subscription() {
             // activated only after the payment provider confirms the payment.
             const result = await api.createCheckoutSession(planId);
             window.location.href = result.checkout_url;
-        } catch (err: any) {
-            notify("Failed to start checkout: " + err.message);
+        } catch (err) {
+            notify("Failed to start checkout: " + (err instanceof Error ? err.message : "Request failed"));
             setIsProcessing(false);
         }
     };
@@ -199,8 +199,8 @@ export default function Subscription() {
                 setIsProcessing(true);await api.manageSubscription('cancel');
                 notify("Subscription cancelled. Access remains until the end of the billing period.");
                 loadData(); // refresh
-            } catch (err: any) {
-                notify("Failed to cancel: " + err.message);
+            } catch (err) {
+                notify("Failed to cancel: " + (err instanceof Error ? err.message : "Request failed"));
             }finally{setIsProcessing(false)}
         }
     };
@@ -220,8 +220,8 @@ export default function Subscription() {
             if(isProcessing||!await ask("Resume recurring billing for this subscription?","Resume"))return;
             setIsProcessing(true);await api.manageSubscription('resume');
             loadData(); // refresh
-        } catch (err: any) {
-            notify("Failed to resume: " + err.message);
+        } catch (err) {
+            notify("Failed to resume: " + (err instanceof Error ? err.message : "Request failed"));
         }finally{setIsProcessing(false)}
     };
 
@@ -235,7 +235,7 @@ export default function Subscription() {
     // --- Views ---
 
     if (view === "dashboard" && subscription) {
-        const currentPlan = subscription.plan || { name: "Unavailable" };
+        const currentPlan = subscription.plan ?? { id:"",name:"Unavailable",price:null,currency:"",interval:"" };
         const entitlements = subscription.entitlements || {};
         // Real counts from GET /api/billing/subscription (bots / connected brokers).
         const usage = subscription.usage || {};
@@ -381,7 +381,7 @@ export default function Subscription() {
                                                         </span>
                                                     </td>
                                                     <td className="py-3 px-4 text-right">
-                                                        {/^https:\/\//.test(inv.pdf_url) && (
+                                                        {/^https:\/\//.test(inv.pdf_url??"") && (
                                                             <a aria-label="Download invoice" href={inv.pdf_url} target="_blank" rel="noreferrer" className="p-1 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors inline-block">
                                                                 <Download className="w-4 h-4" />
                                                             </a>

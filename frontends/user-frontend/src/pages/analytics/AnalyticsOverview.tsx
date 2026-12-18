@@ -223,7 +223,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         {(!data.monthly_pnl || data.monthly_pnl.length === 0) ? (
                             <p className="text-sm text-muted-foreground">No monthly data available.</p>
                         ) : (
-                            data.monthly_pnl.map((item: any) => (
+                            data.monthly_pnl.map((item) => (
                                 <div key={item.month} className="space-y-1">
                                     <div className="flex justify-between text-sm">
                                         <span>{item.month}</span>
@@ -255,8 +255,9 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                             <div className="relative w-48 h-48 mb-6">
                                 <svg viewBox="0 0 100 100" className="w-full h-full transform -rotate-90">
                                     <circle cx="50" cy="50" r="40" fill="transparent" stroke="var(--line)" strokeWidth="20" />
-                                    {(data.asset_allocation ?? []).slice(0, 3).map((item: any, i: number, arr: any[]) => {
-                                        const total = (data.asset_allocation ?? []).reduce((acc: number, curr: any) => acc + curr.value_usdt, 0);
+                                    {(data.asset_allocation ?? []).map((item, i, arr) => {
+                                        const total = (data.asset_allocation ?? []).reduce((acc: number, curr) => acc + curr.value_usdt, 0);
+                                        if(!(total>0))return null;
                                         const val = item.value_usdt;
                                         const pct = (val / total) * 100;
                                         const dashArray = `${(pct / 100) * 251} 251`;
@@ -282,12 +283,12 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                                 <div className="absolute inset-0 flex items-center justify-center flex-col">
                                     <span className="text-xs text-muted-foreground">Total Value</span>
                                     <span className="font-bold">
-                                        ${data.asset_allocation.reduce((acc: number, curr: any) => acc + curr.value_usdt, 0).toLocaleString()}
+                                        ${data.asset_allocation.reduce((acc: number, curr) => acc + curr.value_usdt, 0).toLocaleString()}
                                     </span>
                                 </div>
                             </div>
                             <div className="w-full space-y-3">
-                                {(data.asset_allocation ?? []).map((item: any, i: number) => (
+                                {(data.asset_allocation ?? []).map((item, i: number) => (
                                     <div key={i} className="flex justify-between items-center text-sm">
                                         <div className="flex items-center gap-2">
                                             <div

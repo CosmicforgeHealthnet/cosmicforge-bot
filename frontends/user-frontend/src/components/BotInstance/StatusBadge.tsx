@@ -11,7 +11,7 @@ interface StatusBadgeProps {
 }
 
 export const StatusBadge = ({ status, className, showIcon = true }: StatusBadgeProps) => {
-    const statusMap: Record<string, { color: string; label: string; icon: any }> = {
+    const statusMap: Record<string, { color: string; label: string; icon: import("lucide-react").LucideIcon }> = {
         active: { color: 'bg-green-500/10 text-gain border-green-500/20', label: 'Active', icon: Activity },
         paused: { color: 'bg-amber-500/10 text-caution border-amber-500/20', label: 'Paused', icon: Pause },
         stopped: { color: 'bg-muted text-muted-foreground border-border', label: 'Stopped', icon: Square },

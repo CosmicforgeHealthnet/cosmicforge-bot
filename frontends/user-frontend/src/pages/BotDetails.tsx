@@ -411,7 +411,7 @@ export default function BotDetails() {
     );
 }
 
-function StatCard({ label, value, subValue, color, icon: Icon }: any) {
+function StatCard({ label, value, subValue, color, icon: Icon }: {label:string;value:React.ReactNode;subValue?:React.ReactNode;color?:string;icon:import("lucide-react").LucideIcon}) {
     return (
         <div className="bg-card border border-border p-4 rounded-xl">
             <div className="flex items-start justify-between mb-2">
@@ -426,7 +426,7 @@ function StatCard({ label, value, subValue, color, icon: Icon }: any) {
     );
 }
 
-function TabButton({ active, onClick, label }: any) {
+function TabButton({ active, onClick, label }: {active:boolean;onClick:()=>void;label:string}) {
     return (
         <button
             onClick={onClick}
@@ -440,7 +440,7 @@ function TabButton({ active, onClick, label }: any) {
     );
 }
 
-function ConfigItem({ label, value }: any) {
+function ConfigItem({ label, value }: {label:string;value:React.ReactNode}) {
     return (
         <div className="flex items-center justify-between py-3 border-b border-border last:border-0">
             <span className="text-muted-foreground">{label}</span>
@@ -458,7 +458,7 @@ function BrokerNameResolver({ accountId }: { accountId: string }) {
 
     if (!data) return <span className="text-muted-foreground text-xs font-mono">{accountId?.substring(0, 8)}...</span>;
 
-    const account = data.accounts.find((a: any) => a.id === accountId);
+    const account = data.accounts.find((a) => a.id === accountId);
     // Fallback to bot.broker_id if account not found in list (e.g. error) or while loading if passed
     const brokerId = account?.broker_id || "unknown";
 

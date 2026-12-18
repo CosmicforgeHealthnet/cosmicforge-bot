@@ -79,8 +79,8 @@ export function AdvancedDashboard() {
     const { summary, positions, recent_activity, allocation } = portfolioData || {};
     // Check for connected vs draft accounts
     const accounts = brokerData?.accounts || [];
-    const hasConnectedBrokers = accounts.some((a: any) => a.status === 'connected');
-    const hasDraftBrokers = accounts.some((a: any) => a.status === 'draft');
+    const hasConnectedBrokers = accounts.some((a) => a.status === 'connected');
+    const hasDraftBrokers = accounts.some((a) => a.status === 'draft');
 
     // Show CTA if no connected brokers.
     const showConnectBrokerCTA = !hasConnectedBrokers;
@@ -101,11 +101,11 @@ export function AdvancedDashboard() {
     // Allocation field names differ across backend versions (Cash/Invested vs USDT/Positions).
     // Prefer current backend values (Cash/Invested), fallback to legacy labels if present.
     const investedAmount =
-        allocation?.find((a: any) => a.asset === 'Invested')?.value ??
-        allocation?.find((a: any) => a.asset === 'Positions')?.value;
+        allocation?.find((a) => a.asset === 'Invested')?.value ??
+        allocation?.find((a) => a.asset === 'Positions')?.value;
     const cashAmount =
-        allocation?.find((a: any) => a.asset === 'Cash')?.value ??
-        allocation?.find((a: any) => a.asset === 'USDT')?.value;
+        allocation?.find((a) => a.asset === 'Cash')?.value ??
+        allocation?.find((a) => a.asset === 'USDT')?.value;
 
     // A new account has no equity reading yet: the reconciliation answers with
     // an account object that carries no figures. That is shown as "not available",

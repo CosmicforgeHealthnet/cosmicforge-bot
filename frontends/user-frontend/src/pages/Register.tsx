@@ -101,9 +101,9 @@ export default function Register() {
             // code, the owner of an existing account is mailed a notice instead.
             // So the next screen says both, and never which one applies.
             navigate("/verify-email", { state: { email: formData.email, message: SIGNUP_SENT_MESSAGE } });
-        } catch (err: any) {
+        } catch (err) {
 
-            setError(err.message || "Registration failed. Please try again.");
+            setError((err instanceof Error && err.message) || "Registration failed. Please try again.");
         } finally {
             setIsLoading(false);
         }

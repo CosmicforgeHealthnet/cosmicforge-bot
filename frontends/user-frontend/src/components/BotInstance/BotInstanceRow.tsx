@@ -21,7 +21,7 @@ interface BotInstanceRowProps {
     onDelete: (id: string) => void;
     onViewLogs: (id: string) => void;
     isProcessing?: boolean;
-    brokers?: any[]; // List of broker accounts for lookup
+    brokers?: import("@/api/client").BrokerAccount[]; // List of broker accounts for lookup
     /** The engine's own view of this bot (status, environment, budget), when it is a CATI deployment. */
     cati?: CatiBot;
 }

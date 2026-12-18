@@ -1,8 +1,7 @@
+import {AuthContext,type AuthState} from "./AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import {
-  createContext,
-  useContext,
   useState,
   useEffect,
   ReactNode,
@@ -22,20 +21,6 @@ import {
  * localStorage. Profile values stay in memory.
  */
 
-interface AuthState {
-  isAuthenticated: boolean;
-  userEmail: string | null;
-  userName: string | null; // User's actual name (if set)
-  isLoading: boolean; // Track if auth check is in progress
-}
-
-interface AuthContextType extends AuthState {
-  login: (data: LoginRequest) => Promise<boolean>;
-  register: (data: RegisterRequest) => Promise<void>;
-  logout: () => void;
-  refreshUser: () => Promise<void>;
-}
-
 const SIGNED_OUT: AuthState = {
   isAuthenticated: false,
   userEmail: null,
@@ -43,7 +28,7 @@ const SIGNED_OUT: AuthState = {
   isLoading: false,
 };
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queries = useQueryClient();
@@ -165,12 +150,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
 }

@@ -9,8 +9,8 @@ export interface BacktestConfig {
     start_date: string;
     end_date: string;
     initial_capital: number;
-    strategy_params?: Record<string, any>;
-    risk_params?: Record<string, any>;
+    strategy_params?: Record<string, unknown>;
+    risk_params?: Record<string, unknown>;
     slippage_bps?: number;
     fee_bps?: number;
     market_type?: string;

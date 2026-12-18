@@ -53,7 +53,7 @@ const statusMeta: Record<string, { label: string; className: string; Icon: typeo
   },
 };
 
-export function formatSignalStatus(status: string): string {
+function formatSignalStatus(status: string): string {
   return statusMeta[status]?.label || status.replace(/_/g, " ");
 }
 

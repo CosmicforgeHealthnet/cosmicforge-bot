@@ -1,3 +1,4 @@
+import {isAxiosError} from "axios";
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -16,7 +17,7 @@ import { SummaryStep } from '../components/onboarding/SummaryStep';
 export default function OnboardingWizard() {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
-    const [currentStep, setCurrentStep] = useState<string>('loading');
+    const [completing,setCompleting]=useState(false);
     // A step the service refused is shown to the user, not only logged.
     const [stepError, setStepError] = useState<string | null>(null);
 
@@ -27,22 +28,10 @@ export default function OnboardingWizard() {
         retry: false,
     });
 
-    // Sync state when loaded
-    useEffect(() => {
-        if (onboardingState) {
-            if (onboardingState.status === 'completed') {
-                navigate('/dashboard');
-            } else if (onboardingState.status === 'in_progress' && onboardingState.current_step) {
-                setCurrentStep(onboardingState.current_step);
-            } else {
-                // Default to welcome if not started or no step returned
-                setCurrentStep(onboardingState.current_step || 'welcome');
-            }
-        } else if (!isStateLoading && !onboardingState) {
-            // Fallback if API returns nothing (e.g., auth error handled elsewhere, or empty)
-            setCurrentStep('welcome');
-        }
-    }, [onboardingState, isStateLoading, navigate]);
+    const currentStep=isStateLoading?"loading":onboardingState?.current_step||"welcome";
+    useEffect(()=>{
+        if(onboardingState?.status==="completed"&&!completing)navigate("/dashboard",{replace:true});
+    },[onboardingState?.status,navigate,completing]);
 
     // Mutation for submitting steps
     const submitStepMutation = useMutation({
@@ -51,12 +40,10 @@ export default function OnboardingWizard() {
         onSuccess: (data) => {
             // The service answers with the new state; current_step is the step to show next.
             queryClient.setQueryData(['onboardingState'], data);
-            if (data.current_step) {
-                setCurrentStep(data.current_step);
-            }
+
         },
-        onError: (error: any) => {
-            const detail = error?.response?.data?.detail;
+        onError: (error) => {
+            const detail = isAxiosError(error)?error.response?.data?.detail:null;
             setStepError(typeof detail === 'string' && detail ? detail
                 : error instanceof Error && error.message ? error.message : 'This step could not be saved. Please try again.');
         }
@@ -66,7 +53,7 @@ export default function OnboardingWizard() {
         submitStepMutation.mutate({ step: 'welcome', data: {} });
     };
 
-    const handleNext = (stepName: string, data: any) => {
+    const handleNext = (stepName: string, data: Record<string,unknown>) => {
         submitStepMutation.mutate({ step: stepName, data });
     };
 
@@ -74,12 +61,15 @@ export default function OnboardingWizard() {
     // pre-filled with them. Nothing is deployed here: the user reviews the
     // backend preview and confirms there.
     const handleComplete = async () => {
+        if(completing)return;
+        setCompleting(true);
         setStepError(null);
         try {
             const blueprint = await onboardingApi.complete();
             navigate(deploymentPrefillPath(blueprint.deployment_prefill ?? onboardingState?.deployment_prefill));
-        } catch (e: any) {
-            const detail = e?.response?.data?.detail;
+        } catch (e) {
+            setCompleting(false);
+            const detail = isAxiosError(e)?e.response?.data?.detail:null;
             setStepError(typeof detail === 'string' && detail ? detail : 'Setup could not be completed. Please try again.');
         }
     };
@@ -91,7 +81,7 @@ export default function OnboardingWizard() {
         };
 
         // Helper to get default value from state if available
-        const getData = (key: string) => onboardingState?.data?.[key];
+
 
         switch (currentStep) {
             case 'welcome':
@@ -99,36 +89,36 @@ export default function OnboardingWizard() {
             case 'experience_level':
                 return <ExperienceStep
                     onNext={(data) => handleNext('experience_level', data)}
-                    defaultValue={getData('experience_level')}
+                    defaultValue={onboardingState?.data?.experience_level}
                     {...commonProps}
                 />;
             case 'risk_tolerance':
                 return <RiskToleranceStep
                     onNext={(data) => handleNext('risk_tolerance', data)}
-                    defaultValue={getData('risk_tolerance')}
+                    defaultValue={onboardingState?.data?.risk_tolerance}
                     {...commonProps}
                 />;
             case 'strategy_preference':
                 return <StrategyStep
                     onNext={(data) => handleNext('strategy_preference', data)}
-                    defaultValue={getData('strategy_preference')}
+                    defaultValue={onboardingState?.data?.strategy_preference}
                     {...commonProps}
                 />;
             case 'capital_allocation':
                 return <CapitalAllocationStep
                     onNext={(data) => handleNext('capital_allocation', data)}
                     defaultValue={{
-                        capital_allocation: getData('capital_allocation'),
-                        allocation_value: getData('allocation_value'),
-                        allocation_type: getData('allocation_type')
+                        capital_allocation: onboardingState?.data?.capital_allocation,
+                        allocation_value: onboardingState?.data?.allocation_value,
+                        allocation_type: onboardingState?.data?.allocation_type
                     }}
-                    riskProfile={getData('risk_tolerance')}
+                    riskProfile={onboardingState?.data?.risk_tolerance}
                     {...commonProps}
                 />;
             case 'summary':
                 return <SummaryStep
                     onComplete={handleComplete}
-                    isLoading={submitStepMutation.isPending}
+                    isLoading={submitStepMutation.isPending||completing}
                     onboardingState={onboardingState}
                 />;
             case 'loading':

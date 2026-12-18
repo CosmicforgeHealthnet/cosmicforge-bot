@@ -9,7 +9,7 @@ import {
 import { Link } from "react-router-dom";
 
 // Account Card Component with Real Data
-function AccountCard({ account, hideBalances }: { account: any; hideBalances: boolean }) {
+function AccountCard({ account, hideBalances }: { account: import("@/api/client").BrokerAccount; hideBalances: boolean }) {
     const { data: summary, isError,isLoading } = useQuery({
         queryKey: ["broker-capital", account.id],
         queryFn: () => api.getBrokerSummary(account.id),
@@ -121,7 +121,7 @@ export default function Portfolio() {
 
     const { summary, allocation, account_details } = portfolioData || {};
     const accounts = brokerData?.accounts || [];
-    const connectedAccounts = accounts.filter((a: any) => a.status === 'connected');
+    const connectedAccounts = accounts.filter((a) => a.status === 'connected');
 
     // Use account_details if available, otherwise fall back to allocation/summary
     // Use account_details if available, otherwise fall back to allocation/summary
@@ -279,7 +279,7 @@ export default function Portfolio() {
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {connectedAccounts.filter(a=>connectedAccounts.length===1||!scope||scope===a.id).map((account: any) => {
+                        {connectedAccounts.filter(a=>connectedAccounts.length===1||!scope||scope===a.id).map((account) => {
                             return <AccountCard key={account.id} account={account} hideBalances={hideBalances} />;
                         })}
                     </div>
@@ -305,7 +305,7 @@ export default function Portfolio() {
                             </thead>
                             <tbody>{(loadingHistory||historyError)&&<tr><td colSpan={7}>{loadingHistory?"Loading transactions…":"Transaction history unavailable"}</td></tr>}
 
-                                {transactionsData?.transactions.map((tx: any, idx: number) => (
+                                {transactionsData?.transactions.map((tx, idx: number) => (
                                     <tr key={tx.tx_id || idx} className="border-b border-border/50 bg-card hover:bg-muted/30 transition-colors">
                                         <td className="p-4 text-sm text-foreground">{new Date(tx.timestamp).toLocaleString()}</td>
                                         <td className="p-4 text-sm text-foreground">

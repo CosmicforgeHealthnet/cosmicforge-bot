@@ -139,7 +139,7 @@ export default function Analytics() {
                     ].map((tab) => (
                         <button
                             key={tab.id}
-                            onClick={() => setActiveTab(tab.id as any)}
+                            onClick={() => setActiveTab(tab.id as AnalyticsTab)}
                             className={`flex items-center gap-2 pb-4 text-sm font-medium transition-colors border-b-2 ${activeTab === tab.id
                                 ? 'border-primary text-link'
                                 : 'border-transparent text-muted-foreground hover:text-foreground'

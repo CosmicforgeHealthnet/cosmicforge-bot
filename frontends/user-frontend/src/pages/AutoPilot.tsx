@@ -19,7 +19,7 @@ export default function AutoPilot() {
         brokerAccountId: searchParams.get("account") ?? undefined,
     };
     const [loading, setLoading] = useState(false);
-    const [brokers, setBrokers] = useState<any[]>([]);
+    const [brokers, setBrokers] = useState<import("@/api/client").BrokerAccount[]>([]);
 
     // Form State
     const [riskMode, setRiskMode] = useState<"conservative" | "balanced" | "aggressive">("balanced");
@@ -306,7 +306,7 @@ export default function AutoPilot() {
                                             }`}
                                     >
                                         <div className="flex justify-between items-start">
-                                            <div className="font-bold text-foreground">{broker.name || broker.broker_id}</div>
+                                            <div className="font-bold text-foreground">{broker.label || broker.broker_id}</div>
                                             {selectedBroker === broker.id && <Check className="w-4 h-4 text-link" />}
                                         </div>
                                         <div className="text-sm text-muted-foreground mt-1">{broker.broker_id}</div>
@@ -372,7 +372,7 @@ export default function AutoPilot() {
                                     key={card.id}
                                     whileHover={{ scale: 1.02 }}
                                     whileTap={{ scale: 0.98 }}
-                                    onClick={() => setRiskMode(card.id as any)}
+                                    onClick={() => setRiskMode(card.id as typeof riskMode)}
                                     className={`cursor-pointer relative overflow-hidden rounded-xl border p-4 transition-all ${riskMode === card.id ? `${card.bg} ${card.activeBorder}` : "bg-secondary border-border hover:border-border"
                                         }`}
                                 >
@@ -586,7 +586,7 @@ export default function AutoPilot() {
                 demoTitle="Deploy bot on DEMO account?"
                 demoConfirmLabel="Deploy on demo account"
                 broker={selectedBrokerAccount?.broker_id || "unknown"}
-                account={selectedBrokerAccount?.label || selectedBrokerAccount?.name || selectedBroker}
+                account={selectedBrokerAccount?.label || selectedBroker}
                 environment={selectedBrokerAccount?.environment}
                 details={[
                     { label: "Market", value: marketType.toUpperCase() },
