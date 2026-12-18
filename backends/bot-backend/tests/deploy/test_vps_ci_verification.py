@@ -47,11 +47,13 @@ def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failu
     staged, promoted, ready = {}, [], []
     branches = iter([sha, "b" * 40 if failure == "superseded" else sha, sha, sha, sha])
     monkeypatch.setenv("GH_TOKEN", "test")
+    verified = []
+    monkeypatch.setattr(portals, "check_portal", verified.append)
     monkeypatch.setattr(portals, "check_gateway", lambda: None)
     monkeypatch.setattr(portals, "check_website_gateway", lambda: None)
     monkeypatch.setattr(portals, "website_project", lambda: "prj_website")
     monkeypatch.setattr(portals, "website_domains", lambda project: None)
-    monkeypatch.setattr(portals, "check_website_alias", lambda: None)
+    monkeypatch.setattr(portals, "check_website_alias", lambda: verified.append("website"))
     targets = {**portals.PORTALS, "website": ("prj_website", portals.APEX)}
     monkeypatch.setattr(portals, "request", lambda *_: {"commit": {"sha": next(branches)},
                                                         "name": "other" if failure == "wrong_branch" else "main",
@@ -91,6 +93,8 @@ def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failu
     else:
         portals.publish(sha)
         assert promoted == ["user", "admin", "website"]
+        assert verified == ["website", "user", "admin"]
+
 
 @pytest.mark.parametrize("command", ["verify-access", "", "true", "sh", "verify-access extra",
                                      "verify-access; true", "deploy invalid 1 1"])
@@ -104,7 +108,7 @@ def test_forced_ssh_handshake_rejects_shell_and_unknown_commands(command):
 
 
 @pytest.mark.parametrize("fault", [None, "missing_origin", "missing_header", "wrong_origin_allowed",
-                                   "admin_public", "wrong_payload", "redirect", "missing_credentials"])
+                                   "admin_public", "session_public", "wrong_payload", "redirect", "missing_credentials"])
 def test_gateway_must_match_credentialed_browser_and_denial_contracts(monkeypatch, fault):
     import io
     from urllib.error import HTTPError
@@ -115,6 +119,9 @@ def test_gateway_must_match_credentialed_browser_and_denial_contracts(monkeypatc
 
     def serve(req, timeout):
         origin = req.get_header("Origin")
+        if req.selector == "/api/v1/auth/me" and fault != "session_public":
+            raise HTTPError(req.full_url, 401, "no session", {"Access-Control-Allow-Origin": origin,
+                            "Access-Control-Allow-Credentials": "true"}, None)
         if req.host == "admin-api.cftradex.com":
             if fault != "admin_public":
                 raise HTTPError(req.full_url, 403, "denied", {}, None)

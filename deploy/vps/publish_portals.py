@@ -1,4 +1,6 @@
 """Stage all three Vercel projects for the accepted SHA before any promotion."""
+import argparse
+from html.parser import HTMLParser
 import json
 import os
 import re
@@ -70,10 +72,78 @@ def wait_ready(project, deployment, sha):
     raise TimeoutError(deployment)
 
 
-def check_gateway():
-    # The GitHub runner must be outside the office/VPN allowlist.
-    origin = "https://app.cftradex.com"
-    url = "https://api.cftradex.com/api/v1/auth/csrf"
+class EntryPoint(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.modules = []
+
+    def handle_starttag(self, tag, attrs):
+        source = dict(attrs)
+        if tag == "script" and source.get("type") == "module" and source.get("src"):
+            self.modules.append(source["src"])
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def asset(url, types, limit):
+    # No credentials. Never follow an arbitrary asset URL or redirect from the page.
+    with build_opener(NoRedirect).open(Request(url, headers={"Cache-Control": "no-cache"}), timeout=20) as result:
+        if result.status != 200 or result.headers.get_content_type() not in types:
+            raise RuntimeError("Unexpected portal response")
+        raw = result.read(limit + 1)
+        if not raw or len(raw) > limit:
+            raise RuntimeError("Unexpected portal asset size")
+        return raw
+
+
+def check_portal(portal):
+    domain = PORTALS[portal][1]
+    origin = f"https://{domain}"
+    page = EntryPoint()
+    page.feed(asset(origin + "/", {"text/html"}, 256 * 1024).decode("utf-8"))
+    if len(page.modules) != 1 or not re.fullmatch(r"/assets/[\w.-]+\.js", page.modules[0], re.ASCII):
+        raise RuntimeError(f"Unrecognized entry module on {domain}")
+    js = asset(origin + page.modules[0], {"text/javascript", "application/javascript"}, 16 * 1024 * 1024)
+    user = b"https://api.cftradex.com"
+    admin = b"https://admin-api.cftradex.com"
+    def referenced(endpoint):
+        return any(mark + endpoint + mark in js for mark in (b'"', b"'", b"`"))
+
+    if portal == "admin":
+        valid = referenced(admin + b"/admin-api") and user not in js
+    else:
+        valid = referenced(user) and admin not in js
+    if not valid:
+        raise RuntimeError(f"Incorrect API address on {domain}")
+    print(f"Verified the entry module and production API on {domain}", flush=True)
+
+
+def check_session_boundary(admin=False):
+    # Positive admin-network checks must run on the trusted network, never from a public runner.
+    origin = "https://admin.cftradex.com" if admin else "https://app.cftradex.com"
+    base = "https://admin-api.cftradex.com" if admin else "https://api.cftradex.com"
+    realm = "/api/v1/admin-auth" if admin else "/api/v1/auth"
+    paths = [realm + "/me"]
+    if admin:
+        check_csrf(base + realm + "/csrf", origin)
+        paths.append("/admin-api/api/admin/dashboard/stats")
+    for path in paths:
+        url = base + path
+        try:
+            with urlopen(Request(url, headers={"Origin": origin}), timeout=15):
+                raise RuntimeError("Anonymous request unexpectedly succeeded")
+        except HTTPError as exc:
+            with exc:
+                if (exc.url != url or exc.code != 401
+                        or exc.headers.get("Access-Control-Allow-Origin") != origin
+                        or exc.headers.get("Access-Control-Allow-Credentials") != "true"):
+                    raise RuntimeError("Expected a credentialed CORS 401 for " + path) from exc
+
+
+def check_csrf(url, origin):
     for method in ("GET", "OPTIONS"):
         headers = {"Origin": origin}
         if method == "OPTIONS":
@@ -84,12 +154,19 @@ def check_gateway():
                     or result.headers.get("Access-Control-Allow-Origin") != origin
                     or result.headers.get("Access-Control-Allow-Credentials") != "true"
                     or (method == "GET" and json.load(result) != {"csrf_token": None})):
-                raise RuntimeError("User gateway or credentialed CORS rejected")
+                raise RuntimeError("Gateway or credentialed CORS rejected")
             if method == "OPTIONS":
                 methods = {v.strip() for v in result.headers.get("Access-Control-Allow-Methods", "").split(",")}
                 allowed = {v.strip().lower() for v in result.headers.get("Access-Control-Allow-Headers", "").split(",")}
                 if "GET" not in methods or not {"content-type", "x-csrf-token"} <= allowed:
                     raise RuntimeError("Preflight does not allow the portal request")
+
+
+def check_gateway():
+    # The GitHub runner must be outside the office/VPN allowlist.
+    url = "https://api.cftradex.com/api/v1/auth/csrf"
+    check_csrf(url, "https://app.cftradex.com")
+    check_session_boundary()
     # Both origins are trusted by the shared authentication process. The gateway
     # must still enforce their separation before either portal gets published.
     for url, expected, headers in (
@@ -178,10 +255,6 @@ def check_website_gateway():
 
 
 def check_website_alias():
-    class NoRedirect(HTTPRedirectHandler):
-        def redirect_request(self, *args):
-            return None
-
     path = "/pricing?check=release"
     try:
         with build_opener(NoRedirect).open("https://www." + APEX + path, timeout=15):
@@ -237,7 +310,33 @@ def publish(sha):
         else:
             raise TimeoutError(f"Promotion unconfirmed for {domain}")
     check_website_alias()
+    check_website_gateway()
+    check_gateway()
+    for portal in PORTALS:
+        check_portal(portal)
 
 
 if __name__ == "__main__":
-    publish(os.environ["GITHUB_SHA"])
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check-public", action="store_true", help="Read-only checks from outside the admin ACL")
+    mode.add_argument("--check-admin", action="store_true", help="Read-only checks from the approved admin network")
+    mode.add_argument("--publish", action="store_true", help="Only for the gated deployment job")
+    args = parser.parse_args()
+    if args.publish:
+        publish(os.environ["GITHUB_SHA"])
+    else:
+        try:
+            if args.check_public:
+                for name in PORTALS:
+                    check_portal(name)
+                check_gateway()
+                check_website_gateway()
+                check_website_alias()
+            else:
+                check_session_boundary(admin=True)
+        except HTTPError as exc:
+            raise SystemExit(f"Acceptance blocked by HTTP {exc.code} on a required API or portal route") from None
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise SystemExit(f"Acceptance blocked: {type(exc).__name__}") from None
+        print("Anonymous checks passed. Authenticated acceptance is separate.")
