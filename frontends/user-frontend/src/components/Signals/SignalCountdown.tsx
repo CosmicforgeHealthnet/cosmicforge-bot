@@ -54,15 +54,15 @@ export function SignalCountdown({ expiresAt, status, compact = false }: SignalCo
   if (terminal || timeLeft <= 0) {
     const copy = terminalCopy(status);
     return (
-      <div className="text-sm text-slate-400">
-        <div className="font-semibold text-slate-300">{copy.title}</div>
-        {!compact && <div className="mt-1 text-xs text-amber-200">{copy.body}</div>}
+      <div className="text-sm text-muted-foreground">
+        <div className="font-semibold text-muted-foreground">{copy.title}</div>
+        {!compact && <div className="mt-1 text-xs text-caution">{copy.body}</div>}
       </div>
     );
   }
 
   return (
-    <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-sm text-cyan-100">
+    <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-sm text-link">
       <Timer className="h-4 w-4" />
       <span>Entry valid for {formatDuration(timeLeft)}</span>
     </div>

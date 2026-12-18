@@ -77,35 +77,35 @@ export default function PaymentSuccess() {
         switch (phase) {
             case "checking":
                 return {
-                    icon: <Loader2 className="w-10 h-10 text-primary animate-spin" />,
+                    icon: <Loader2 className="w-10 h-10 text-link animate-spin" />,
                     tone: "bg-primary/10",
                     title: "Confirming your payment...",
                     body: "We are waiting for confirmation from the payment provider. This usually takes a few seconds. Please keep this page open.",
                 };
             case "confirmed":
                 return {
-                    icon: <CheckCircle className="w-10 h-10 text-green-500" />,
+                    icon: <CheckCircle className="w-10 h-10 text-gain" />,
                     tone: "bg-green-500/10",
                     title: "Payment confirmed",
                     body: "Your subscription is active and your new plan limits apply now.",
                 };
             case "pending":
                 return {
-                    icon: <Clock className="w-10 h-10 text-yellow-500" />,
+                    icon: <Clock className="w-10 h-10 text-caution" />,
                     tone: "bg-yellow-500/10",
                     title: "Payment not confirmed yet",
                     body: "We have not received confirmation from the payment provider, so your plan has not changed yet. If you completed the payment it will activate automatically as soon as the confirmation arrives. If it still has not after a few minutes, contact support.",
                 };
             case "not_found":
                 return {
-                    icon: <AlertCircle className="w-10 h-10 text-red-500" />,
+                    icon: <AlertCircle className="w-10 h-10 text-loss" />,
                     tone: "bg-red-500/10",
                     title: "We could not verify this payment",
                     body: "This checkout does not belong to the account you are logged in with, so nothing was changed. Check your subscription page, or log in with the account you used to pay.",
                 };
             case "unauthenticated":
                 return {
-                    icon: <AlertCircle className="w-10 h-10 text-yellow-500" />,
+                    icon: <AlertCircle className="w-10 h-10 text-caution" />,
                     tone: "bg-yellow-500/10",
                     title: "Log in to see your payment status",
                     body: "Your session has ended. Log in again and open your subscription page to see whether the payment was confirmed.",

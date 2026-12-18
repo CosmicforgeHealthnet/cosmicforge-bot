@@ -43,7 +43,7 @@ export default function AutoPilot() {
     // Dynamic Forex Pairs from backend
     const [forexPairs, setForexPairs] = useState<string[]>([]);
     const [forexPairsLoading, setForexPairsLoading] = useState(false);
-    const [forexPairsSource, setForexPairsSource] = useState<"broker" | "fallback" | "error" | null>(null);
+    const [forexPairsSource, setForexPairsSource] = useState<"broker" | "error" | null>(null);
 
     useEffect(() => {
         loadBrokers();
@@ -54,8 +54,8 @@ export default function AutoPilot() {
             const data = await api.getBrokerAccounts();
             setBrokers(data.accounts || []); // Ensure array
             // Don't auto-select yet, let user filter apply first
-        } catch (e) {
-            console.error("Failed to load brokers", e);
+        } catch {
+            setFormError("Broker accounts unavailable. Reload to try again.");
         }
     };
 
@@ -68,46 +68,30 @@ export default function AutoPilot() {
         return true;
     });
 
-    // Load forex pairs when market type is forex and broker is selected
     useEffect(() => {
-        if (marketType === "forex" && selectedBroker) {
-            loadForexPairs(selectedBroker);
-        }
-    }, [marketType, selectedBroker]);
-
-    const loadForexPairs = async (brokerAccountId: string) => {
+        let cancelled = false;
+        setForexAllowlist([]);
+        setForexPairs([]);
+        setForexPairsSource(null);
+        const account=brokers.find(b=>b.id===selectedBroker && b.status==="connected" && b.market_type==="forex");
+        if(marketType!=="forex"||!account?.broker_id||!account.environment)return;
         setForexPairsLoading(true);
-        try {
-            const selectedBrokerObj = brokers.find(b => b.id === brokerAccountId);
-            const brokerId = selectedBrokerObj?.broker_id || "oanda";
-            const environment = selectedBrokerObj?.environment || "practice";
-
-            const data = await api.getForexInstruments(brokerId, brokerAccountId, environment);
-            const symbols = data.instruments.map((inst: any) => inst.symbol);
-            setForexPairs(symbols);
-            setForexPairsSource(data.source);
-            console.log(`Loaded ${symbols.length} forex pairs from ${data.source}`);
-        } catch (e) {
-            console.error("Failed to load forex instruments", e);
-            // Strict requirement: No hardcoded fallback
-            setFormError("Unable to load instruments from the broker. Please ensure the gateway is running.");
-            setForexPairs([]);
-            setForexPairsSource("error");
-        } finally {
-            setForexPairsLoading(false);
-        }
-    };
+        api.getForexInstruments(account.broker_id,account.id,account.environment).then(data=>{
+            if(cancelled)return;
+            if(data.source!=="broker")throw new Error();
+            setForexPairs(data.instruments.map((inst:{symbol:string})=>inst.symbol));
+            setForexPairsSource("broker");
+        }).catch(()=>{
+            if(!cancelled)setForexPairsSource("error");
+        }).finally(()=>{if(!cancelled)setForexPairsLoading(false)});
+        return ()=>{cancelled=true};
+    },[brokers,selectedBroker,marketType]);
 
     useEffect(() => {
         // Auto-select first compatible broker if current selection is invalid
-        const current = brokers.find(b => b.id === selectedBroker);
-        const isCompatible = current && (
-            (marketType === "crypto" && current.market_type !== "forex") ||
-            (marketType === "forex" && (current.market_type === "forex" || ["oanda", "ibkr"].includes(current.broker_id)))
-        );
-
+        const isCompatible = filteredBrokers.some(b=>b.id===selectedBroker);
         if (!isCompatible && filteredBrokers.length > 0) {
-            setSelectedBroker(filteredBrokers[0].id);
+            setSelectedBroker(filteredBrokers.find(b=>b.environment?.toLowerCase()==="demo")?.id??filteredBrokers[0].id);
         } else if (!isCompatible) {
             setSelectedBroker("");
         }
@@ -136,7 +120,7 @@ export default function AutoPilot() {
         if (dailyLoss !== null && (isNaN(dailyLoss) || dailyLoss <= 0 || dailyLoss >= 100)) {
             return "Daily loss limit must be a percentage above 0 and below 100, or empty to use the risk profile default";
         }
-        if (marketType === "forex" && forexAllowlist.length === 0) {
+        if (marketType === "forex" && (forexPairsLoading || forexPairsSource!=="broker" || !forexAllowlist.length || forexAllowlist.some(pair=>!forexPairs.includes(pair)))) {
             return "Please select at least one currency pair for Forex allowlist.";
         }
         return null;
@@ -204,7 +188,7 @@ export default function AutoPilot() {
             id: "conservative",
             title: "Conservative",
             icon: Shield,
-            color: "text-blue-400",
+            color: "text-link",
             bg: "bg-blue-400/10",
             border: "border-blue-400/20",
             activeBorder: "border-blue-400",
@@ -214,7 +198,7 @@ export default function AutoPilot() {
             id: "balanced",
             title: "Balanced",
             icon: Activity,
-            color: "text-primary",
+            color: "text-link",
             bg: "bg-primary/10",
             border: "border-primary/20",
             activeBorder: "border-primary",
@@ -224,7 +208,7 @@ export default function AutoPilot() {
             id: "aggressive",
             title: "Aggressive",
             icon: TrendingUp,
-            color: "text-amber-400",
+            color: "text-caution",
             bg: "bg-amber-400/10",
             border: "border-amber-400/20",
             activeBorder: "border-amber-400",
@@ -244,47 +228,48 @@ export default function AutoPilot() {
         <div className="max-w-5xl mx-auto space-y-8 pb-20">
             {/* Header */}
             <div className="space-y-2">
-                <h1 className="text-3xl font-bold text-white flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center shadow-lg shadow-primary/25">
+                <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-lg shadow-primary/25">
                         <Zap className="text-white w-6 h-6" />
                     </div>
                     Auto Pilot
                 </h1>
-                <p className="text-gray-400 max-w-2xl">
+                <p className="text-muted-foreground max-w-2xl">
                     Deploy CATI, the trading engine, on a connected exchange account. Choose a risk level and a budget; the engine sizes every position from them and places its own protective stop on the exchange.
                 </p>
             </div>
 
             {/* 0. Market Selection */}
-            <section className="bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-4">
-                <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-xs font-bold text-gray-400">1</span>
+            <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
+                <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-xs font-bold text-muted-foreground">1</span>
                     Select Market
                 </h2>
                 <div className="grid grid-cols-2 gap-4">
-                    <div
+                    <button type="button" aria-pressed={marketType==="crypto"}
                         onClick={() => setMarketType("crypto")}
-                        className={`cursor-pointer p-4 rounded-xl border transition-all text-center ${marketType === "crypto" ? "bg-blue-500/10 border-blue-500 text-white" : "bg-[#0F1218] border-white/5 text-gray-400 hover:border-white/10"}`}
+                        className={`cursor-pointer p-4 rounded-xl border transition-all text-center ${marketType === "crypto" ? "bg-blue-500/10 border-blue-500 text-foreground" : "bg-secondary border-border text-muted-foreground hover:border-border"}`}
                     >
                         <div className="font-bold">Crypto</div>
-                        <div className="text-xs mt-1 opacity-70">Binance, Bybit, etc.</div>
-                    </div>
-                    <div
+                        <div className="text-xs mt-1 ">CATI · eligible accounts</div>
+                    </button>
+                    <button type="button" aria-pressed={marketType==="forex"}
                         onClick={() => setMarketType("forex")}
-                        className={`cursor-pointer p-4 rounded-xl border transition-all text-center ${marketType === "forex" ? "bg-blue-500/10 border-blue-500 text-white" : "bg-[#0F1218] border-white/5 text-gray-400 hover:border-white/10"}`}
+                        className={`cursor-pointer p-4 rounded-xl border transition-all text-center ${marketType === "forex" ? "bg-blue-500/10 border-blue-500 text-foreground" : "bg-secondary border-border text-muted-foreground hover:border-border"}`}
                     >
-                        <div className="font-bold">Forex & CFDs</div>
-                        <div className="text-xs mt-1 opacity-70">OANDA, IBKR, etc. · legacy, not CATI</div>
-                    </div>
+                        <div className="font-bold">Forex</div>
+                        <div className="text-xs mt-1 ">Broker instruments · legacy, not CATI</div>
+                    </button>
                 </div>
                 {marketType === "forex" && (
-                    <p role="note" className="text-xs text-amber-300/80">
+                    <p role="note" className="text-xs text-caution/80">
                         This is the legacy forex deployment form. It is not the CATI engine: CATI trades crypto markets only, and
                         traditional markets are not available on the CATI path.
                     </p>
                 )}
             </section>
 
+            {formError&&marketType==="crypto"&&<p role="alert">{formError}</p>}
             {marketType === "crypto" ? (
                 /* Crypto deploys on the Step 1 contract: account, risk level, budget, backend preview. */
                 <CatiDeployment accounts={filteredBrokers} initial={prefill} />
@@ -294,14 +279,14 @@ export default function AutoPilot() {
                 <div className="lg:col-span-2 space-y-8">
 
                     {/* 1. Broker Selection */}
-                    <section className="bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-4">
-                        <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-xs font-bold text-gray-400">2</span>
+                    <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
+                        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+                            <span className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-xs font-bold text-muted-foreground">2</span>
                             Select Account
                         </h2>
 
                         {filteredBrokers.length === 0 ? (
-                            <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-yellow-500 text-sm flex items-center gap-3">
+                            <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-caution text-sm flex items-center gap-3">
                                 <AlertTriangle className="w-5 h-5 flex-shrink-0" />
                                 <div>
                                     No {marketType} broker accounts connected. Please connect an exchange account first.
@@ -312,21 +297,21 @@ export default function AutoPilot() {
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 {filteredBrokers.map(broker => (
-                                    <div
+                                    <button type="button" aria-pressed={selectedBroker===broker.id}
                                         key={broker.id}
                                         onClick={() => setSelectedBroker(broker.id)}
                                         className={`cursor-pointer p-4 rounded-xl border transition-all ${selectedBroker === broker.id
                                             ? "bg-primary/10 border-primary shadow-lg shadow-primary/10"
-                                            : "bg-[#0F1218] border-white/5 hover:border-white/10"
+                                            : "bg-secondary border-border hover:border-border"
                                             }`}
                                     >
                                         <div className="flex justify-between items-start">
-                                            <div className="font-bold text-white">{broker.name || broker.broker_id}</div>
-                                            {selectedBroker === broker.id && <Check className="w-4 h-4 text-primary" />}
+                                            <div className="font-bold text-foreground">{broker.name || broker.broker_id}</div>
+                                            {selectedBroker === broker.id && <Check className="w-4 h-4 text-link" />}
                                         </div>
-                                        <div className="text-sm text-gray-500 mt-1">{broker.broker_id}</div>
-                                        {broker.environment && <div className="text-xs text-gray-600 uppercase mt-2">{broker.environment}</div>}
-                                    </div>
+                                        <div className="text-sm text-muted-foreground mt-1">{broker.broker_id}</div>
+                                        {broker.environment && <div className="text-xs text-muted-foreground uppercase mt-2">{broker.environment}</div>}
+                                    </button>
                                 ))}
                             </div>
                         )}
@@ -334,43 +319,36 @@ export default function AutoPilot() {
 
                     {/* Forex Allowlist (Conditional) */}
                     {marketType === "forex" && (
-                        <section className="bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-4">
-                            <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-xs font-bold text-gray-400">3</span>
+                        <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
+                            <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+                                <span className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-xs font-bold text-muted-foreground">3</span>
                                 Trading Pairs (Allowlist)
                             </h2>
-                            <p className="text-sm text-gray-400">Select the pairs you want the bot to trade. At least one required.</p>
+                            <p className="text-sm text-muted-foreground">Select the pairs you want the bot to trade. At least one required.</p>
 
-                            {forexPairsLoading ? (
-                                <div className="text-center py-8 text-gray-400">
+                            {forexPairsSource==="error"?<p role="alert">No verified broker instruments available.</p>:forexPairsLoading ? (
+                                <div className="text-center py-8 text-muted-foreground">
                                     <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full mx-auto mb-2"></div>
                                     Loading available pairs...
                                 </div>
                             ) : (
                                 <>
-                                    {forexPairsSource === "fallback" && (
-                                        <div className="p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-yellow-400 text-xs flex gap-2">
-                                            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                                            <div>Using fallback pair list. Connect a broker account for full instrument listing.</div>
-                                        </div>
-                                    )}
-
                                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                                         {forexPairs.map(pair => (
-                                            <div
+                                            <button type="button" aria-pressed={forexAllowlist.includes(pair)}
                                                 key={pair}
                                                 onClick={() => togglePair(pair)}
                                                 className={`cursor-pointer px-3 py-2 rounded-lg border text-sm font-mono text-center transition-all ${forexAllowlist.includes(pair)
-                                                    ? "bg-primary/20 border-primary text-primary"
-                                                    : "bg-[#0F1218] border-white/5 text-gray-400 hover:border-white/20"
+                                                    ? "bg-primary/20 border-primary text-link"
+                                                    : "bg-secondary border-border text-muted-foreground hover:border-border"
                                                     }`}
                                             >
                                                 {pair}
-                                            </div>
+                                            </button>
                                         ))}
                                     </div>
 
-                                    <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-blue-400 text-xs flex gap-2">
+                                    <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-link text-xs flex gap-2">
                                         <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                                         <div>
                                             Forex markets are not 24/7. Missing market hours may result in skipped trades.
@@ -382,66 +360,66 @@ export default function AutoPilot() {
                     )}
 
                     {/* Risk Mode */}
-                    <section className="bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-4">
-                        <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-xs font-bold text-gray-400">{marketType === "forex" ? "4" : "3"}</span>
+                    <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
+                        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+                            <span className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-xs font-bold text-muted-foreground">{marketType === "forex" ? "4" : "3"}</span>
                             Risk Preference
                         </h2>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             {riskCards.map((card) => (
-                                <motion.div
+                                <motion.button type="button" aria-pressed={riskMode===card.id}
                                     key={card.id}
                                     whileHover={{ scale: 1.02 }}
                                     whileTap={{ scale: 0.98 }}
                                     onClick={() => setRiskMode(card.id as any)}
-                                    className={`cursor-pointer relative overflow-hidden rounded-xl border p-4 transition-all ${riskMode === card.id ? `${card.bg} ${card.activeBorder}` : "bg-[#0F1218] border-white/5 hover:border-white/10"
+                                    className={`cursor-pointer relative overflow-hidden rounded-xl border p-4 transition-all ${riskMode === card.id ? `${card.bg} ${card.activeBorder}` : "bg-secondary border-border hover:border-border"
                                         }`}
                                 >
                                     <div className={`mb-3 ${card.color}`}>
                                         <card.icon className="w-6 h-6" />
                                     </div>
-                                    <h3 className="font-bold text-white mb-1">{card.title}</h3>
-                                    <p className="text-xs text-gray-400">{card.desc}</p>
-                                </motion.div>
+                                    <h3 className="font-bold text-foreground mb-1">{card.title}</h3>
+                                    <p className="text-xs text-muted-foreground">{card.desc}</p>
+                                </motion.button>
                             ))}
                         </div>
-                        <p className="text-xs text-gray-500">
+                        <p className="text-xs text-muted-foreground">
                             Risk profiles change position sizing and limits only. None of them guarantees a result or caps your loss.
                         </p>
                     </section>
 
                     {/* Allocation */}
-                    <section className="bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-4">
-                        <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-xs font-bold text-gray-400">{marketType === "forex" ? "5" : "4"}</span>
+                    <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
+                        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+                            <span className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-xs font-bold text-muted-foreground">{marketType === "forex" ? "5" : "4"}</span>
                             Capital Allocation
                         </h2>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             <div>
-                                <label className="text-sm text-gray-400 mb-2 block">Total Capital Budget (USDT)</label>
+                                <label className="text-sm text-muted-foreground mb-2 block">Total Capital Budget (USDT)</label>
                                 <input
                                     type="number"
                                     min="1"
                                     value={totalCapitalBudget}
                                     onChange={(e) => setTotalCapitalBudget(Number(e.target.value))}
-                                    className="w-full bg-[#0F1218] border border-white/10 rounded-lg px-4 py-2 text-white focus:border-primary focus:outline-none transition-colors font-mono"
+                                    className="w-full bg-secondary border border-border rounded-lg px-4 py-2 text-foreground focus:border-primary focus:outline-none transition-colors font-mono"
                                 />
                             </div>
                             <div className="flex-1">
-                                <label className="text-sm text-gray-400 mb-2 block">Allocation Type</label>
-                                <div className="flex bg-[#0F1218] p-1 rounded-lg border border-white/5">
+                                <label className="text-sm text-muted-foreground mb-2 block">Allocation Type</label>
+                                <div className="flex bg-secondary p-1 rounded-lg border border-border">
                                     <button
                                         onClick={() => setAllocationType("fixed_amount")}
-                                        className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${allocationType === "fixed_amount" ? "bg-white/10 text-white" : "text-gray-500 hover:text-gray-300"
+                                        className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${allocationType === "fixed_amount" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-muted-foreground"
                                             }`}
                                     >
                                         Fixed Amount ($)
                                     </button>
                                     <button
                                         onClick={() => setAllocationType("percent_balance")}
-                                        className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${allocationType === "percent_balance" ? "bg-white/10 text-white" : "text-gray-500 hover:text-gray-300"
+                                        className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${allocationType === "percent_balance" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-muted-foreground"
                                             }`}
                                     >
                                         % of Balance
@@ -450,11 +428,11 @@ export default function AutoPilot() {
                             </div>
 
                             <div className="flex-1">
-                                <label className="text-sm text-gray-400 mb-2 block">
+                                <label className="text-sm text-muted-foreground mb-2 block">
                                     {allocationType === "fixed_amount" ? "Trade Amount per Position (USDT)" : "Position Allocation (%)"}
                                 </label>
                                 {allocationType === "fixed_amount" && (
-                                    <p className="text-xs text-gray-500 mb-2">
+                                    <p className="text-xs text-muted-foreground mb-2">
                                         Margin per trade: the position size is this amount × leverage. A trade whose loss at its stop would exceed your per-trade risk limit (at most 0.40% of account equity) is refused, never resized.
                                     </p>
                                 )}
@@ -470,16 +448,16 @@ export default function AutoPilot() {
                                                 setAllocationValue(0);
                                             }
                                         }}
-                                        className="w-full bg-[#0F1218] border border-white/10 rounded-lg px-4 py-2 text-white focus:border-primary focus:outline-none transition-colors font-mono"
+                                        className="w-full bg-secondary border border-border rounded-lg px-4 py-2 text-foreground focus:border-primary focus:outline-none transition-colors font-mono"
                                     />
-                                    <div className="absolute right-4 top-2 text-gray-500 text-sm">
+                                    <div className="absolute right-4 top-2 text-muted-foreground text-sm">
                                         {allocationType === "fixed_amount" ? "USDT" : "%"}
                                     </div>
                                 </div>
                             </div>
                         </div>
                         <div className="mt-4">
-                            <label className="text-sm text-gray-400 mb-2 block">
+                            <label className="text-sm text-muted-foreground mb-2 block">
                                 Daily Loss Limit (% of account equity)
                             </label>
                             <div className="relative">
@@ -490,11 +468,11 @@ export default function AutoPilot() {
                                     value={dailyLossLimitPct}
                                     placeholder="Use risk profile default"
                                     onChange={(e) => setDailyLossLimitPct(e.target.value)}
-                                    className="w-full bg-[#0F1218] border border-white/10 rounded-lg px-4 py-2 text-white focus:border-primary focus:outline-none transition-colors font-mono"
+                                    className="w-full bg-secondary border border-border rounded-lg px-4 py-2 text-foreground focus:border-primary focus:outline-none transition-colors font-mono"
                                 />
-                                <div className="absolute right-4 top-2 text-gray-500 text-sm">%</div>
+                                <div className="absolute right-4 top-2 text-muted-foreground text-sm">%</div>
                             </div>
-                            <p className="text-xs text-gray-500 mt-1">
+                            <p className="text-xs text-muted-foreground mt-1">
                                 {dailyLossLimitPct.trim() === ""
                                     ? "Inherited from the selected risk profile."
                                     : "Custom limit for this bot. New entries stop for the day once account losses reach it."}
@@ -505,57 +483,57 @@ export default function AutoPilot() {
 
                 {/* Right Column: Deploy Card */}
                 <div className="lg:col-span-1">
-                    <div className="sticky top-24 bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-6">
-                        <h3 className="font-bold text-white text-lg">Deployment Summary</h3>
+                    <div className="sticky top-24 bg-card border border-border rounded-2xl p-6 space-y-6">
+                        <h3 className="font-bold text-foreground text-lg">Deployment Summary</h3>
 
                         <div className="space-y-4">
-                            <div className="flex justify-between items-center py-2 border-b border-white/5">
-                                <span className="text-gray-500 text-sm">Strategy</span>
-                                <span className="text-white font-medium flex items-center gap-2">
-                                    <Zap className="w-4 h-4 text-purple-500" />
+                            <div className="flex justify-between items-center py-2 border-b border-border">
+                                <span className="text-muted-foreground text-sm">Strategy</span>
+                                <span className="text-foreground font-medium flex items-center gap-2">
+                                    <Zap className="w-4 h-4 text-link" />
                                     CATI
                                 </span>
                             </div>
 
-                            <div className="flex justify-between items-center py-2 border-b border-white/5">
-                                <span className="text-gray-500 text-sm">Market</span>
-                                <span className="text-white font-medium uppercase">{marketType}</span>
+                            <div className="flex justify-between items-center py-2 border-b border-border">
+                                <span className="text-muted-foreground text-sm">Market</span>
+                                <span className="text-foreground font-medium uppercase">{marketType}</span>
                             </div>
 
-                            <div className="flex justify-between items-center py-2 border-b border-white/5">
-                                <span className="text-gray-500 text-sm">Risk Mode</span>
-                                <span className={`font-medium ${riskMode === 'conservative' ? 'text-blue-400' :
-                                    riskMode === 'balanced' ? 'text-primary' : 'text-amber-400'
+                            <div className="flex justify-between items-center py-2 border-b border-border">
+                                <span className="text-muted-foreground text-sm">Risk Mode</span>
+                                <span className={`font-medium ${riskMode === 'conservative' ? 'text-link' :
+                                    riskMode === 'balanced' ? 'text-link' : 'text-caution'
                                     } uppercase text-sm`}>{riskMode}</span>
                             </div>
 
-                            <div className="flex justify-between items-center py-2 border-b border-white/5">
-                                <span className="text-gray-500 text-sm">Allocation</span>
-                                <span className="text-white font-medium">
+                            <div className="flex justify-between items-center py-2 border-b border-border">
+                                <span className="text-muted-foreground text-sm">Allocation</span>
+                                <span className="text-foreground font-medium">
                                     {allocationType === 'fixed_amount' ? `$${allocationValue}` : `${allocationValue}%`}
                                 </span>
                             </div>
 
-                            <div className="flex justify-between items-center py-2 border-b border-white/5">
-                                <span className="text-gray-500 text-sm">Daily Loss Limit</span>
-                                <span className="text-white font-medium">
+                            <div className="flex justify-between items-center py-2 border-b border-border">
+                                <span className="text-muted-foreground text-sm">Daily Loss Limit</span>
+                                <span className="text-foreground font-medium">
                                     {dailyLossLimitPct.trim() === "" ? "Risk profile default" : `${dailyLossLimitPct}% (custom)`}
                                 </span>
                             </div>
 
                             <div className="py-2">
-                                <label className="text-sm text-gray-500 mb-2 block">Execution Mode</label>
-                                <div className="flex bg-[#0F1218] p-1 rounded-lg border border-white/5">
+                                <label className="text-sm text-muted-foreground mb-2 block">Execution Mode</label>
+                                <div className="flex bg-secondary p-1 rounded-lg border border-border">
                                     <button
                                         onClick={() => setMode("paper")}
-                                        className={`flex-1 py-1.5 text-xs font-bold uppercase rounded-md transition-all ${mode === "paper" ? "bg-blue-500/20 text-blue-400 shadow-sm" : "text-gray-600 hover:text-gray-400"
+                                        className={`flex-1 py-1.5 text-xs font-bold uppercase rounded-md transition-all ${mode === "paper" ? "bg-blue-500/20 text-link shadow-sm" : "text-muted-foreground hover:text-muted-foreground"
                                             }`}
                                     >
                                         Paper
                                     </button>
                                     <button
                                         onClick={() => setMode("live")}
-                                        className={`flex-1 py-1.5 text-xs font-bold uppercase rounded-md transition-all ${mode === "live" ? "bg-primary/20 text-primary shadow-sm" : "text-gray-600 hover:text-gray-400"
+                                        className={`flex-1 py-1.5 text-xs font-bold uppercase rounded-md transition-all ${mode === "live" ? "bg-primary/20 text-link shadow-sm" : "text-muted-foreground hover:text-muted-foreground"
                                             }`}
                                     >
                                         Live
@@ -566,7 +544,7 @@ export default function AutoPilot() {
 
                         <div className="pt-4">
                             {formError && !liveConfirmOpen && (
-                                <div role="alert" className="mb-3 p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-sm flex gap-2">
+                                <div role="alert" className="mb-3 p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-loss text-sm flex gap-2">
                                     <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
                                     <span>{formError}</span>
                                 </div>
@@ -576,11 +554,11 @@ export default function AutoPilot() {
                                 disabled={loading || !selectedBroker}
                                 className={`w-full py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-2 transition-all shadow-lg hover:shadow-primary/25 disabled:opacity-50 disabled:cursor-not-allowed ${mode === 'live'
                                     ? "bg-gradient-to-r from-primary to-purple-600 text-white"
-                                    : "bg-blue-500/10 text-blue-400 border border-blue-500/20 hover:bg-blue-500/20"
+                                    : "bg-blue-500/10 text-link border border-blue-500/20 hover:bg-blue-500/20"
                                     }`}
                             >
                                 {loading ? (
-                                    <span className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                    <span className="w-6 h-6 border-2 border-border border-t-white rounded-full animate-spin" />
                                 ) : (
                                     <>
                                         <Play className="w-5 h-5 fill-current" />
@@ -588,7 +566,7 @@ export default function AutoPilot() {
                                     </>
                                 )}
                             </button>
-                            <p className="text-center text-xs text-gray-500 mt-3">
+                            <p className="text-center text-xs text-muted-foreground mt-3">
                                 {mode === 'live'
                                     ? "Real capital will be used and can be lost. You will be asked to confirm."
                                     : "Simulated trading with virtual funds. Results do not predict live performance."}

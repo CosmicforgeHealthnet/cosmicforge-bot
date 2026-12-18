@@ -28,11 +28,6 @@ interface Device {
 /**
  * Initialize Firebase and request notification permission
  * 
- * IMPORTANT: This is a placeholder implementation.
- * You need to:
- * 1. Install firebase: npm install firebase
- * 2. Add firebase-messaging-sw.js to public folder
- * 3. Update firebaseConfig with your project values
  */
 export async function initializeFirebaseMessaging(): Promise<string | null> {
     const { initializeApp } = await import('firebase/app');
@@ -44,7 +39,6 @@ export async function initializeFirebaseMessaging(): Promise<string | null> {
         const permission = await Notification.requestPermission();
 
         if (permission !== 'granted') {
-            console.log('Notification permission denied');
             return null;
         }
 
@@ -57,11 +51,9 @@ export async function initializeFirebaseMessaging(): Promise<string | null> {
             vapidKey: vapidPublicKey
         });
 
-        console.log('FCM Token obtained:', token.substring(0, 20) + '...');
         return token;
 
-    } catch (error) {
-        console.error('Error initializing Firebase messaging:', error);
+    } catch {
         return null;
     }
 }
@@ -80,13 +72,11 @@ export async function registerFCMToken(
             deviceName: deviceName || getBrowserDeviceName()
         };
 
-        const response = await apiClient.post('/api/notifications/token', payload);
+        await apiClient.post('/api/notifications/token', payload);
 
-        console.log('✅ FCM token registered:', response.data);
         return true;
 
-    } catch (error) {
-        console.error('❌ Failed to register FCM token:', error);
+    } catch {
         return false;
     }
 }
@@ -98,8 +88,7 @@ export async function getUserDevices(): Promise<Device[]> {
     try {
         const response = await apiClient.get('/api/notifications/tokens');
         return response.data.devices || [];
-    } catch (error) {
-        console.error('Failed to get user devices:', error);
+    } catch {
         return [];
     }
 }
@@ -111,8 +100,7 @@ export async function removeDevice(deviceId: string): Promise<boolean> {
     try {
         await apiClient.delete(`/api/notifications/token/${deviceId}`);
         return true;
-    } catch (error) {
-        console.error('Failed to remove device:', error);
+    } catch {
         return false;
     }
 }
@@ -145,7 +133,7 @@ function getBrowserDeviceName(): string {
  * Check if push notifications are supported
  */
 export function isPushNotificationSupported(): boolean {
-    return 'Notification' in window && 'serviceWorker' in navigator;
+    return Boolean(import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_VAPID_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID && import.meta.env.VITE_FIREBASE_SENDER_ID && import.meta.env.VITE_FIREBASE_APP_ID) && 'Notification' in window && 'serviceWorker' in navigator;
 }
 
 /**
@@ -165,11 +153,9 @@ export async function onForegroundMessage(callback: (payload: MessagePayload) =>
         const messaging = getMessaging(app);
 
         return onMessage(messaging, (payload: MessagePayload) => {
-            console.log('Received foreground message:', payload);
             callback(payload);
         });
-    } catch (error) {
-        console.error('Error setting up foreground message listener:', error);
+    } catch {
         return null; // Return null instead of function if failed
     }
 }

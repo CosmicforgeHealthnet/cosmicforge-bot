@@ -1,11 +1,10 @@
+import {notify} from "@/components/UI/feedback";
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useMutation } from '@tanstack/react-query';
-import { BacktestAPI, BacktestConfig } from '@/api/backtest';
 import {
     Button, Input, Label, Card, CardHeader, CardTitle, CardContent, CardFooter
 } from '@/components/UI/SimpleUI';
-import { ArrowLeft, Play, Loader2, Info } from 'lucide-react';
+import { ArrowLeft, Play, Info } from 'lucide-react';
 
 const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1d"];
 const DEFAULT_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT"];
@@ -43,17 +42,6 @@ export default function CreateBacktest() {
     // Custom symbol input
     const [customSymbol, setCustomSymbol] = useState("");
 
-    const createMutation = useMutation({
-        mutationFn: (config: BacktestConfig) => BacktestAPI.create(config),
-        onSuccess: (data) => {
-            navigate(`/dashboard/backtests/${data.run_id}`);
-        },
-        onError: (error: any) => {
-            console.error("Failed to create simulation", error);
-            alert("Failed to create simulation: " + (error.message || "Unknown error"));
-        }
-    });
-
     const handleSymbolToggle = (symbol: string) => {
         if (symbols.includes(symbol)) {
             setSymbols(symbols.filter(s => s !== symbol));
@@ -72,31 +60,7 @@ export default function CreateBacktest() {
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (symbols.length === 0) {
-            alert("Please select at least one symbol");
-            return;
-        }
-
-        const mode = SIMULATION_MODES.find(m => m.id === selectedModeId);
-        if (!mode) return;
-
-        const config: BacktestConfig = {
-            name,
-            strategy_id: mode.internal_strategy,
-            symbols,
-            interval: timeframe,
-            start_date: new Date(startDate).toISOString(),
-            end_date: new Date(endDate).toISOString(),
-            initial_capital: Number(capital),
-            slippage_bps: Number(slippage),
-            fee_bps: Number(fee),
-            market_type: marketType,
-            data_source: "binance", // TODO: Update based on market type (e.g. OANDA for forex)
-            strategy_params: mode.params,
-            risk_params: {}
-        };
-
-        createMutation.mutate(config);
+        notify("Simulation unavailable until an approved replay artifact is available.");
     };
 
     return (
@@ -106,7 +70,7 @@ export default function CreateBacktest() {
             </Button>
 
             <h1 className="text-3xl font-bold tracking-tight mb-2">Run Simulation</h1>
-            <p role="status" className="text-amber-400 mb-4">CATI simulation is blocked until an eligible exact artifact and supported replay path are available. Historical runs can still be viewed and exported.</p>
+            <p role="status" className="text-caution mb-4">Configuration only · Binance crypto replay. CATI simulation is blocked until an eligible exact artifact and supported replay path are available. Historical runs can still be viewed and exported.</p>
             <p className="text-muted-foreground mb-8 text-sm">
                 This simulation shows how the bot would have performed historically using your selected configuration and system-managed strategy.
             </p>
@@ -134,7 +98,7 @@ export default function CreateBacktest() {
                                             type="button"
                                             onClick={() => setMarketType('crypto')}
                                             className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${marketType === 'crypto'
-                                                ? 'bg-white text-foreground shadow-sm'
+                                                ? 'bg-card text-foreground shadow-sm'
                                                 : 'text-muted-foreground hover:text-foreground'}`}
                                         >
                                             Crypto
@@ -144,14 +108,14 @@ export default function CreateBacktest() {
                                             disabled
                                             className="px-4 py-1.5 rounded-md text-sm font-medium text-muted-foreground/50 cursor-not-allowed flex items-center gap-2"
                                         >
-                                            Forex <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded">Soon</span>
+                                            Forex <span className="text-[10px] bg-primary/10 text-link px-1.5 py-0.5 rounded">Soon</span>
                                         </button>
                                         <button
                                             type="button"
                                             disabled
                                             className="px-4 py-1.5 rounded-md text-sm font-medium text-muted-foreground/50 cursor-not-allowed flex items-center gap-2"
                                         >
-                                            Stocks <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded">Soon</span>
+                                            Stocks <span className="text-[10px] bg-primary/10 text-link px-1.5 py-0.5 rounded">Soon</span>
                                         </button>
                                     </div>
                                 </div>
@@ -189,7 +153,7 @@ export default function CreateBacktest() {
                                                     id={`sym-${sym}`}
                                                     checked={symbols.includes(sym)}
                                                     onChange={() => handleSymbolToggle(sym)}
-                                                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                                    className="h-4 w-4 rounded border-border text-link focus:ring-blue-500"
                                                 />
                                                 <Label htmlFor={`sym-${sym}`} className="cursor-pointer font-normal">{sym}</Label>
                                             </div>
@@ -201,7 +165,7 @@ export default function CreateBacktest() {
                                                     id={`sym-${sym}`}
                                                     checked={symbols.includes(sym)}
                                                     onChange={() => handleSymbolToggle(sym)}
-                                                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                                    className="h-4 w-4 rounded border-border text-link focus:ring-blue-500"
                                                 />
                                                 <Label htmlFor={`sym-${sym}`} className="cursor-pointer font-normal">{sym}</Label>
                                             </div>
@@ -240,7 +204,7 @@ export default function CreateBacktest() {
                                     <Label htmlFor="timeframe">Timeframe</Label>
                                     <select
                                         id="timeframe"
-                                        className="flex h-10 w-full rounded-md border border-gray-300 bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                        className="flex h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                                         value={timeframe}
                                         onChange={(e) => setTimeframe(e.target.value)}
                                     >
@@ -268,20 +232,12 @@ export default function CreateBacktest() {
                             </CardContent>
                             <CardFooter>
                                 <Button type="submit" className="w-full" disabled={true}>
-                                    {createMutation.isPending ? (
-                                        <>
-                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Starting...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Play className="mr-2 h-4 w-4" /> Awaiting CATI artifact
-                                        </>
-                                    )}
+                                    <Play className="mr-2 h-4 w-4" /> Awaiting CATI artifact
                                 </Button>
                             </CardFooter>
                         </Card>
 
-                        <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-4 text-xs text-blue-200 flex gap-2">
+                        <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-4 text-xs text-link flex gap-2">
                             <Info className="h-4 w-4 flex-shrink-0 mt-0.5" />
                             <div>
                                 <p className="font-semibold mb-1">System Managed Strategy</p>

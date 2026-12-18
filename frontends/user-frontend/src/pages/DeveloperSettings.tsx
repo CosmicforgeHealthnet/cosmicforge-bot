@@ -9,7 +9,7 @@ export default function DeveloperSettings() {
         <div className="max-w-4xl mx-auto space-y-8 animate-in fade-in">
             <div>
                 <h1 className="text-3xl font-bold mb-2">My API Keys</h1>
-                <p className="text-muted-foreground">Programmatic access to the CosmicForge platform.</p>
+                <p className="text-muted-foreground">Programmatic access to the CF TradeX platform.</p>
             </div>
 
             <div role="status" className="bg-card border border-border rounded-xl p-10 text-center">
@@ -18,7 +18,7 @@ export default function DeveloperSettings() {
                 </div>
                 <h2 className="font-bold text-lg mb-2">Not available yet</h2>
                 <p className="text-sm text-muted-foreground max-w-md mx-auto">
-                    CosmicForge API keys and developer documentation are not available yet. You have no API keys,
+                    CF TradeX API keys and developer documentation are not available yet. You have no API keys,
                     and none can be created from this page.
                 </p>
             </div>

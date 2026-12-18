@@ -8,7 +8,7 @@ export function LegalBody({ body }: { body: string }) {
         <>
             {parseLegalBody(body).map((block, index) => {
                 if (block.kind === "heading") {
-                    return <h2 key={index} className="text-2xl font-bold text-[#1E1B4B]">{block.text}</h2>;
+                    return <h2 key={index} className="text-2xl font-bold text-foreground">{block.text}</h2>;
                 }
                 if (block.kind === "list") {
                     return (
@@ -26,7 +26,7 @@ export function LegalBody({ body }: { body: string }) {
 export function DraftBanner({ doc }: { doc: LegalDocument }) {
     if (!isDraft(doc)) return null;
     return (
-        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-amber-900">
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-500/10 px-5 py-4 text-caution">
             <p className="font-semibold">Draft document</p>
             <p className="mt-1">{draftBannerText(doc)}</p>
         </div>
@@ -60,16 +60,16 @@ export function LegalDocumentView({ category, fallback }: { category: string; fa
     }, [category]);
 
     if (state === "loading") {
-        return <div className="bg-white min-h-[50vh]" aria-busy="true" />;
+        return <article className="wrap blockSection min-h-[50vh]" aria-busy="true"><h1>{category==="TERMS_OF_SERVICE"?"Terms of service":category==="PRIVACY_POLICY"?"Privacy policy":"Risk disclosure"}</h1><p>Retrieving the current document and review status…</p></article>;
     }
     if (state === "missing" || !doc) return <>{fallback}</>;
 
     return (
-        <div className="bg-white">
-            <article className="max-w-3xl mx-auto px-6 pt-32 pb-24 space-y-6 text-gray-700 leading-relaxed">
+        <div className="bg-card">
+            <article className="max-w-3xl mx-auto px-6 pt-32 pb-24 space-y-6 text-foreground leading-relaxed">
                 <header className="space-y-3">
-                    <h1 className="text-4xl font-bold text-[#1E1B4B]">{doc.title}</h1>
-                    <p className="text-sm text-gray-500">
+                    <h1 className="text-4xl font-bold text-foreground">{doc.title}</h1>
+                    <p className="text-sm text-muted-foreground">
                         Version {doc.version} · published {new Date(doc.published_at).toLocaleDateString()}
                     </p>
                 </header>

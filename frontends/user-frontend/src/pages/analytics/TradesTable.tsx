@@ -54,8 +54,8 @@ function SummaryCard({
 
     const colorClass =
         value == null     ? 'text-muted-foreground' :
-        color === 'green' ? 'text-green-400' :
-        color === 'red'   ? 'text-red-400' :
+        color === 'green' ? 'text-gain' :
+        color === 'red'   ? 'text-loss' :
                             'text-foreground';
 
     return (
@@ -222,23 +222,23 @@ function TradeDetailDrawer({ trade, onClose }: { trade: AnalyticsTrade | null; o
                 <div className="flex items-center gap-2 px-6 py-3 border-b border-border bg-muted/20 flex-wrap">
                     <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${
                         trade.action === 'OPEN'
-                            ? 'bg-blue-500/10 text-blue-400 border-blue-500/25'
+                            ? 'bg-blue-500/10 text-link border-blue-500/25'
                             : 'bg-muted/60 text-muted-foreground border-border'
                     }`}>
                         {trade.action ?? 'UNKNOWN'}
                     </span>
                     <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${
                         trade.side === 'BUY'
-                            ? 'bg-green-500/10 text-green-400 border-green-500/25'
-                            : 'bg-red-500/10 text-red-400 border-red-500/25'
+                            ? 'bg-green-500/10 text-gain border-green-500/25'
+                            : 'bg-red-500/10 text-loss border-red-500/25'
                     }`}>
                         {trade.side || 'N/A'}
                     </span>
                     {isClosed && pnl != null && (
                         <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ml-auto ${
                             pnl >= 0
-                                ? 'bg-green-500/10 text-green-400 border-green-500/25'
-                                : 'bg-red-500/10 text-red-400 border-red-500/25'
+                                ? 'bg-green-500/10 text-gain border-green-500/25'
+                                : 'bg-red-500/10 text-loss border-red-500/25'
                         }`}>
                             {pnl >= 0 ? 'Winner' : 'Loser'}
                         </span>
@@ -255,8 +255,8 @@ function TradeDetailDrawer({ trade, onClose }: { trade: AnalyticsTrade | null; o
                             <div key={label} className="flex justify-between items-start py-3 border-b border-border/50 last:border-0 gap-4">
                                 <span className="text-sm text-muted-foreground shrink-0">{label}</span>
                                 <span className={`text-sm font-medium font-mono text-right break-all ${
-                                    isPositive ? 'text-green-400' :
-                                    isNegative ? 'text-red-400' :
+                                    isPositive ? 'text-gain' :
+                                    isNegative ? 'text-loss' :
                                     'text-foreground'
                                 }`}>
                                     {value}
@@ -335,7 +335,7 @@ export function TradesTable({ timeframe }: TradesTableProps) {
         return (
             <div className="flex flex-col items-center justify-center py-16 gap-4">
                 <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center">
-                    <X className="w-5 h-5 text-red-500" />
+                    <X className="w-5 h-5 text-loss" />
                 </div>
                 <div className="text-center">
                     <p className="font-medium text-foreground">Failed to load trade history</p>
@@ -554,7 +554,7 @@ export function TradesTable({ timeframe }: TradesTableProps) {
                                                         {trade.action ? (
                                                             <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold border ${
                                                                 trade.action === 'OPEN'
-                                                                    ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                                                    ? 'bg-blue-500/10 text-link border-blue-500/20'
                                                                     : 'bg-muted/60 text-muted-foreground border-border'
                                                             }`}>
                                                                 {trade.action}
@@ -565,8 +565,8 @@ export function TradesTable({ timeframe }: TradesTableProps) {
                                                         {trade.side ? (
                                                             <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold border ${
                                                                 trade.side === 'BUY'
-                                                                    ? 'bg-green-500/10 text-green-400 border-green-500/20'
-                                                                    : 'bg-red-500/10 text-red-400 border-red-500/20'
+                                                                    ? 'bg-green-500/10 text-gain border-green-500/20'
+                                                                    : 'bg-red-500/10 text-loss border-red-500/20'
                                                             }`}>
                                                                 {trade.side}
                                                             </span>
@@ -587,7 +587,7 @@ export function TradesTable({ timeframe }: TradesTableProps) {
                                                     <td className="px-4 py-3.5 text-right font-mono text-xs font-semibold">
                                                         {isClosed ? (
                                                             pnl != null ? (
-                                                                <span className={pnl >= 0 ? 'text-green-400' : 'text-red-400'}>
+                                                                <span className={pnl >= 0 ? 'text-gain' : 'text-loss'}>
                                                                     {pnl >= 0 ? '+' : ''}{formatMoney(pnl)}
                                                                 </span>
                                                             ) : '—'
@@ -598,7 +598,7 @@ export function TradesTable({ timeframe }: TradesTableProps) {
                                                     <td className="px-4 py-3.5 text-right font-mono text-xs font-semibold">
                                                         {isClosed ? (
                                                             netPnl != null ? (
-                                                                <span className={netPnl >= 0 ? 'text-green-400' : 'text-red-400'}>
+                                                                <span className={netPnl >= 0 ? 'text-gain' : 'text-loss'}>
                                                                     {netPnl >= 0 ? '+' : ''}{formatMoney(netPnl)}
                                                                 </span>
                                                             ) : '—'

@@ -1,0 +1,51 @@
+.desk{display:flex;min-height:100dvh;background:color-mix(in srgb,var(--cf-surface) 52%,var(--cf-canvas));color:var(--ink);font-variant-numeric:tabular-nums;--muted-foreground:216 19% 39%}
+.dark .desk{--muted-foreground:215 23% 76%;background:var(--cf-canvas)}
+.desk button:not(:disabled),.appearance select{cursor:pointer}
+.desk button:disabled{cursor:not-allowed}
+.rail,.desk-top,.jump{background:var(--cf-canvas);color:var(--ink)}
+.rail{width:254px;height:100dvh;flex:none;border-right:1px solid var(--line);padding:0 14px;overflow:auto}
+aside.rail{position:sticky;top:0}
+.rail .identity{display:flex;align-items:center;padding:0 12px;height:72px}
+.rail section{margin-bottom:20px}
+.rail small{display:block;color:var(--muted);font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:bold;margin:8px 12px}
+.rail nav a,.rail button,.jump a,.desk-top header>button,.desk .appearance{display:flex;align-items:center;gap:12px;padding:0 12px;min-height:44px;font-size:14px;border-radius:8px;color:var(--muted);transition:background .15s}
+.rail nav a:hover,.rail button:hover,.jump a:hover,.desk-top header>button:hover{background:var(--cf-surface);color:var(--ink)}
+.rail nav a.active{background:color-mix(in srgb,var(--cf-link) 10%,var(--cf-canvas));color:var(--cf-link);font-weight:bold;box-shadow:inset 3px 0 #2563eb}
+.rail.compact{width:74px}
+.compact :is(small,span:not(.cx-logo)){display:none}
+.compact .identity{padding:4px}
+.compact .cx-logo{background-image:var(--mark);aspect-ratio:1.5}
+.desk-top{position:sticky;top:0;z-index:30;border-bottom:1px solid var(--line)}
+.desk-top header{height:64px;display:flex;align-items:center;padding:0 20px;gap:6px;border-bottom:1px solid var(--line)}
+.desk-top header>.narrow{display:none}
+.desk-top .finder{margin-left:auto;border:1px solid var(--line);width:202px}
+.desk .appearance{width:44px}
+.desk-body{max-width:1640px;padding:28px;margin:auto;overflow-wrap:anywhere}
+.desk-body h1{font-size:clamp(23px,2vw,30px);letter-spacing:-.03em}
+.desk-body :is(.rounded-2xl,.rounded-3xl){border-radius:12px}
+.desk-body :is(.shadow-xl,.shadow-lg){box-shadow:0 2px 6px #080f2007}
+.desk-body input:not([type=checkbox],[type=radio],[type=range],[type=file]),.desk-body select,.jump input,.desk-body textarea{background:var(--cf-canvas);color:var(--ink);border:1px solid var(--muted);border-radius:8px;max-width:100%}
+.desk-body :is(td,th){font-variant-numeric:tabular-nums}
+.desk-body :is(.grid,.flex)>:where(div,section,article,form){min-width:0}
+.jump{margin:10vh auto;padding:16px;border:1px solid var(--line);border-radius:14px;width:min(92vw,460px);max-height:76dvh}
+.jump input{width:100%;padding:12px}
+dialog::backdrop{background:#030b1cb0}
+body:has(dialog[open]){overflow:hidden}
+:focus-visible{outline:3px solid var(--cf-link);outline-offset:3px}
+.cx-box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:clamp(16px,2vw,24px);display:grid;gap:16px}
+.cx-box h2{font-size:19px}
+.cx-box p{color:var(--muted);font-size:14px}
+.cx-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;color:white;background:#2563eb;font-weight:bold;font-size:14px;border-radius:8px;justify-self:start}
+.cx-action:disabled{opacity:.6}
+@media(max-width:1199px){
+ aside.rail,.desk-top header>.wide,.finder span{display:none}
+ .desk-top header>.narrow{display:flex}
+ .desk-top header{padding:0 6px;gap:0}
+ .desk-top .finder{width:44px;border:0}
+ .desk-body{padding:16px}
+ dialog.rail{max-height:100dvh;width:min(300px,96vw)}
+ .desk-body button{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation-duration:.01ms!important;scroll-behavior:auto!important}}
+.notice{position:fixed;inset:auto 16px 16px auto;z-index:1000;background:var(--cf-canvas);border:1px solid var(--line);border-left:4px solid var(--cf-link);border-radius:8px;color:var(--ink);padding:16px;max-width:min(420px,90vw);box-shadow:0 6px 30px #080f2020}
+.notice button{margin-left:1rem;text-decoration:underline}

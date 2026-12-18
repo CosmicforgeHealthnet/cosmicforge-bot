@@ -983,6 +983,11 @@ export const api = {
         return res.json();
     },
 
+    logoutAll: async (): Promise<void> => {
+        const res = await apiFetch(`${AUTH_BASE}/logout-all`, { method: "POST" });
+        if (!res.ok) throw new Error("Could not revoke sessions");
+    },
+
     getSessions: async (): Promise<SessionListResponse> => {
         const res = await fetchWithTimeout(`${AUTH_BASE}/sessions`, {
             headers: {}
@@ -1366,6 +1371,12 @@ export const api = {
     },
     syncInstruments: async (accountId: string): Promise<any> =>
         brokerJson(`/api/v1/brokers/${accountId}/market-discovery/sync`, { method: 'POST', body: '{}' }),
+    getTransferCapabilities: async (accountId:string):Promise<{environment:string;internal_transfer:{usable:boolean;permission_reason?:string}}> =>
+        brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/transfer-capabilities`),
+    getWallets: async (accountId:string):Promise<{wallets:{native_type:string;balances:Record<string,{transferable:string|null}>}[];reason_code?:string}> =>
+        brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/wallets`),
+    reconcileTransfers: async (accountId:string):Promise<unknown> =>
+        brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/internal-transfers/reconcile`,{method:"POST",body:"{}"}),
     getTransferSettings: async (accountId: string): Promise<any> =>
         brokerJson(`/api/v1/brokers/${accountId}/transfer-settings`),
     updateTransferSettings: async (accountId: string, values: Record<string, any>): Promise<any> =>
@@ -1947,7 +1958,7 @@ export const api = {
     getCatiBotTrades: async (botId: string, page = 1, pageSize = 20): Promise<any> =>
         catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/trades?page=${page}&page_size=${pageSize}`),
     getCatiBotSummary: async (botId: string): Promise<any> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/summary`),
-    getCatiBotEquity: async (botId: string): Promise<any> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/equity`),
+    getCatiBotEquity: async (botId: string): Promise<{points:{observed_at:number;asset:string;equity:string|null}[];latest:{stale:boolean}|null}> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/equity`),
     getCatiBotEvents: async (botId: string, limit = 30): Promise<{ bot_id: string; events: any[] }> =>
         catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/events?limit=${limit}`),
     // Step 7.3: which markets are available to this user and why not (read-only; enables nothing).

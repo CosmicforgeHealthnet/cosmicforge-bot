@@ -1,4 +1,5 @@
 
+import {notify} from "@/components/UI/feedback";
 import React, { useState } from 'react';
 import { motion } from 'framer-motion'; // Assuming framer-motion is used
 import { useSearchParams } from 'react-router-dom';
@@ -19,14 +20,15 @@ const VALID_TABS = ['overview', 'trades', 'benchmarks', 'tax'] as const;
 type AnalyticsTab = typeof VALID_TABS[number];
 
 export default function Analytics() {
-    const [searchParams] = useSearchParams();
+    const [searchParams,setParams] = useSearchParams();
     const tabParam = searchParams.get('tab');
     const initialTab: AnalyticsTab = VALID_TABS.includes(tabParam as AnalyticsTab)
         ? (tabParam as AnalyticsTab)
         : 'overview';
 
     const [timeframe, setTimeframe] = useState<'1M' | '3M' | 'YTD' | 'ALL'>('YTD');
-    const [activeTab, setActiveTab] = useState<AnalyticsTab>(initialTab);
+    const activeTab = initialTab;
+    const setActiveTab = (tab:AnalyticsTab)=>setParams({tab});
     const [isExporting, setIsExporting] = useState(false);
     const [showExportMenu, setShowExportMenu] = useState(false);
     
@@ -46,8 +48,8 @@ export default function Analytics() {
             a.click();
             window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
-        } catch (error) {
-            console.error('Export failed:', error);
+        } catch {
+            notify("Export unavailable. Check your connection and retry.");
         } finally {
             setIsExporting(false);
         }
@@ -137,7 +139,7 @@ export default function Analytics() {
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id as any)}
                             className={`flex items-center gap-2 pb-4 text-sm font-medium transition-colors border-b-2 ${activeTab === tab.id
-                                ? 'border-primary text-primary'
+                                ? 'border-primary text-link'
                                 : 'border-transparent text-muted-foreground hover:text-foreground'
                                 }`}
                         >

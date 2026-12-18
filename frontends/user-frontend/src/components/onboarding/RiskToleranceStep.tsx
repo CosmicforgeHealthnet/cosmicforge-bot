@@ -21,7 +21,7 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                 <h2 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400">
                     Define Your Risk Appetite
                 </h2>
-                <p className="text-gray-400 max-w-lg mx-auto">
+                <p className="text-muted-foreground max-w-lg mx-auto">
                     This setting controls your position sizes, stop-losses, and leverage limits.
                 </p>
             </div>
@@ -32,7 +32,7 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                     title="Low Risk (Conservative)"
                     description="Smaller position sizes and tighter limits. Capital preservation is the priority; losses are still possible."
                     icon={Anchor}
-                    color="text-emerald-400"
+                    color="text-gain"
                     accentColor="emerald"
                     onClick={() => handleSelect('low')}
                     isSelected={selected === 'low'}
@@ -43,7 +43,7 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                     title="Medium Risk (Balanced)"
                     description="Middle setting between Conservative and Aggressive, with moderate position sizes and limits."
                     icon={TrendingUp}
-                    color="text-blue-400"
+                    color="text-link"
                     accentColor="blue"
                     onClick={() => handleSelect('medium')}
                     isSelected={selected === 'medium'}
@@ -54,7 +54,7 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                     title="High Risk (Aggressive)"
                     description="Larger position sizes and wider limits. Expect significant swings and the possibility of large losses."
                     icon={AlertTriangle}
-                    color="text-rose-400"
+                    color="text-loss"
                     accentColor="rose"
                     onClick={() => handleSelect('high')}
                     isSelected={selected === 'high'}
@@ -62,8 +62,8 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                 />
             </div>
 
-            <div className="flex items-center gap-3 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-sm text-yellow-200/80">
-                <AlertTriangle className="w-5 h-5 flex-shrink-0 text-yellow-500" />
+            <div className="flex items-center gap-3 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-sm text-caution/80">
+                <AlertTriangle className="w-5 h-5 flex-shrink-0 text-caution" />
                 <p>
                     Regardless of your choice, the bot will never exceed the absolute Hard Check limits defined by your exchange account.
                 </p>
@@ -95,20 +95,20 @@ function RiskCard({ value, title, description, icon: Icon, color, onClick, isSel
             w-full flex items-center gap-6 p-6 rounded-xl border transition-all text-left group
             ${isSelected
                     ? `${getSelectedClasses()} shadow-lg`
-                    : 'border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20'
+                    : 'border-border bg-secondary hover:bg-secondary hover:border-border'
                 }
         `}
         >
-            <div className={`p-4 rounded-full bg-white/5 ${color} group-hover:scale-110 transition-transform`}>
+            <div className={`p-4 rounded-full bg-secondary ${color} group-hover:scale-110 transition-transform`}>
                 <Icon className="w-6 h-6" />
             </div>
 
             <div className="flex-1">
-                <h3 className="text-lg font-bold text-white mb-1 flex items-center gap-3">
+                <h3 className="text-lg font-bold text-foreground mb-1 flex items-center gap-3">
                     {title}
                     {isSelected && <Check className="w-5 h-5" />}
                 </h3>
-                <p className="text-sm text-gray-400">{description}</p>
+                <p className="text-sm text-muted-foreground">{description}</p>
             </div>
         </button>
     );

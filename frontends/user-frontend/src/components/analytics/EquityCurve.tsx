@@ -42,18 +42,18 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
 
     if (error) {
         return (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-                <p className="text-red-700">Failed to load equity curve data</p>
+            <div className="bg-red-500/10 border border-red-200 rounded-lg p-4">
+                <p className="text-loss">Failed to load equity curve data</p>
             </div>
         );
     }
 
     if (!data || data.data.length === 0) {
         return (
-            <div className="bg-gray-50 border border-gray-200 rounded-lg p-8 text-center">
-                <TrendingUp className="mx-auto h-12 w-12 text-gray-400 mb-3" />
-                <p className="text-gray-600">No equity data available</p>
-                <p className="text-sm text-gray-500 mt-1">Start a bot to begin tracking equity</p>
+            <div className="bg-secondary border border-border rounded-lg p-8 text-center">
+                <TrendingUp className="mx-auto h-12 w-12 text-muted-foreground mb-3" />
+                <p className="text-muted-foreground">No equity data available</p>
+                <p className="text-sm text-muted-foreground mt-1">Start a bot to begin tracking equity</p>
             </div>
         );
     }
@@ -86,8 +86,8 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
             {/* Header with Stats */}
             <div className="flex items-center justify-between">
                 <div>
-                    <h3 className="text-lg font-semibold text-gray-900">Equity Curve</h3>
-                    <p className="text-sm text-gray-500">{data.data.length} data points</p>
+                    <h3 className="text-lg font-semibold text-foreground">Equity Curve</h3>
+                    <p className="text-sm text-muted-foreground">{data.data.length} data points</p>
                 </div>
 
                 {/* Time Period Selector */}
@@ -98,7 +98,7 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
                             onClick={() => setDays(period)}
                             className={`px-3 py-1 text-sm rounded-md transition-colors ${days === period
                                 ? 'bg-blue-500 text-white'
-                                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                : 'bg-secondary text-foreground hover:bg-secondary'
                                 }`}
                         >
                             {period}d
@@ -109,49 +109,49 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
 
             {/* Stats Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-white border border-gray-200 rounded-lg p-4">
-                    <div className="flex items-center gap-2 text-sm text-gray-600 mb-1">
+                <div className="bg-card border border-border rounded-lg p-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
                         <DollarSign className="h-4 w-4" />
                         <span>Current Equity</span>
                     </div>
-                    <p className="text-2xl font-bold text-gray-900">
+                    <p className="text-2xl font-bold text-foreground">
                         ${lastPoint.equity.toFixed(2)}
                     </p>
-                    <p className="text-xs text-gray-500 mt-1">{data.currency}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{data.currency}</p>
                 </div>
 
-                <div className="bg-white border border-gray-200 rounded-lg p-4">
-                    <div className="flex items-center gap-2 text-sm text-gray-600 mb-1">
+                <div className="bg-card border border-border rounded-lg p-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
                         {isPositive ? (
-                            <TrendingUp className="h-4 w-4 text-green-500" />
+                            <TrendingUp className="h-4 w-4 text-gain" />
                         ) : (
-                            <TrendingDown className="h-4 w-4 text-red-500" />
+                            <TrendingDown className="h-4 w-4 text-loss" />
                         )}
                         <span>P&L ({days}d)</span>
                     </div>
-                    <p className={`text-2xl font-bold ${isPositive ? 'text-green-600' : 'text-red-600'}`}>
+                    <p className={`text-2xl font-bold ${isPositive ? 'text-gain' : 'text-loss'}`}>
                         {isPositive ? '+' : ''}${equityChange.toFixed(2)}
                     </p>
-                    <p className={`text-xs mt-1 ${isPositive ? 'text-green-600' : 'text-red-600'}`}>
+                    <p className={`text-xs mt-1 ${isPositive ? 'text-gain' : 'text-loss'}`}>
                         {isPositive ? '+' : ''}{equityChangePercent}%
                     </p>
                 </div>
 
-                <div className="bg-white border border-gray-200 rounded-lg p-4">
-                    <div className="flex items-center gap-2 text-sm text-gray-600 mb-1">
+                <div className="bg-card border border-border rounded-lg p-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
                         <Calendar className="h-4 w-4" />
                         <span>Unrealized P&L</span>
                     </div>
-                    <p className={`text-2xl font-bold ${lastPoint.unrealized_pnl >= 0 ? 'text-green-600' : 'text-red-600'
+                    <p className={`text-2xl font-bold ${lastPoint.unrealized_pnl >= 0 ? 'text-gain' : 'text-loss'
                         }`}>
                         {lastPoint.unrealized_pnl >= 0 ? '+' : ''}${lastPoint.unrealized_pnl.toFixed(2)}
                     </p>
-                    <p className="text-xs text-gray-500 mt-1">Open positions</p>
+                    <p className="text-xs text-muted-foreground mt-1">Open positions</p>
                 </div>
             </div>
 
             {/* Chart */}
-            <div className="bg-white border border-gray-200 rounded-lg p-4">
+            <div className="bg-card border border-border rounded-lg p-4">
                 <ResponsiveContainer width="100%" height={400}>
                     <LineChart data={chartData}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
@@ -204,7 +204,7 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
             </div>
 
             {/* Source Info */}
-            <div className="text-xs text-gray-500 text-center">
+            <div className="text-xs text-muted-foreground text-center">
                 Data sources: Bot cycles, position closes, daily snapshots
             </div>
         </div>

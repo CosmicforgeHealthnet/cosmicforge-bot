@@ -22,14 +22,14 @@ export function Benchmarks({ timeframe }: BenchmarksProps) {
     if (isLoading && !data) {
         return (
             <div className="flex justify-center p-12">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                <Loader2 className="w-8 h-8 animate-spin text-link" />
             </div>
         );
     }
 
     if (isError) {
         return (
-            <div className="p-8 text-center text-red-500 bg-red-500/10 rounded-xl">
+            <div className="p-8 text-center text-loss bg-red-500/10 rounded-xl">
                 Failed to load benchmarks.
             </div>
         );
@@ -62,7 +62,7 @@ export function Benchmarks({ timeframe }: BenchmarksProps) {
 
             {/* Warning if insufficient data */}
             {warning && (
-                <div className="flex items-center gap-2 p-4 bg-amber-500/10 text-amber-500 rounded-lg text-sm">
+                <div className="flex items-center gap-2 p-4 bg-amber-500/10 text-caution rounded-lg text-sm">
                     <AlertTriangle className="w-4 h-4" />
                     <span>{warning}</span>
                 </div>
@@ -75,20 +75,20 @@ export function Benchmarks({ timeframe }: BenchmarksProps) {
                     <div className="space-y-4">
                         <div className="flex justify-between items-center">
                             <span>Your Strategy</span>
-                            <span className={`text-xl font-bold ${bot_return_pct >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                            <span className={`text-xl font-bold ${bot_return_pct >= 0 ? 'text-gain' : 'text-loss'}`}>
                                 {bot_return_pct > 0 ? '+' : ''}{bot_return_pct.toFixed(2)}%
                             </span>
                         </div>
                         <div className="flex justify-between items-center">
                             <span>{benchmarkSymbol} (Buy & Hold)</span>
-                            <span className={`text-xl font-bold ${benchmark_return_pct >= 0 ? 'text-blue-500' : 'text-blue-400'}`}>
+                            <span className={`text-xl font-bold ${benchmark_return_pct >= 0 ? 'text-link' : 'text-link'}`}>
                                 {benchmark_return_pct > 0 ? '+' : ''}{benchmark_return_pct.toFixed(2)}%
                             </span>
                         </div>
                         <div className="h-px bg-border my-2" />
                         <div className="flex justify-between items-center">
                             <span className="font-medium">Outperformance</span>
-                            <span className={`text-lg font-bold ${outperformance_pct >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                            <span className={`text-lg font-bold ${outperformance_pct >= 0 ? 'text-gain' : 'text-loss'}`}>
                                 {outperformance_pct > 0 ? '+' : ''}{outperformance_pct.toFixed(2)}%
                             </span>
                         </div>
@@ -126,7 +126,7 @@ export function Benchmarks({ timeframe }: BenchmarksProps) {
                     <div className="space-y-4">
                         <div className="flex justify-between items-center">
                             <span title="Excess return over market">Alpha (α)</span>
-                            <span className={`text-xl font-bold ${alpha >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                            <span className={`text-xl font-bold ${alpha >= 0 ? 'text-gain' : 'text-loss'}`}>
                                 {alpha > 0 ? '+' : ''}{alpha.toFixed(2)}
                             </span>
                         </div>

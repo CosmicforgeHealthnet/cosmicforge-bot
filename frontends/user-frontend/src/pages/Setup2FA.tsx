@@ -23,7 +23,7 @@ export default function Setup2FA() {
                 <div className="bg-card border border-border rounded-2xl shadow-xl overflow-hidden">
                     <div className="p-8 text-center space-y-6">
 
-                        <div className="mx-auto w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center text-primary mb-4">
+                        <div className="mx-auto w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center text-link mb-4">
                             <ShieldCheck className="w-8 h-8" />
                         </div>
 
@@ -56,7 +56,7 @@ export default function Setup2FA() {
                                 className="space-y-6"
                             >
                                 <TwoFASetup onComplete={() => navigate("/dashboard/subscription?plan_selection=true")} />
-                                <button onClick={() => setStep("intro")} className="text-sm text-primary hover:underline">
+                                <button onClick={() => setStep("intro")} className="text-sm text-link hover:underline">
                                     Back
                                 </button>
                             </motion.div>

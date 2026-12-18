@@ -1,3 +1,4 @@
+import {notify,ask} from "@/components/UI/feedback";
 import { useState, useEffect } from "react";
 import { Check, CreditCard, Calendar, Zap, Shield, TrendingUp, Download, Loader2, AlertTriangle, ExternalLink } from "lucide-react";
 import { motion } from "framer-motion";
@@ -6,9 +7,9 @@ import { openBillingPortal } from "../api/billingPortal";
 import { deriveSubscriptionView, type Tone } from "../utils/billingStatus";
 
 const TONE_BADGE: Record<Tone, string> = {
-    ok: "bg-green-500/10 text-green-500 border-green-500/20",
-    warning: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20",
-    error: "bg-red-500/10 text-red-500 border-red-500/20",
+    ok: "bg-green-500/10 text-gain border-green-500/20",
+    warning: "bg-yellow-500/10 text-caution border-yellow-500/20",
+    error: "bg-red-500/10 text-loss border-red-500/20",
     neutral: "bg-muted text-muted-foreground border-border",
 };
 
@@ -44,15 +45,15 @@ const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: any, billingCycl
 
             <div className="mb-6">
                 <div className="flex items-baseline gap-1">
-                    <span className="text-4xl font-extrabold">${price}</span>
+                    <span className="text-4xl font-extrabold">{price} {plan.currency}</span>
                     <span className="text-muted-foreground">/{plan.interval}</span>
                 </div>
             </div>
 
             <ul className="space-y-3 mb-8 flex-1">
                 {plan.features.map((feature: any, i: number) => (
-                    <li key={i} className={`flex items-start gap-3 text-sm ${feature.included ? '' : 'text-muted-foreground line-through opacity-50'}`}>
-                        <Check className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
+                    <li key={i} className={`flex items-start gap-3 text-sm ${feature.included ? '' : 'text-muted-foreground line-through'}`}>
+                        <Check className="w-4 h-4 text-gain shrink-0 mt-0.5" />
                         <span>{feature.name} {feature.limit ? `(${feature.limit})` : ''}</span>
                     </li>
                 ))}
@@ -62,7 +63,7 @@ const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: any, billingCycl
                 onClick={onSelect}
                 disabled={isCurrent}
                 className={`w-full py-2.5 rounded-lg font-medium transition-all ${isCurrent
-                    ? 'bg-green-500/20 text-green-500 cursor-default'
+                    ? 'bg-green-500/20 text-gain cursor-default'
                     : plan.is_popular
                         ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg hover:shadow-primary/25'
                         : 'bg-muted text-foreground hover:bg-muted/80'
@@ -76,19 +77,19 @@ const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: any, billingCycl
 
 const UsageBar = ({ label, current, max, icon: Icon }: { label: string, current: number, max: number, icon: any }) => {
     const percentage = Math.min((current / max) * 100, 100);
-    const isUnlimited = max > 100;
+    if(current==null||max==null||max<=0)return <p>{label} · {current??"—"} / {max??"—"}</p>;
 
     return (
         <div className="bg-card/50 p-4 rounded-xl border border-border/50">
             <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                     <div className="p-1.5 bg-primary/10 rounded-md">
-                        <Icon className="w-4 h-4 text-primary" />
+                        <Icon className="w-4 h-4 text-link" />
                     </div>
                     <span className="font-medium text-sm">{label}</span>
                 </div>
                 <span className="text-sm text-muted-foreground font-mono">
-                    {current} / {isUnlimited ? "∞" : max}
+                    {current} / {max}
                 </span>
             </div>
             <div className="h-2 bg-muted rounded-full overflow-hidden">
@@ -105,6 +106,7 @@ const UsageBar = ({ label, current, max, icon: Icon }: { label: string, current:
 
 export default function Subscription() {
     // State
+    const requestedPlan = new URLSearchParams(location.search).get("plan");
     const [view, setView] = useState<"pricing" | "dashboard">("pricing");
     const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
     const [isProcessing, setIsProcessing] = useState(false);
@@ -113,6 +115,7 @@ export default function Subscription() {
     const [plans, setPlans] = useState<any[]>([]);
     const [subscription, setSubscription] = useState<any | null>(null);
     const [invoices, setInvoices] = useState<any[]>([]);
+    const [failed,setFailed]=useState(false);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -120,28 +123,32 @@ export default function Subscription() {
     }, []);
 
     const loadData = async () => {
+        setFailed(false);setLoading(true);
         try {
             const [plansRes, subRes, historyRes] = await Promise.all([
-                api.getPlans().catch(() => ({ plans: [] })),
-                api.getSubscription().catch(() => null),
-                api.getBillingHistory().catch(() => ({ invoices: [] }))
+                api.getPlans(),
+                api.getSubscription(),
+                api.getBillingHistory()
             ]);
 
-            if (plansRes && plansRes.plans) setPlans(plansRes.plans);
+            if (plansRes && plansRes.plans) {
+                setPlans(plansRes.plans);
+                if (plansRes.plans.find((p: {id:string})=>p.id===requestedPlan)?.interval==="year")setBillingCycle("yearly")
+            }
 
             if (subRes) {
                 setSubscription(subRes);
                 // Paid plan, or something the user must see (payment review /
                 // failure notices): show the dashboard by default.
                 const subView = deriveSubscriptionView(subRes);
-                if (subView.isPaid || subView.notices.length > 0) {
+                if ((subView.isPaid && !requestedPlan) || subView.notices.length > 0) {
                     setView("dashboard");
                 }
             }
 
             if (historyRes && historyRes.invoices) setInvoices(historyRes.invoices);
-        } catch (err) {
-            console.error("Failed to load billing data", err);
+        } catch {
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -156,6 +163,9 @@ export default function Subscription() {
             return;
         }
 
+        if(isProcessing)return;
+        const chosen=plans.find(p=>p.id===planId);
+        if(!chosen||!await ask(`Choose ${chosen.name} at ${chosen.price} ${chosen.currency??""} per ${chosen.interval}? Your subscription may change immediately.`,"Continue"))return;
         setIsProcessing(true);
         try {
             if (onPaidPlan) {
@@ -166,7 +176,7 @@ export default function Subscription() {
                     window.location.href = result.checkout_url;
                     return;
                 }
-                alert(result.message || "Your plan change is being processed.");
+                notify(result.message || "Your plan change is being processed.");
                 await loadData();
                 setView("dashboard");
                 setIsProcessing(false);
@@ -177,20 +187,21 @@ export default function Subscription() {
             const result = await api.createCheckoutSession(planId);
             window.location.href = result.checkout_url;
         } catch (err: any) {
-            alert("Failed to start checkout: " + err.message);
+            notify("Failed to start checkout: " + err.message);
             setIsProcessing(false);
         }
     };
 
     const handleCancel = async () => {
-        if (confirm("Are you sure? You will lose access to premium features at the end of the billing period.")) {
+        if (isProcessing)return;
+        if (await ask("Are you sure? You will lose access to premium features at the end of the billing period.")) {
             try {
-                await api.manageSubscription('cancel');
-                alert("Subscription cancelled. Access remains until the end of the billing period.");
+                setIsProcessing(true);await api.manageSubscription('cancel');
+                notify("Subscription cancelled. Access remains until the end of the billing period.");
                 loadData(); // refresh
             } catch (err: any) {
-                alert("Failed to cancel: " + err.message);
-            }
+                notify("Failed to cancel: " + err.message);
+            }finally{setIsProcessing(false)}
         }
     };
 
@@ -200,21 +211,23 @@ export default function Subscription() {
             // provider; any change reaches us only as a signed webhook.
             window.location.href = await openBillingPortal();
         } catch (err: unknown) {
-            alert(err instanceof Error && err.message ? err.message : "Could not open the billing portal.");
+            notify(err instanceof Error && err.message ? err.message : "Could not open the billing portal.");
         }
     };
 
     const handleResume = async () => {
         try {
-            await api.manageSubscription('resume');
+            if(isProcessing||!await ask("Resume recurring billing for this subscription?","Resume"))return;
+            setIsProcessing(true);await api.manageSubscription('resume');
             loadData(); // refresh
         } catch (err: any) {
-            alert("Failed to resume: " + err.message);
-        }
+            notify("Failed to resume: " + err.message);
+        }finally{setIsProcessing(false)}
     };
 
+    if(failed)return <section className="cx-box"><h1>Subscription</h1><p role="alert">Could not verify billing details.</p><button className="cx-action" onClick={loadData}>Retry</button></section>;
     if (loading) {
-        return <div className="flex h-96 items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+        return <div className="flex h-96 items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-link" /></div>;
     }
 
     const currentPlanId = subscription?.plan?.id;
@@ -222,7 +235,7 @@ export default function Subscription() {
     // --- Views ---
 
     if (view === "dashboard" && subscription) {
-        const currentPlan = subscription.plan || { name: "Free", price: 0 };
+        const currentPlan = subscription.plan || { name: "Unavailable" };
         const entitlements = subscription.entitlements || {};
         // Real counts from GET /api/billing/subscription (bots / connected brokers).
         const usage = subscription.usage || {};
@@ -238,7 +251,7 @@ export default function Subscription() {
                         <h1 className="text-3xl font-bold">Subscription & Billing</h1>
                         <p className="text-muted-foreground">Manage your plan, payment methods, and usage.</p>
                     </div>
-                    <button onClick={() => setView("pricing")} className="text-sm text-muted-foreground hover:text-primary">
+                    <button onClick={() => setView("pricing")} className="text-sm text-muted-foreground hover:text-link">
                         View Plans
                     </button>
                 </div>
@@ -264,7 +277,7 @@ export default function Subscription() {
                                     <p className="text-muted-foreground text-sm">{billingView.renewalLabel}</p>
                                 </div>
                                 <div className="text-right">
-                                    <div className="text-xl font-bold">${currentPlan.price}<span className="text-sm font-normal text-muted-foreground">/{currentPlan.interval}</span></div>
+                                    <div className="text-xl font-bold">{currentPlan.price==null?"—":currentPlan.price} {currentPlan.currency}<span className="text-sm font-normal text-muted-foreground">/{currentPlan.interval}</span></div>
                                     <div className="text-xs text-muted-foreground flex items-center justify-end gap-1">
                                         <CreditCard className="w-3 h-3" /> ••••
                                     </div>
@@ -299,7 +312,7 @@ export default function Subscription() {
                                 )}
                                 {billingView.canCancel && (
                                     <button
-                                        onClick={handleCancel}
+                                        disabled={isProcessing} onClick={handleCancel}
                                         className="px-4 py-2 border border-border bg-background hover:bg-muted text-foreground rounded-lg text-sm font-medium transition-colors"
                                     >
                                         Cancel Renewal
@@ -307,7 +320,7 @@ export default function Subscription() {
                                 )}
                                 {billingView.canResume && (
                                     <button
-                                        onClick={handleResume}
+                                        disabled={isProcessing} onClick={handleResume}
                                         className="px-4 py-2 border border-border bg-background hover:bg-muted text-foreground rounded-lg text-sm font-medium transition-colors"
                                     >
                                         Resume Renewal
@@ -319,19 +332,19 @@ export default function Subscription() {
                         {/* Usage Metrics */}
                         <div>
                             <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                                <TrendingUp className="w-5 h-5 text-primary" /> Resource Usage
+                                <TrendingUp className="w-5 h-5 text-link" /> Resource Usage
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <UsageBar
                                     label="Bots"
-                                    current={usage.bots ?? 0}
-                                    max={entitlements.max_bots || 1}
+                                    current={usage.bots}
+                                    max={entitlements.max_bots}
                                     icon={Zap}
                                 />
                                 <UsageBar
                                     label="Connected Brokers"
-                                    current={usage.brokers ?? 0}
-                                    max={entitlements.max_brokers || 1}
+                                    current={usage.brokers}
+                                    max={entitlements.max_brokers}
                                     icon={Shield}
                                 />
                             </div>
@@ -340,7 +353,7 @@ export default function Subscription() {
                         {/* Recent Invoices */}
                         <div className="pt-4">
                             <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                                <Calendar className="w-5 h-5 text-primary" /> Billing History
+                                <Calendar className="w-5 h-5 text-link" /> Billing History
                             </h3>
                             <div className="bg-card border border-border rounded-xl overflow-hidden">
                                 {invoices.length === 0 ? (
@@ -361,15 +374,15 @@ export default function Subscription() {
                                                 <tr key={inv.id} className="border-b border-border/50 last:border-0 hover:bg-muted/30 transition-colors">
                                                     <td className="py-3 px-4">{new Date(inv.date).toLocaleDateString()}</td>
                                                     <td className="py-3 px-4 font-mono text-xs">{inv.id}</td>
-                                                    <td className="py-3 px-4 font-medium">${Number(inv.amount ?? 0).toFixed(2)}</td>
+                                                    <td className="py-3 px-4 font-medium">{inv.amount==null?"—":inv.amount} {inv.currency}</td>
                                                     <td className="py-3 px-4">
-                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium capitalize ${inv.status === 'paid' ? 'bg-green-500/10 text-green-500' : 'bg-yellow-500/10 text-yellow-500'}`}>
+                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium capitalize ${inv.status === 'paid' ? 'bg-green-500/10 text-gain' : 'bg-yellow-500/10 text-caution'}`}>
                                                             {inv.status}
                                                         </span>
                                                     </td>
                                                     <td className="py-3 px-4 text-right">
-                                                        {inv.pdf_url && (
-                                                            <a href={inv.pdf_url} target="_blank" rel="noreferrer" className="p-1 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors inline-block">
+                                                        {/^https:\/\//.test(inv.pdf_url) && (
+                                                            <a aria-label="Download invoice" href={inv.pdf_url} target="_blank" rel="noreferrer" className="p-1 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors inline-block">
                                                                 <Download className="w-4 h-4" />
                                                             </a>
                                                         )}
@@ -388,7 +401,7 @@ export default function Subscription() {
                     <div className="space-y-6">
                         {currentPlan.id !== 'plan_whale' && (
                             <div className="bg-gradient-to-br from-primary/10 to-purple-500/10 border border-primary/20 rounded-xl p-6">
-                                <div className="w-12 h-12 bg-primary/20 rounded-lg flex items-center justify-center mb-4 text-primary">
+                                <div className="w-12 h-12 bg-primary/20 rounded-lg flex items-center justify-center mb-4 text-link">
                                     <Zap className="w-6 h-6" />
                                 </div>
                                 <h3 className="text-lg font-bold mb-2">Upgrade to Tycoon</h3>
@@ -412,7 +425,7 @@ export default function Subscription() {
             {isProcessing && (
                 <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center">
                     <div className="flex flex-col items-center gap-4">
-                        <Loader2 className="w-10 h-10 animate-spin text-primary" />
+                        <Loader2 className="w-10 h-10 animate-spin text-link" />
                         <p className="text-lg font-medium">Redirecting to secure checkout...</p>
                     </div>
                 </div>
@@ -430,17 +443,17 @@ export default function Subscription() {
                 <div className="flex items-center justify-center gap-4 mt-8">
                     <span className={`text-sm font-medium ${billingCycle === 'monthly' ? 'text-foreground' : 'text-muted-foreground'}`}>Monthly</span>
                     <button
-                        onClick={() => setBillingCycle(prev => prev === 'monthly' ? 'yearly' : 'monthly')}
+                        aria-label="Annual billing" aria-pressed={billingCycle==="yearly"} onClick={() => setBillingCycle(prev => prev === 'monthly' ? 'yearly' : 'monthly')}
                         className={`w-12 h-6 rounded-full relative transition-colors ${billingCycle === 'yearly' ? 'bg-primary' : 'bg-muted'}`}
                     >
                         <motion.div
                             layout
-                            className="w-4 h-4 bg-white rounded-full absolute top-1 left-1"
+                            className="w-4 h-4 bg-card rounded-full absolute top-1 left-1"
                             animate={{ x: billingCycle === 'yearly' ? 24 : 0 }}
                         />
                     </button>
                     <span className={`text-sm font-medium ${billingCycle === 'yearly' ? 'text-foreground' : 'text-muted-foreground'}`}>
-                        Yearly <span className="text-green-500 text-xs ml-1 font-bold">-20%</span>
+                        Yearly
                     </span>
                 </div>
             </div>

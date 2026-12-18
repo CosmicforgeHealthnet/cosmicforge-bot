@@ -32,12 +32,12 @@ const activeStatuses = new Set(["PENDING_ENTRY", "ACTIVE"]);
 
 function EmptyState({ title, description }: { title: string; description: string }) {
   return (
-    <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.03] p-10 text-center">
-      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5 text-slate-300">
+    <div className="rounded-3xl border border-dashed border-border bg-secondary p-10 text-center">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
         <RadioTower className="h-6 w-6" />
       </div>
-      <h3 className="mt-4 text-lg font-semibold text-white">{title}</h3>
-      <p className="mx-auto mt-2 max-w-xl text-sm text-slate-400">{description}</p>
+      <h3 className="mt-4 text-lg font-semibold text-foreground">{title}</h3>
+      <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">{description}</p>
     </div>
   );
 }
@@ -46,7 +46,7 @@ function LoadingGrid() {
   return (
     <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
       {[0, 1, 2, 3, 4, 5].map((item) => (
-        <div key={item} className="h-56 animate-pulse rounded-2xl border border-white/10 bg-white/[0.04]" />
+        <div key={item} className="h-56 animate-pulse rounded-2xl border border-border bg-secondary" />
       ))}
     </div>
   );
@@ -54,7 +54,7 @@ function LoadingGrid() {
 
 function ErrorState() {
   return (
-    <div className="rounded-2xl border border-red-400/20 bg-red-400/10 p-5 text-red-100">
+    <div className="rounded-2xl border border-red-400/20 bg-red-400/10 p-5 text-loss">
       Unable to load signals right now. Please try again.
     </div>
   );
@@ -72,15 +72,15 @@ function StatCard({
   Icon: typeof BarChart3;
 }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#111722]/80 p-5 shadow-xl shadow-black/10">
+    <div className="rounded-2xl border border-border bg-secondary/80 p-5 shadow-xl shadow-black/10">
       <div className="flex items-center justify-between">
-        <div className="text-sm text-slate-400">{label}</div>
-        <div className="rounded-xl border border-cyan-300/20 bg-cyan-300/10 p-2 text-cyan-200">
+        <div className="text-sm text-muted-foreground">{label}</div>
+        <div className="rounded-xl border border-cyan-300/20 bg-cyan-300/10 p-2 text-link">
           <Icon className="h-4 w-4" />
         </div>
       </div>
-      <div className="mt-3 text-3xl font-bold text-white">{value}</div>
-      <div className="mt-1 text-xs text-slate-500">{helper}</div>
+      <div className="mt-3 text-3xl font-bold text-foreground">{value}</div>
+      <div className="mt-1 text-xs text-muted-foreground">{helper}</div>
     </div>
   );
 }
@@ -261,21 +261,21 @@ export default function Signals() {
       transition={{ duration: 0.45 }}
       className="mx-auto max-w-[1600px] space-y-8"
     >
-      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#101722] p-6 shadow-2xl shadow-black/20 md:p-8">
+      <section className="relative overflow-hidden rounded-3xl border border-border bg-secondary p-6 shadow-2xl shadow-black/20 md:p-8">
         <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-cyan-400/10 blur-3xl" />
         <div className="absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-emerald-400/10 blur-3xl" />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-cyan-100">
+            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-link">
               <Sparkles className="h-3.5 w-3.5" />
               Manual crypto ideas
             </div>
-            <h1 className="mt-4 text-4xl font-black tracking-tight text-white md:text-5xl">Crypto Signals</h1>
-            <p className="mt-3 max-w-3xl text-slate-300">
+            <h1 className="mt-4 text-4xl font-black tracking-tight text-foreground md:text-5xl">Crypto Signals</h1>
+            <p className="mt-3 max-w-3xl text-muted-foreground">
               Daily crypto trade setups with entry, stop loss, take profit, and a clear latest-entry window.
             </p>
           </div>
-          <div className="rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4 text-sm leading-6 text-amber-50 lg:max-w-xl">
+          <div className="rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4 text-sm leading-6 text-caution lg:max-w-xl">
             <div className="flex gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0" />
               <p>{DISCLAIMER}</p>
@@ -321,29 +321,29 @@ export default function Signals() {
         onUnhideSymbol={(symbol) => unhideSymbolMutation.mutate(symbol)}
       />
 
-      <section className="rounded-3xl border border-white/10 bg-[#0B0E14]/80 p-4">
+      <section className="rounded-3xl border border-border bg-card/80 p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-200">In-app signal notification prep</h2>
-            <p className="mt-1 text-xs text-slate-500">Signal event records can appear here. External email, Telegram, and WhatsApp sending are not enabled.</p>
+            <h2 className="text-sm font-semibold text-foreground">In-app signal notification prep</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Signal event records can appear here. External email, Telegram, and WhatsApp sending are not enabled.</p>
           </div>
         </div>
         {notifications.data?.items?.length ? (
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
             {notifications.data.items.map((item) => (
-              <div key={item.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-                <div className="text-xs uppercase tracking-[0.18em] text-cyan-200">{item.event_type.replace(/_/g, " ")}</div>
-                <div className="mt-1 text-sm font-semibold text-white">{item.title}</div>
-                <p className="mt-1 text-xs text-slate-400">{item.message}</p>
+              <div key={item.id} className="rounded-2xl border border-border bg-secondary p-3">
+                <div className="text-xs uppercase tracking-[0.18em] text-link">{item.event_type.replace(/_/g, " ")}</div>
+                <div className="mt-1 text-sm font-semibold text-foreground">{item.title}</div>
+                <p className="mt-1 text-xs text-muted-foreground">{item.message}</p>
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-sm text-slate-500">No in-app signal notifications yet.</p>
+          <p className="text-sm text-muted-foreground">No in-app signal notifications yet.</p>
         )}
       </section>
 
-      <section className="rounded-3xl border border-white/10 bg-[#0B0E14]/80 p-2">
+      <section className="rounded-3xl border border-border bg-card/80 p-2">
         <div className="flex flex-wrap gap-2">
           {tabs.map((tab) => (
             <button
@@ -352,8 +352,8 @@ export default function Signals() {
               onClick={() => setActiveTab(tab.id)}
               className={`rounded-2xl px-4 py-2 text-sm font-semibold transition-all ${
                 activeTab === tab.id
-                  ? "bg-cyan-300 text-slate-950 shadow-lg shadow-cyan-300/20"
-                  : "text-slate-400 hover:bg-white/5 hover:text-white"
+                  ? "bg-primary text-white shadow-lg shadow-cyan-300/20"
+                  : "text-muted-foreground hover:bg-secondary hover:text-foreground"
               }`}
             >
               {tab.label}
@@ -404,12 +404,12 @@ export default function Signals() {
           )}
 
         {activeTab === "forex" && (
-          <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.03] p-10 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white/5 text-slate-300">
+          <div className="rounded-3xl border border-dashed border-border bg-secondary p-10 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
               <LockKeyhole className="h-7 w-7" />
             </div>
-            <h3 className="mt-4 text-xl font-bold text-white">Forex Signals are coming later.</h3>
-            <p className="mx-auto mt-2 max-w-xl text-slate-400">Crypto signals are available first. Forex will stay locked until the signal engine and review flow are ready for that asset class.</p>
+            <h3 className="mt-4 text-xl font-bold text-foreground">Forex Signals are coming later.</h3>
+            <p className="mx-auto mt-2 max-w-xl text-muted-foreground">Crypto signals are available first. Forex will stay locked until the signal engine and review flow are ready for that asset class.</p>
           </div>
         )}
       </section>

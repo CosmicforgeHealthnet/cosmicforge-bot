@@ -19,6 +19,8 @@ export default function KYCFaceVerification() {
     const [isSubmitted, setIsSubmitted] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)},[previewUrl]);
+
     // Start verification session on mount
     useEffect(() => {
         let cancelled = false;
@@ -30,7 +32,7 @@ export default function KYCFaceVerification() {
                 setUploadRef(selfie_upload_ref);
                 setUploadUrl(upload_url);
             } catch (e: any) {
-                console.error("Failed to start face verification session", e);
+
                 if (!cancelled) setError(e?.message || "Failed to initialize verification session");
             }
         };
@@ -93,20 +95,20 @@ export default function KYCFaceVerification() {
 
     if (isSubmitted) {
         return (
-            <div className="min-h-screen bg-gray-50 py-12 px-4">
+            <div className="min-h-screen bg-secondary py-12 px-4">
                 <div className="max-w-lg mx-auto">
-                    <div className="bg-white rounded-2xl shadow-lg p-8 text-center">
-                        <div className="w-24 h-24 mx-auto mb-6 bg-blue-100 rounded-full flex items-center justify-center">
-                            <Clock className="w-12 h-12 text-blue-500" />
+                    <div className="bg-card rounded-2xl shadow-lg p-8 text-center">
+                        <div className="w-24 h-24 mx-auto mb-6 bg-blue-500/10 rounded-full flex items-center justify-center">
+                            <Clock className="w-12 h-12 text-link" />
                         </div>
-                        <h1 className="text-2xl font-bold text-gray-900 mb-3">Selfie Submitted for Review</h1>
-                        <p className="text-gray-600 mb-8">
+                        <h1 className="text-2xl font-bold text-foreground mb-3">Selfie Submitted for Review</h1>
+                        <p className="text-muted-foreground mb-8">
                             Your selfie was uploaded and will be checked by our team together with your ID.
                             Continue to submit your verification for review.
                         </p>
                         <button
                             onClick={() => navigate("/dashboard/kyc/status")}
-                            className="w-full py-4 bg-[#1E1B4B] text-white font-semibold rounded-xl hover:bg-[#2D2A5B] transition-colors flex items-center justify-center gap-2"
+                            className="w-full py-4 bg-primary text-white font-semibold rounded-xl hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
                         >
                             Continue
                             <ArrowRight className="w-5 h-5" />
@@ -118,7 +120,7 @@ export default function KYCFaceVerification() {
     }
 
     return (
-        <div className="min-h-screen bg-gray-50 py-12 px-4">
+        <div className="min-h-screen bg-secondary py-12 px-4">
             <div className="max-w-lg mx-auto">
                 {/* Progress Stepper */}
                 <div className="flex items-center justify-between mb-12">
@@ -135,44 +137,44 @@ export default function KYCFaceVerification() {
                                     className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${step.completed
                                         ? "bg-green-500 text-white"
                                         : step.active
-                                            ? "bg-[#1E1B4B] text-white"
-                                            : "bg-gray-200 text-gray-500"
+                                            ? "bg-primary text-white"
+                                            : "bg-secondary text-muted-foreground"
                                         }`}
                                 >
                                     {step.completed ? <Check className="w-5 h-5" /> : step.num}
                                 </div>
-                                <span className="text-xs mt-2 text-gray-600 hidden sm:block">
+                                <span className="text-xs mt-2 text-muted-foreground hidden sm:block">
                                     {step.label}
                                 </span>
                             </div>
                             {idx < 4 && (
-                                <div className={`w-8 sm:w-16 h-0.5 mx-2 ${step.completed ? "bg-green-500" : "bg-gray-200"}`} />
+                                <div className={`w-8 sm:w-16 h-0.5 mx-2 ${step.completed ? "bg-green-500" : "bg-secondary"}`} />
                             )}
                         </div>
                     ))}
                 </div>
 
                 {/* Face Verification Card */}
-                <div className="bg-white rounded-2xl shadow-lg p-8">
-                    <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">Face Verification</h1>
-                    <p className="text-gray-600 mb-8 text-center">
+                <div className="bg-card rounded-2xl shadow-lg p-8">
+                    <h1 className="text-2xl font-bold text-foreground mb-2 text-center">Face Verification</h1>
+                    <p className="text-muted-foreground mb-8 text-center">
                         Take a selfie to verify your identity
                     </p>
 
                     {/* Camera Preview / Upload Area */}
                     <div className="relative mb-6">
-                        <div className={`aspect-square max-w-xs mx-auto rounded-2xl overflow-hidden border-2 ${previewUrl ? "border-green-500" : "border-gray-200"
+                        <div className={`aspect-square max-w-xs mx-auto rounded-2xl overflow-hidden border-2 ${previewUrl ? "border-green-500" : "border-border"
                             }`}>
                             {previewUrl ? (
                                 <img src={previewUrl} alt="Selfie preview" className="w-full h-full object-cover" />
                             ) : (
-                                <div className="w-full h-full bg-gray-100 flex flex-col items-center justify-center relative">
+                                <div className="w-full h-full bg-secondary flex flex-col items-center justify-center relative">
                                     {/* Face outline guide */}
                                     <div className="absolute inset-0 flex items-center justify-center">
-                                        <div className="w-40 h-52 border-2 border-dashed border-gray-300 rounded-[50%]" />
+                                        <div className="w-40 h-52 border-2 border-dashed border-border rounded-[50%]" />
                                     </div>
-                                    <User className="w-24 h-24 text-gray-300" />
-                                    <p className="text-sm text-gray-400 mt-4">Position your face here</p>
+                                    <User className="w-24 h-24 text-muted-foreground" />
+                                    <p className="text-sm text-muted-foreground mt-4">Position your face here</p>
                                 </div>
                             )}
                         </div>
@@ -184,9 +186,9 @@ export default function KYCFaceVerification() {
                                     setPreviewUrl(null);
                                 }}
                                 disabled={isSubmitting}
-                                className="absolute top-2 right-2 p-2 bg-white rounded-full shadow-md hover:bg-gray-100"
+                                className="absolute top-2 right-2 p-2 bg-card rounded-full shadow-md hover:bg-secondary"
                             >
-                                <XCircle className="w-5 h-5 text-gray-500" />
+                                <XCircle className="w-5 h-5 text-muted-foreground" />
                             </button>
                         )}
                     </div>
@@ -194,28 +196,28 @@ export default function KYCFaceVerification() {
                     {/* Tips */}
                     <div className="flex flex-col sm:flex-row justify-center gap-4 mb-6">
                         <div className="flex items-center gap-2 text-sm">
-                            <div className="flex items-center gap-2 bg-green-50 px-3 py-2 rounded-lg">
-                                <CheckCircle className="w-4 h-4 text-green-500" />
-                                <span className="text-gray-600">Look directly at camera</span>
+                            <div className="flex items-center gap-2 bg-green-500/10 px-3 py-2 rounded-lg">
+                                <CheckCircle className="w-4 h-4 text-gain" />
+                                <span className="text-muted-foreground">Look directly at camera</span>
                             </div>
                         </div>
                         <div className="flex items-center gap-2 text-sm">
-                            <div className="flex items-center gap-2 bg-green-50 px-3 py-2 rounded-lg">
-                                <CheckCircle className="w-4 h-4 text-green-500" />
-                                <span className="text-gray-600">Good lighting</span>
+                            <div className="flex items-center gap-2 bg-green-500/10 px-3 py-2 rounded-lg">
+                                <CheckCircle className="w-4 h-4 text-gain" />
+                                <span className="text-muted-foreground">Good lighting</span>
                             </div>
                         </div>
                     </div>
 
                     <div className="flex justify-center gap-4 mb-4">
-                        <div className="flex items-center gap-2 text-sm bg-red-50 px-3 py-2 rounded-lg">
-                            <XCircle className="w-4 h-4 text-red-500" />
-                            <span className="text-gray-600">Remove glasses/hats</span>
+                        <div className="flex items-center gap-2 text-sm bg-red-500/10 px-3 py-2 rounded-lg">
+                            <XCircle className="w-4 h-4 text-loss" />
+                            <span className="text-muted-foreground">Remove glasses/hats</span>
                         </div>
                     </div>
 
                     {error && (
-                        <div className="mb-6 p-3 bg-red-50 text-red-600 rounded-lg text-sm">
+                        <div className="mb-6 p-3 bg-red-500/10 text-loss rounded-lg text-sm">
                             {error}
                         </div>
                     )}
@@ -234,7 +236,7 @@ export default function KYCFaceVerification() {
                             <button
                                 onClick={handleCapture}
                                 disabled={isSubmitting}
-                                className="w-full py-4 bg-[#1E1B4B] text-white font-semibold rounded-xl hover:bg-[#2D2A5B] transition-colors flex items-center justify-center gap-2 mb-4"
+                                className="w-full py-4 bg-primary text-white font-semibold rounded-xl hover:bg-blue-700 transition-colors flex items-center justify-center gap-2 mb-4"
                             >
                                 <Camera className="w-5 h-5" />
                                 Take Photo
@@ -250,7 +252,7 @@ export default function KYCFaceVerification() {
                             <button
                                 onClick={() => fileInputRef.current?.click()}
                                 disabled={isSubmitting}
-                                className="w-full py-3 text-[#1E1B4B] font-medium hover:underline flex items-center justify-center gap-2"
+                                className="w-full py-3 text-foreground font-medium hover:underline flex items-center justify-center gap-2"
                             >
                                 <Upload className="w-4 h-4" />
                                 Upload Photo Instead
@@ -263,7 +265,7 @@ export default function KYCFaceVerification() {
                         <button
                             onClick={handleSubmit}
                             disabled={isSubmitting}
-                            className={`w-full py-4 bg-[#1E1B4B] text-white font-semibold rounded-xl hover:bg-[#2D2A5B] transition-colors flex items-center justify-center gap-2 ${isSubmitting ? 'opacity-75 cursor-not-allowed' : ''}`}
+                            className={`w-full py-4 bg-primary text-white font-semibold rounded-xl hover:bg-blue-700 transition-colors flex items-center justify-center gap-2 ${isSubmitting ? 'opacity-75 cursor-not-allowed' : ''}`}
                         >
                             {isSubmitting ? (
                                 <>
@@ -284,7 +286,7 @@ export default function KYCFaceVerification() {
                         <button
                             onClick={() => navigate("/dashboard/kyc/id-upload")}
                             disabled={isSubmitting}
-                            className="flex items-center gap-2 text-gray-600 hover:text-[#1E1B4B] transition-colors mx-auto"
+                            className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors mx-auto"
                         >
                             <ArrowLeft className="w-4 h-4" />
                             Back

@@ -36,44 +36,19 @@ export function useAnalyticsStream() {
 
         const eventSource = new EventSource(`${API_BASE_URL}/api/v1/events/stream`, { withCredentials: true });
 
-        // Connection established
-        eventSource.addEventListener('connected', (e) => {
-            const data = JSON.parse(e.data);
-            console.log('[Analytics Stream] Connected:', data);
-        });
-
-        // Trade closed - invalidate analytics
-        eventSource.addEventListener('POSITION_CLOSED', (e) => {
-            const event = JSON.parse(e.data);
-            console.log('[Analytics Stream] Position closed:', event.payload);
-
-            // Invalidate analytics cache to trigger refetch
-            queryClient.invalidateQueries({ queryKey: ['analytics-overview'] });
-        });
-
-        // Trade opened
-        eventSource.addEventListener('POSITION_OPENED', (e) => {
-            const event = JSON.parse(e.data);
-            console.log('[Analytics Stream] Position opened:', event.payload);
-
-            queryClient.invalidateQueries({ queryKey: ['analytics-overview'] });
-        });
-
-        // TP1 hit
-        eventSource.addEventListener('TP1_HIT', (e) => {
-            const event = JSON.parse(e.data);
-            console.log('[Analytics Stream] TP1 hit:', event.payload);
-
-            queryClient.invalidateQueries({ queryKey: ['analytics-overview'] });
-        });
-
-        // Add filled
-        eventSource.addEventListener('ADD_FILLED', (e) => {
-            const event = JSON.parse(e.data);
-            console.log('[Analytics Stream] Add filled:', event.payload);
-
-            queryClient.invalidateQueries({ queryKey: ['analytics-overview'] });
-        });
+        let timer: number | undefined;
+        const refresh = () => {
+            if (timer !== undefined) return;
+            timer = window.setTimeout(() => {
+                timer = undefined;
+                for (const key of ["analytics-overview", "portfolio-summary", "cumulative-pnl-chart", "dashboard-recent-closed-trades"]) {
+                    void queryClient.invalidateQueries({queryKey:[key]});
+                }
+            }, 200);
+        };
+        for (const event of ["connected","POSITION_CLOSED","POSITION_OPENED","TP1_HIT","ADD_FILLED"]) {
+            eventSource.addEventListener(event,refresh);
+        }
 
         // Connection error: EventSource reconnects by itself and resumes with Last-Event-ID (Section K3);
         // closing here would defeat that. A refused (401) connection is not retried by the browser.
@@ -84,7 +59,7 @@ export function useAnalyticsStream() {
 
         // Cleanup on unmount
         return () => {
-            console.log('[Analytics Stream] Disconnecting');
+            window.clearTimeout(timer);
             eventSource.close();
         };
     }, [queryClient]);

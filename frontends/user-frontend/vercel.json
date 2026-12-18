@@ -1,7 +1,14 @@
 {
   "framework": "vite",
-  "routes": [
-    { "handle": "filesystem" },
-    { "src": "/(.*)", "dest": "/index.html" }
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "headers":[
+    {"source":"/assets/:path*", "headers":[{"key":"Cache-Control","value":"public,max-age=31536000,immutable"}]},
+    {"source":"/cx/:path*", "headers":[{"key":"Cache-Control","value":"public,max-age=86400"}]}
+  ],
+  "rewrites":[
+    {"source":"/dashboard/:path*", "destination":"/account"},
+    {"source":"/:path(login|register|verify-email|forgot-password|reset-password|welcome|setup-2fa|onboarding)", "destination":"/account"},
+    {"source":"/payment/success","destination":"/account"}
   ]
 }

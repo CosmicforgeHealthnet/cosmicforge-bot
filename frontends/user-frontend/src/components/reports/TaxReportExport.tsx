@@ -28,21 +28,21 @@ export const TaxReportExport: React.FC<TaxReportExportProps> = ({ brokerAccountI
     };
 
     return (
-        <div className="bg-white border border-gray-200 rounded-lg shadow-sm p-6">
+        <div className="bg-card border border-border rounded-lg shadow-sm p-6">
             <div className="flex items-start justify-between mb-4">
                 <div>
-                    <h3 className="text-lg font-semibold text-gray-900">Tax Reports</h3>
-                    <p className="text-sm text-gray-500 mt-1">
+                    <h3 className="text-lg font-semibold text-foreground">Tax Reports</h3>
+                    <p className="text-sm text-muted-foreground mt-1">
                         Download execution-based trade reports for tax purposes.
                     </p>
                 </div>
-                <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
+                <div className="p-2 bg-blue-500/10 text-link rounded-lg">
                     <FileText className="h-6 w-6" />
                 </div>
             </div>
 
-            <div className="bg-yellow-50 border border-yellow-200 rounded-md p-3 mb-6">
-                <div className="flex gap-2 text-yellow-800 text-sm">
+            <div className="bg-yellow-500/10 border border-yellow-200 rounded-md p-3 mb-6">
+                <div className="flex gap-2 text-caution text-sm">
                     <AlertTriangle className="h-5 w-5 flex-shrink-0" />
                     <p>
                         <strong>Disclaimer:</strong> This is an execution-based report. It does NOT use FIFO/LIFO matching.
@@ -53,11 +53,11 @@ export const TaxReportExport: React.FC<TaxReportExportProps> = ({ brokerAccountI
 
             <div className="flex items-end gap-4">
                 <div className="flex-1">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Tax Year</label>
+                    <label className="block text-sm font-medium text-foreground mb-1">Tax Year</label>
                     <select
                         value={selectedYear}
                         onChange={(e) => setSelectedYear(Number(e.target.value))}
-                        className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
+                        className="block w-full rounded-md border-border shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
                     >
                         {[currentYear, currentYear - 1, currentYear - 2].map(year => (
                             <option key={year} value={year}>{year}</option>
@@ -85,7 +85,7 @@ export const TaxReportExport: React.FC<TaxReportExportProps> = ({ brokerAccountI
             </div>
 
             {exportError && (
-                <p role="alert" className="mt-4 text-sm text-red-600">
+                <p role="alert" className="mt-4 text-sm text-loss">
                     Export failed: {exportError}
                 </p>
             )}

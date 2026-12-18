@@ -1,3 +1,5 @@
+import {canApprove} from "@/lib/transferReview";
+import {ask,notify} from "@/components/UI/feedback";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, ShieldCheck, Layers, Route, ListChecks } from "lucide-react";
@@ -9,9 +11,9 @@ import {
 } from "../../utils/multiAssetView.ts";
 
 const TONE: Record<Tone, string> = {
-    ok: "text-green-500 bg-green-500/10 border-green-500/20",
-    warn: "text-yellow-500 bg-yellow-500/10 border-yellow-500/20",
-    blocked: "text-red-400 bg-red-500/10 border-red-500/20",
+    ok: "text-gain bg-green-500/10 border-green-500/20",
+    warn: "text-caution bg-yellow-500/10 border-yellow-500/20",
+    blocked: "text-loss bg-red-500/10 border-red-500/20",
     neutral: "text-muted-foreground bg-muted/40 border-border/50",
 };
 
@@ -59,6 +61,12 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
         queryKey: ["broker-transfers", accountId], enabled: open, retry: false,
         queryFn: () => api.listInternalTransfers(accountId).then(stripSecrets),
     });
+    const capabilities=useQuery({queryKey:["transfer-capabilities",accountId],enabled:open,retry:false,queryFn:()=>api.getTransferCapabilities(accountId)});
+    const wallets=useQuery({queryKey:["wallets",accountId],enabled:open,retry:false,queryFn:()=>api.getWallets(accountId)});
+    const refresh=async()=>{
+        await Promise.all(["broker-transfers","wallets","transfer-capabilities"].map(key=>qc.invalidateQueries({queryKey:[key,accountId]})));
+    };
+    const reconcile=useMutation({mutationFn:()=>api.reconcileTransfers(accountId),onSuccess:refresh});
     const sync = useMutation({
         mutationFn: () => api.syncInstruments(accountId),
         onSuccess: () => qc.invalidateQueries({ queryKey: ["broker-market-status", accountId] }),
@@ -79,9 +87,20 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
         mutationFn: (p: any) => api.createInternalTransfer(accountId, {
             asset: p.asset, amount: p.amount, source_wallet: p.route.source_wallet,
             destination_wallet: p.route.destination_wallet, idempotency_key: `${p.plan_id}-${p.observed_at_ms}` }),
-        onSuccess: () => qc.invalidateQueries({ queryKey: ["broker-transfers", accountId] }),
+        onSuccess:refresh,
     });
 
+    const approve=async()=>{
+        const p=plan.data;
+        if(!p?.route)return;
+        if(!await ask(`Move ${p.amount} ${p.asset} from ${p.route.source_wallet} to ${p.route.destination_wallet} on ${p.broker} · ${p.environment} · account ending ${accountId.slice(-6)}? This can change available margin.`,"Approve transfer"))return;
+        if(!canApprove(p,accountId,capabilities.data?.environment,Date.now())){
+            notify("The plan expired or no longer matches this account. Request another dry run.");
+            plan.reset();
+            return;
+        }
+        execute.mutate(p);
+    };
     const s = status.data;
     const cfg = settings.data || {};
     const pendingPolicy: Record<string, any> = { ...draft, ...(authorize ? { authorize_automated_reallocation: true } : {}) };
@@ -91,7 +110,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
 
     return (
         <div className="w-full mt-4 border-t border-border/50 pt-3">
-            <button onClick={() => setOpen(!open)} className="text-sm font-semibold flex items-center gap-2 hover:text-primary">
+            <button onClick={() => setOpen(!open)} className="text-sm font-semibold flex items-center gap-2 hover:text-link">
                 <Layers className="w-4 h-4" /> Markets, permissions &amp; capital routing {open ? "▾" : "▸"}
             </button>
             {open && (
@@ -103,7 +122,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                         <div className="flex items-center justify-between mb-2">
                             <h4 className="font-semibold">Markets</h4>
                             <button onClick={() => sync.mutate()} disabled={sync.isPending}
-                                    className="text-xs flex items-center gap-1 text-muted-foreground hover:text-primary">
+                                    className="text-xs flex items-center gap-1 text-muted-foreground hover:text-link">
                                 <RefreshCw className={`w-3 h-3 ${sync.isPending ? "animate-spin" : ""}`} /> Sync instruments
                             </button>
                         </div>
@@ -149,6 +168,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                     <section>
                         <h4 className="font-semibold mb-2">Automation</h4>
                         <p className="text-xs"><b>Auto Trading</b> is controlled per bot (My Bots) and never enables capital movement.</p>
+                        {settings.isError?<p role="alert">Transfer policy unavailable</p>:settings.isPending?<p>Checking policy…</p>:<>
                         <p className="text-xs mt-1"><b>Auto Capital Routing</b>: <Badge tone={autoRoutingEnabled(cfg) ? "ok" : "neutral"}>
                             {autoRoutingEnabled(cfg) ? "ON" : "OFF"}</Badge>{cfg.emergency_disabled && <Badge tone="blocked">emergency disabled</Badge>}</p>
                         <p className="text-xs text-muted-foreground mt-1">{automationSummary(true, cfg)}</p>
@@ -158,7 +178,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                                     {f.label}
                                     <input className="bg-muted/40 rounded px-2 py-1" defaultValue={cfg[f.key] ?? ""}
                                            onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value || null })} />
-                                    {policyErrors[f.key] && <span className="text-red-400">{policyErrors[f.key]}</span>}
+                                    {policyErrors[f.key] && <span className="text-loss">{policyErrors[f.key]}</span>}
                                 </label>
                             ))}
                         </div>
@@ -175,36 +195,43 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                                        onChange={(e) => setDraft({ ...draft, emergency_disabled: e.target.checked })} /> Emergency disable
                             </label>
                             <button disabled={Object.keys(policyErrors).length > 0 || saveSettings.isPending}
-                                    onClick={() => saveSettings.mutate(pendingPolicy)}
+                                    onClick={async()=>{if(await ask("Apply this capital routing policy to account ending "+accountId.slice(-6)+"? Automated reallocation can move funds between wallets.","Apply policy")){plan.reset();saveSettings.mutate(pendingPolicy)}}}
                                     className="px-3 py-1 rounded bg-primary text-primary-foreground disabled:opacity-50">Save policy</button>
                             {saveSettings.isError && <Reason reason={errorReason(saveSettings.error)} />}
-                        </div>
+                        </div></>}
                     </section>
 
                     {/* 21.6 plan -> approval -> execute intent -> broker submit -> confirm/reconcile */}
                     <section>
                         <h4 className="font-semibold mb-2">Internal transfer (plan first)</h4>
+                        <p>{capabilities.isPending?"Checking permissions…":capabilities.isError?"Permissions unavailable":capabilities.data.internal_transfer.usable?"Internal transfers permitted":"Internal transfers restricted"} · {capabilities.data?.environment??"Environment unknown"}</p>
+                        {wallets.isError?<p>Wallet balances unavailable</p>:wallets.data?.wallets.map(w=><p key={w.native_type}>{w.native_type} · transferable {w.balances.USDT?.transferable??"—"} USDT</p>)}
+                        {wallets.data?.reason_code&&<Reason reason={reasonView(wallets.data.reason_code)}/>}
                         <div className="grid grid-cols-2 gap-2 text-xs">
                             {(["asset", "amount", "source_wallet", "destination_wallet"] as const).map((k) => (
-                                <input key={k} placeholder={k} className="bg-muted/40 rounded px-2 py-1" value={planInput[k]}
-                                       onChange={(e) => setPlanInput({ ...planInput, [k]: e.target.value })} />
+                                <input aria-label={k.replace(/_/g," ")} disabled={plan.isPending||execute.isPending} key={k} placeholder={k} className="bg-muted/40 rounded px-2 py-1" value={planInput[k]}
+                                       onChange={(e) => {plan.reset();execute.reset();setPlanInput({ ...planInput, [k]: e.target.value })}} />
                             ))}
                         </div>
-                        <button onClick={() => plan.mutate(planInput)} className="mt-2 px-3 py-1 rounded border text-xs">Plan (dry run)</button>
+                        <button disabled={plan.isPending||execute.isPending} onClick={() => {execute.reset();plan.mutate(planInput)}} className="mt-2 px-3 py-1 rounded border text-xs">Plan (dry run)</button>
                         {plan.isError && <Reason reason={errorReason(plan.error)} />}
                         {planResult && plan.data && (
                             <div className="mt-2 text-xs space-y-1">
                                 <div>{planResult.text} <Reason reason={planResult.reason} /></div>
                                 {(plan.data.reason_codes || []).map((c: string) => <div key={c}><Reason reason={reasonView(c)} /></div>)}
-                                <div className="text-muted-foreground">Plan valid until {new Date(plan.data.valid_until_ms).toLocaleTimeString()} — nothing has moved.</div>
+                                <div className="text-muted-foreground">Plan valid until {new Date(plan.data.valid_until_ms).toLocaleTimeString()} · {plan.data.environment} · {plan.data.amount} {plan.data.asset}</div>
                                 {planResult.requirement === "PHYSICAL_INTERNAL_TRANSFER" && (
-                                    <button onClick={() => execute.mutate(plan.data)} disabled={execute.isPending}
+                                    <button onClick={approve} disabled={execute.isPending||execute.isSuccess||execute.isError||capabilities.isError||capabilities.data?.internal_transfer.usable!==true}
                                             className="px-3 py-1 rounded bg-primary text-primary-foreground">Approve &amp; execute</button>
                                 )}
-                                {execute.isError && <Reason reason={errorReason(execute.error)} />}
+                                {execute.isError && <p role="alert">Transfer unconfirmed. Reconcile before trying again. <Reason reason={errorReason(execute.error)} /></p>}
+                                {execute.isSuccess&&<p role="status">{transferStage(execute.data).text} · {execute.data.status}</p>}
                             </div>
                         )}
                         <div className="flex gap-1 mt-2 text-[10px] text-muted-foreground">{TRANSFER_FLOW.join(" → ")}</div>
+                        <button disabled={reconcile.isPending} className="underline" onClick={()=>reconcile.mutate()}>Reconcile transfers</button>
+                        {(reconcile.isError||transfers.isError)&&<p role="alert">Transfer history could not be verified.</p>}
+                        {reconcile.isSuccess&&<p role="status">Reconciliation returned. Review each transfer status.</p>}
                         {(transfers.data?.transfers || []).slice(0, 5).map((t: any) => {
                             const st = transferStage(t);
                             return (

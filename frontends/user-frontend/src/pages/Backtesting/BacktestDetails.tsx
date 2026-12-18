@@ -1,3 +1,4 @@
+import {notify,ask} from "@/components/UI/feedback";
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -45,7 +46,7 @@ export default function BacktestDetails() {
     };
 
     // 1. Fetch Run Details (poll if running)
-    const { data: run, refetch, isLoading: isLoadingRun } = useQuery({
+    const { data: run,isError:runFailed, refetch, isLoading: isLoadingRun } = useQuery({
         queryKey: ['backtest', id],
         queryFn: () => BacktestAPI.get(id!),
         enabled: !!id,
@@ -73,9 +74,10 @@ export default function BacktestDetails() {
     // Cancel Mutation
     const cancelMutation = useMutation({
         mutationFn: () => BacktestAPI.cancel(id!),
+        onError:()=>notify("Cancellation could not be confirmed. Refresh the run status."),
         onSuccess: () => {
             refetch();
-            alert("Cancellation requested");
+            notify("Cancellation requested");
         }
     });
 
@@ -90,6 +92,7 @@ export default function BacktestDetails() {
     };
 
     if (isLoadingRun) return <div className="flex justify-center p-20"><Loader2 className="animate-spin h-8 w-8" /></div>;
+    if(runFailed)return <button onClick={()=>refetch()}>Simulation unavailable. Retry</button>;
     if (!run) return <div className="p-20 text-center">Simulation not found</div>;
 
     const isRunning = ['pending', 'processing', 'running'].includes(run.status);
@@ -99,7 +102,7 @@ export default function BacktestDetails() {
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div className="flex items-center gap-4">
-                    <Button variant="ghost" size="icon" onClick={() => navigate('/dashboard/backtests')}>
+                    <Button variant="ghost" size="icon" aria-label="Back to simulations" onClick={() => navigate('/dashboard/backtests')}>
                         <ArrowLeft className="h-5 w-5" />
                     </Button>
                     <div>
@@ -116,7 +119,7 @@ export default function BacktestDetails() {
                 </div>
                 <div className="flex gap-2">
                     {isRunning && (
-                        <Button variant="destructive" size="sm" onClick={() => cancelMutation.mutate()} disabled={cancelMutation.isPending}>
+                        <Button variant="destructive" size="sm" onClick={async()=>{if(await ask("Cancel this historical simulation?","Cancel simulation"))cancelMutation.mutate()}} disabled={cancelMutation.isPending}>
                             <Ban className="mr-2 h-4 w-4" /> Stop
                         </Button>
                     )}
@@ -130,7 +133,7 @@ export default function BacktestDetails() {
             </div>
 
             {downloadError && (
-                <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
+                <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-loss">
                     Export failed: {downloadError}
                 </div>
             )}
@@ -140,7 +143,7 @@ export default function BacktestDetails() {
                 <KPICard
                     title="Net PnL"
                     value={run.metrics.net_pnl.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
-                    color={run.metrics.net_pnl >= 0 ? "text-green-600" : "text-red-600"}
+                    color={run.metrics.net_pnl >= 0 ? "text-gain" : "text-loss"}
                     subtext={`Gross: ${run.metrics.gross_pnl.toFixed(2)} | Fees: ${run.metrics.total_fees.toFixed(2)}`}
                 />
                 <KPICard
@@ -151,7 +154,7 @@ export default function BacktestDetails() {
                 <KPICard
                     title="Max Drawdown"
                     value={`${(run.metrics.max_drawdown * 100).toFixed(2)}%`}
-                    color="text-red-600"
+                    color="text-loss"
                 />
                 <KPICard
                     title="Capital"
@@ -168,8 +171,8 @@ export default function BacktestDetails() {
                             key={tab}
                             onClick={() => setActiveTab(tab)}
                             className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition-all ${activeTab === tab
-                                ? "bg-white text-foreground shadow"
-                                : "text-muted-foreground hover:bg-white/50 hover:text-foreground"
+                                ? "bg-card text-foreground shadow"
+                                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                                 }`}
                         >
                             {tab.charAt(0).toUpperCase() + tab.slice(1)}
@@ -277,7 +280,7 @@ export default function BacktestDetails() {
                                                                 return (
                                                                     <div key={monthKey} className={`p-3 rounded-lg border flex flex-col items-center ${isPos ? "bg-green-500/5 border-green-500/20" : "bg-red-500/5 border-red-500/20"}`}>
                                                                         <span className="text-xs text-muted-foreground uppercase">{monthName}</span>
-                                                                        <span className={`font-bold ${isPos ? "text-green-500" : "text-red-500"}`}>
+                                                                        <span className={`font-bold ${isPos ? "text-gain" : "text-loss"}`}>
                                                                             {m.pct > 0 ? "+" : ""}{m.pct.toFixed(2)}%
                                                                         </span>
                                                                         <span className="text-[10px] text-muted-foreground">
@@ -326,7 +329,7 @@ export default function BacktestDetails() {
                                                     <TableCell>{formatDate(fill.timestamp)}</TableCell>
                                                     <TableCell>{fill.symbol}</TableCell>
                                                     <TableCell>
-                                                        <span className={fill.side === 'BUY' ? "text-green-600 font-bold" : "text-red-600 font-bold"}>
+                                                        <span className={fill.side === 'BUY' ? "text-gain font-bold" : "text-loss font-bold"}>
                                                             {fill.side}
                                                         </span>
                                                     </TableCell>
@@ -335,7 +338,7 @@ export default function BacktestDetails() {
                                                     <TableCell className="text-right">{fill.fee_usdt.toFixed(2)}</TableCell>
                                                     <TableCell className="text-right">
                                                         {fill.pnl ? (
-                                                            <span className={fill.pnl >= 0 ? "text-green-600" : "text-red-600"}>
+                                                            <span className={fill.pnl >= 0 ? "text-gain" : "text-loss"}>
                                                                 {fill.pnl.toFixed(2)}
                                                             </span>
                                                         ) : '-'}

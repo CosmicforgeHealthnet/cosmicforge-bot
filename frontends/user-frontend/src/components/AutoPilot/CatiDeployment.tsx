@@ -36,11 +36,11 @@ interface Props {
 }
 
 const LEVELS: { id: RiskLevel; title: string; icon: typeof Shield; tone: string; active: string; text: string }[] = [
-    { id: "conservative", title: "Conservative", icon: Shield, tone: "text-blue-400", active: "bg-blue-400/10 border-blue-400",
+    { id: "conservative", title: "Conservative", icon: Shield, tone: "text-link", active: "bg-blue-400/10 border-blue-400",
         text: "Smallest risk per trade and the tightest limits of the three. Losses are still possible." },
-    { id: "balanced", title: "Balanced", icon: Activity, tone: "text-primary", active: "bg-primary/10 border-primary",
+    { id: "balanced", title: "Balanced", icon: Activity, tone: "text-link", active: "bg-primary/10 border-primary",
         text: "Between Conservative and Aggressive in risk per trade and limits." },
-    { id: "aggressive", title: "Aggressive", icon: TrendingUp, tone: "text-amber-400", active: "bg-amber-400/10 border-amber-400",
+    { id: "aggressive", title: "Aggressive", icon: TrendingUp, tone: "text-caution", active: "bg-amber-400/10 border-amber-400",
         text: "Largest risk per trade and the widest limits. Larger and faster losses are possible." },
 ];
 
@@ -48,9 +48,9 @@ const PREVIEW_DEBOUNCE_MS = 450;
 
 function Row({ label, value, hint }: { label: string; value: string; hint?: string }) {
     return (
-        <div className="flex justify-between items-start gap-4 py-2 border-b border-white/5">
-            <span className="text-gray-500 text-sm">{label}{hint && <span className="block text-xs text-gray-600">{hint}</span>}</span>
-            <span className="text-white font-medium text-sm text-right font-mono">{value}</span>
+        <div className="flex justify-between items-start gap-4 py-2 border-b border-border">
+            <span className="text-muted-foreground text-sm">{label}{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</span>
+            <span className="text-foreground font-medium text-sm text-right font-mono">{value}</span>
         </div>
     );
 }
@@ -60,15 +60,15 @@ function BlockerList({ blockers }: { blockers: Blocker[] }) {
     return (
         <ul role="alert" className="space-y-2">
             {blockers.map((b, i) => (
-                <li key={`${b.code}-${i}`} className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-sm text-red-300 flex gap-2">
+                <li key={`${b.code}-${i}`} className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-sm text-loss flex gap-2">
                     <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
                     <div>
                         <div>{b.message || b.code}</div>
-                        {b.action && <div className="text-red-200/70 text-xs mt-1">{b.action}</div>}
+                        {b.action && <div className="text-loss/70 text-xs mt-1">{b.action}</div>}
                         {typeof b.minimum_deployable_budget === "string" && (
-                            <div className="text-red-200/70 text-xs mt-1">Minimum budget for this level: {formatUsdt(b.minimum_deployable_budget)}</div>
+                            <div className="text-loss/70 text-xs mt-1">Minimum budget for this level: {formatUsdt(b.minimum_deployable_budget)}</div>
                         )}
-                        <div className="text-red-200/40 text-[10px] mt-1 font-mono">{b.code}</div>
+                        <div className="text-loss/40 text-[10px] mt-1 font-mono">{b.code}</div>
                     </div>
                 </li>
             ))}
@@ -211,7 +211,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
 
     if (accounts.length === 0) {
         return (
-            <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-yellow-500 text-sm flex items-center gap-3">
+            <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-caution text-sm flex items-center gap-3">
                 <AlertTriangle className="w-5 h-5 flex-shrink-0" />
                 <div>
                     No connected exchange account. Connect a Binance demo account first.
@@ -226,8 +226,8 @@ export function CatiDeployment({ accounts, initial }: Props) {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 space-y-8">
                 {/* Account */}
-                <section className="bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-4">
-                    <h2 className="text-lg font-semibold text-white">1. Exchange account</h2>
+                <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
+                    <h2 className="text-lg font-semibold text-foreground">1. Exchange account</h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {accounts.map((account) => (
                             <button
@@ -236,23 +236,23 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                 onClick={() => set("brokerAccountId", account.id)}
                                 aria-pressed={form.brokerAccountId === account.id}
                                 className={`text-left p-4 rounded-xl border transition-all ${form.brokerAccountId === account.id
-                                    ? "bg-primary/10 border-primary" : "bg-[#0F1218] border-white/5 hover:border-white/10"}`}
+                                    ? "bg-primary/10 border-primary" : "bg-secondary border-border hover:border-border"}`}
                             >
                                 <div className="flex justify-between items-start">
-                                    <div className="font-bold text-white">{account.label || account.name || account.broker_id}</div>
-                                    {form.brokerAccountId === account.id && <Check className="w-4 h-4 text-primary" />}
+                                    <div className="font-bold text-foreground">{account.label || account.name || account.broker_id}</div>
+                                    {form.brokerAccountId === account.id && <Check className="w-4 h-4 text-link" />}
                                 </div>
-                                <div className="text-sm text-gray-500 mt-1 uppercase">{account.broker_id}</div>
-                                {account.environment && <div className="text-xs text-gray-600 uppercase mt-2">{account.environment}</div>}
+                                <div className="text-sm text-muted-foreground mt-1 uppercase">{account.broker_id}</div>
+                                {account.environment && <div className="text-xs text-muted-foreground uppercase mt-2">{account.environment}</div>}
                             </button>
                         ))}
                     </div>
-                    <p className="text-xs text-gray-500">One bot per exchange account. The bot trades in the account's own environment.</p>
+                    <p className="text-xs text-muted-foreground">One bot per exchange account. The bot trades in the account's own environment.</p>
                 </section>
 
                 {/* Risk level */}
-                <section className="bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-4">
-                    <h2 className="text-lg font-semibold text-white">2. Risk level</h2>
+                <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
+                    <h2 className="text-lg font-semibold text-foreground">2. Risk level</h2>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         {LEVELS.map((level) => (
                             <button
@@ -261,27 +261,27 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                 onClick={() => set("riskLevel", level.id)}
                                 aria-pressed={form.riskLevel === level.id}
                                 className={`text-left rounded-xl border p-4 transition-all ${form.riskLevel === level.id
-                                    ? level.active : "bg-[#0F1218] border-white/5 hover:border-white/10"}`}
+                                    ? level.active : "bg-secondary border-border hover:border-border"}`}
                             >
                                 <level.icon className={`w-6 h-6 mb-3 ${level.tone}`} />
-                                <div className="font-bold text-white mb-1">{level.title}</div>
-                                <p className="text-xs text-gray-400">{level.text}</p>
+                                <div className="font-bold text-foreground mb-1">{level.title}</div>
+                                <p className="text-xs text-muted-foreground">{level.text}</p>
                             </button>
                         ))}
                     </div>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-muted-foreground">
                         A risk level sets how much of the budget one trade may lose at its stop and when the bot pauses. It does not
                         guarantee a result or cap your loss.
                     </p>
                 </section>
 
                 {/* Budget */}
-                <section className="bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-4">
-                    <h2 className="text-lg font-semibold text-white">3. Budget</h2>
+                <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
+                    <h2 className="text-lg font-semibold text-foreground">3. Budget</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
-                            <span className="text-sm text-gray-400 mb-2 block">Budget type</span>
-                            <div className="flex bg-[#0F1218] p-1 rounded-lg border border-white/5">
+                            <span className="text-sm text-muted-foreground mb-2 block">Budget type</span>
+                            <div className="flex bg-secondary p-1 rounded-lg border border-border">
                                 {([["fixed_amount", "Fixed amount"], ["percent_balance", "% of balance"]] as [BudgetType, string][]).map(([id, label]) => (
                                     <button
                                         type="button"
@@ -289,7 +289,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                         onClick={() => set("budgetType", id)}
                                         aria-pressed={form.budgetType === id}
                                         className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${form.budgetType === id
-                                            ? "bg-white/10 text-white" : "text-gray-500 hover:text-gray-300"}`}
+                                            ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-muted-foreground"}`}
                                     >
                                         {label}
                                     </button>
@@ -297,7 +297,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                             </div>
                         </div>
                         <div>
-                            <label htmlFor="deploy-budget" className="text-sm text-gray-400 mb-2 block">
+                            <label htmlFor="deploy-budget" className="text-sm text-muted-foreground mb-2 block">
                                 {form.budgetType === "fixed_amount" ? "Budget (USDT)" : "Budget (% of account balance)"}
                             </label>
                             <div className="relative">
@@ -307,52 +307,52 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                     value={form.budgetValue}
                                     placeholder={form.budgetType === "fixed_amount" ? "e.g. 1000" : "e.g. 25"}
                                     onChange={(e) => set("budgetValue", e.target.value)}
-                                    className="w-full bg-[#0F1218] border border-white/10 rounded-lg px-4 py-2 text-white focus:border-primary focus:outline-none font-mono"
+                                    className="w-full bg-secondary border border-border rounded-lg px-4 py-2 text-foreground focus:border-primary focus:outline-none font-mono"
                                 />
-                                <div className="absolute right-4 top-2 text-gray-500 text-sm">{form.budgetType === "fixed_amount" ? "USDT" : "%"}</div>
+                                <div className="absolute right-4 top-2 text-muted-foreground text-sm">{form.budgetType === "fixed_amount" ? "USDT" : "%"}</div>
                             </div>
                         </div>
                     </div>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-muted-foreground">
                         The budget is the amount the risk level is applied to. It is not transferred anywhere and stays in your exchange account.
                     </p>
 
-                    <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="text-sm text-primary hover:underline" aria-expanded={showAdvanced}>
+                    <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="text-sm text-link hover:underline" aria-expanded={showAdvanced}>
                         {showAdvanced ? "Hide advanced settings" : "Advanced settings (optional)"}
                     </button>
                     {showAdvanced && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
-                                <label htmlFor="deploy-max-position" className="text-sm text-gray-400 mb-2 block">Maximum position size (USDT)</label>
+                                <label htmlFor="deploy-max-position" className="text-sm text-muted-foreground mb-2 block">Maximum position size (USDT)</label>
                                 <input
                                     id="deploy-max-position"
                                     inputMode="decimal"
                                     value={form.maxPositionUsdt}
                                     placeholder="No extra cap"
                                     onChange={(e) => set("maxPositionUsdt", e.target.value)}
-                                    className="w-full bg-[#0F1218] border border-white/10 rounded-lg px-4 py-2 text-white focus:border-primary focus:outline-none font-mono"
+                                    className="w-full bg-secondary border border-border rounded-lg px-4 py-2 text-foreground focus:border-primary focus:outline-none font-mono"
                                 />
-                                <p className="text-xs text-gray-500 mt-1">Can only make positions smaller than the risk level allows.</p>
+                                <p className="text-xs text-muted-foreground mt-1">Can only make positions smaller than the risk level allows.</p>
                             </div>
                             <div>
-                                <label htmlFor="deploy-daily-loss" className="text-sm text-gray-400 mb-2 block">Daily loss pause (% of budget)</label>
+                                <label htmlFor="deploy-daily-loss" className="text-sm text-muted-foreground mb-2 block">Daily loss pause (% of budget)</label>
                                 <input
                                     id="deploy-daily-loss"
                                     inputMode="decimal"
                                     value={form.dailyLossLimitPct}
                                     placeholder="Use the risk level's value"
                                     onChange={(e) => set("dailyLossLimitPct", e.target.value)}
-                                    className="w-full bg-[#0F1218] border border-white/10 rounded-lg px-4 py-2 text-white focus:border-primary focus:outline-none font-mono"
+                                    className="w-full bg-secondary border border-border rounded-lg px-4 py-2 text-foreground focus:border-primary focus:outline-none font-mono"
                                 />
-                                <p className="text-xs text-gray-500 mt-1">Can only be tighter than the risk level's daily pause.</p>
+                                <p className="text-xs text-muted-foreground mt-1">Can only be tighter than the risk level's daily pause.</p>
                             </div>
                         </div>
                     )}
                 </section>
 
                 {/* Markets (Step 7.3) */}
-                <section className="bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-4" aria-labelledby="deploy-markets-heading">
-                    <h2 id="deploy-markets-heading" className="text-lg font-semibold text-white">4. Markets</h2>
+                <section className="bg-card border border-border rounded-2xl p-6 space-y-4" aria-labelledby="deploy-markets-heading">
+                    <h2 id="deploy-markets-heading" className="text-lg font-semibold text-foreground">4. Markets</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {scopeOptions.map((option) => {
                             const active = effectiveMarketScope(form.marketScope, availability.data ?? null) === option.scope;
@@ -365,20 +365,20 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                     aria-disabled={!option.selectable}
                                     onClick={() => option.selectable && set("marketScope", option.scope)}
                                     className={`text-left rounded-xl border p-4 transition-all ${active
-                                        ? "bg-primary/10 border-primary" : "bg-[#0F1218] border-white/5"} ${option.selectable ? "hover:border-white/10" : "opacity-60 cursor-not-allowed"}`}
+                                        ? "bg-primary/10 border-primary" : "bg-secondary border-border"} ${option.selectable ? "hover:border-border" : "opacity-60 cursor-not-allowed"}`}
                                 >
                                     <div className="flex justify-between items-start">
-                                        <div className="font-bold text-white">{option.title}</div>
-                                        {active && <Check className="w-4 h-4 text-primary" />}
-                                        {!option.selectable && <Lock className="w-4 h-4 text-gray-500" aria-label="Not available" />}
+                                        <div className="font-bold text-foreground">{option.title}</div>
+                                        {active && <Check className="w-4 h-4 text-link" />}
+                                        {!option.selectable && <Lock className="w-4 h-4 text-muted-foreground" aria-label="Not available" />}
                                     </div>
-                                    <p className="text-xs text-gray-400 mt-1">{option.description}</p>
+                                    <p className="text-xs text-muted-foreground mt-1">{option.description}</p>
                                     {!option.selectable && (
                                         <div className="mt-2">
-                                            <div className="text-xs font-semibold text-amber-300">Not available</div>
+                                            <div className="text-xs font-semibold text-caution">Not available</div>
                                             <ul className="mt-1 space-y-0.5">
                                                 {option.reasons.map((reason) => (
-                                                    <li key={reason} className="text-xs text-gray-500">{reason}</li>
+                                                    <li key={reason} className="text-xs text-muted-foreground">{reason}</li>
                                                 ))}
                                             </ul>
                                         </div>
@@ -387,7 +387,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                             );
                         })}
                     </div>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-muted-foreground">
                         CATI deploys on crypto markets only. Traditional markets need their own research certification, verified
                         market calendars and an execution connection, none of which exist yet.
                     </p>
@@ -396,30 +396,30 @@ export function CatiDeployment({ accounts, initial }: Props) {
 
             {/* What this means */}
             <div className="lg:col-span-1">
-                <div className="sticky top-24 bg-[#0B0E14] border border-white/5 rounded-2xl p-6 space-y-5">
+                <div className="sticky top-24 bg-card border border-border rounded-2xl p-6 space-y-5">
                     <div className="flex items-center justify-between">
-                        <h3 className="font-bold text-white text-lg">What this means</h3>
+                        <h3 className="font-bold text-foreground text-lg">What this means</h3>
                         <button
                             type="button"
                             onClick={() => setRefreshTick((t) => t + 1)}
                             disabled={previewLoading || !!formProblem}
-                            className="text-gray-500 hover:text-white disabled:opacity-40"
+                            className="text-muted-foreground hover:text-foreground disabled:opacity-40"
                             aria-label="Refresh preview"
                         >
                             {previewLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
                         </button>
                     </div>
 
-                    {formProblem && <p className="text-sm text-gray-400">{formProblem}</p>}
+                    {formProblem && <p className="text-sm text-muted-foreground">{formProblem}</p>}
 
                     {!formProblem && previewLoading && !previewCurrent && (
-                        <div className="text-sm text-gray-400 flex items-center gap-2" aria-live="polite">
+                        <div className="text-sm text-muted-foreground flex items-center gap-2" aria-live="polite">
                             <Loader2 className="w-4 h-4 animate-spin" /> Checking this with the engine…
                         </div>
                     )}
 
                     {!formProblem && previewError && (
-                        <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-300 text-sm">
+                        <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-loss text-sm">
                             The preview could not be loaded, so nothing can be deployed yet. {previewError}
                         </div>
                     )}
@@ -429,10 +429,10 @@ export function CatiDeployment({ accounts, initial }: Props) {
                             <Row label="Engine" value="CATI" />
                             <Row label="Markets" value={marketScopeLabel(preview.market_scope ?? form.marketScope)} />
                             <Row label="Exchange" value={`${preview.exchange ?? selected?.broker_id?.toUpperCase() ?? "—"}`} />
-                            <div className="flex justify-between items-center py-2 border-b border-white/5">
-                                <span className="text-gray-500 text-sm">Environment</span>
+                            <div className="flex justify-between items-center py-2 border-b border-border">
+                                <span className="text-muted-foreground text-sm">Environment</span>
                                 <span className={`text-xs font-bold px-2 py-1 rounded ${environment === "DEMO"
-                                    ? "bg-blue-500/20 text-blue-300" : "bg-amber-500/20 text-amber-300"}`}>
+                                    ? "bg-blue-500/20 text-link" : "bg-amber-500/20 text-caution"}`}>
                                     {environment ?? "—"}{environment === "DEMO" ? " · no real money" : ""}
                                 </span>
                             </div>
@@ -461,7 +461,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                     <Row label="Leverage" hint="set by the engine" value={`up to ${money.leverage_ceiling}x`} />
                                     <Row label="Typical position" hint={typicalPositionView(preview).hint} value={typicalPositionView(preview).value} />
                                     {(preview.stop_distance_assumptions?.decisions_outside_engine_stop_limit ?? 0) > 0 && (
-                                        <p className="text-xs text-gray-500 py-2 border-b border-white/5">
+                                        <p className="text-xs text-muted-foreground py-2 border-b border-border">
                                             {preview.stop_distance_assumptions?.decisions_outside_engine_stop_limit} of the engine's last{" "}
                                             {preview.stop_distance_assumptions?.decisions_recorded} recorded signals had a stop wider than the{" "}
                                             {formatPct(preview.stop_distance_assumptions?.engine_stop_limit_pct)} maximum and would not have
@@ -473,10 +473,10 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                     )}
                                 </>
                             ) : (
-                                <p className="text-sm text-gray-400 py-2">The money view is unavailable until the account balance can be read.</p>
+                                <p className="text-sm text-muted-foreground py-2">The money view is unavailable until the account balance can be read.</p>
                             )}
                             {preview.ceiling_conflict && (
-                                <div className="mt-3 p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-blue-300 text-xs flex gap-2">
+                                <div className="mt-3 p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-link text-xs flex gap-2">
                                     <Info className="w-4 h-4 flex-shrink-0" />
                                     <div>
                                         This level's approved risk per trade is {formatPct(money?.per_trade_risk_pct)}; the engine currently
@@ -486,7 +486,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                 </div>
                             )}
                             {balanceStale && (
-                                <div role="alert" className="mt-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-xs">
+                                <div role="alert" className="mt-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-caution text-xs">
                                     The account balance shown is out of date. Refresh the preview before deploying.
                                 </div>
                             )}
@@ -496,7 +496,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                     <BlockerList blockers={blockers} />
 
                     {previewCurrent && preview.consent && (
-                        <label className="flex gap-3 items-start text-sm text-gray-300 cursor-pointer">
+                        <label className="flex gap-3 items-start text-sm text-muted-foreground cursor-pointer">
                             <input
                                 type="checkbox"
                                 checked={form.riskAcknowledged}
@@ -508,7 +508,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                     )}
 
                     {deployError && (
-                        <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-300 text-sm">{deployError}</div>
+                        <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-loss text-sm">{deployError}</div>
                     )}
 
                     <button
@@ -521,9 +521,9 @@ export function CatiDeployment({ accounts, initial }: Props) {
                         {deploying ? "Deploying…" : environment === "DEMO" ? "Deploy demo bot" : "Deploy bot"}
                     </button>
                     {previewCurrent && preview.can_deploy && !form.riskAcknowledged && (
-                        <p className="text-center text-xs text-gray-500">Tick the acknowledgement above to deploy.</p>
+                        <p className="text-center text-xs text-muted-foreground">Tick the acknowledgement above to deploy.</p>
                     )}
-                    {previewCurrent && preview.disclaimer && <p className="text-xs text-gray-500">{preview.disclaimer}</p>}
+                    {previewCurrent && preview.disclaimer && <p className="text-xs text-muted-foreground">{preview.disclaimer}</p>}
                 </div>
             </div>
         </div>

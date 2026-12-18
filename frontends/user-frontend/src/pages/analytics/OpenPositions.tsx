@@ -52,8 +52,8 @@ function SideBadge({ side }: { side: string }) {
     return (
         <span className={`inline-flex px-2 py-0.5 rounded text-xs font-bold ${
             isLong
-                ? 'bg-green-500/10 text-green-400 border border-green-500/20'
-                : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                ? 'bg-green-500/10 text-gain border border-green-500/20'
+                : 'bg-red-500/10 text-loss border border-red-500/20'
         }`}>
             {side}
         </span>
@@ -93,7 +93,7 @@ function OpenPositionDrawer({ position, onClose }: {
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border flex-shrink-0">
                     <div>
                         <h2 className="text-lg font-bold">{position.symbol}</h2>
-                        <p className="text-sm text-blue-400 flex items-center gap-1"><Clock className="w-3 h-3" /> Open Position</p>
+                        <p className="text-sm text-link flex items-center gap-1"><Clock className="w-3 h-3" /> Open Position</p>
                     </div>
                     <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
                         <X className="w-4 h-4" />
@@ -150,7 +150,7 @@ function OpenPositionDrawer({ position, onClose }: {
                         <div className="bg-background rounded-lg border border-border overflow-hidden">
                             <div className="flex justify-between items-center px-4 py-2.5">
                                 <span className="text-sm text-muted-foreground">Entry Fees</span>
-                                <span className="text-sm font-medium text-red-400">-{fmt$(position.total_fees)}</span>
+                                <span className="text-sm font-medium text-loss">-{fmt$(position.total_fees)}</span>
                             </div>
                         </div>
                     </div>
@@ -230,11 +230,11 @@ export function OpenPositions({ timeframe }: { timeframe: string }) {
                     <>
                         <div className="bg-card border border-border rounded-xl p-4">
                             <div className="text-xs font-medium text-muted-foreground mb-1.5">Open Positions</div>
-                            <div className="text-base font-bold text-blue-400">{summary?.open_count ?? 0}</div>
+                            <div className="text-base font-bold text-link">{summary?.open_count ?? 0}</div>
                         </div>
                         <div className="bg-card border border-border rounded-xl p-4">
                             <div className="text-xs font-medium text-muted-foreground mb-1.5">Entry Fees Paid</div>
-                            <div className="text-base font-bold font-mono text-red-400">
+                            <div className="text-base font-bold font-mono text-loss">
                                 {summary ? `-$${summary.total_fees.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
                             </div>
                         </div>
@@ -279,7 +279,7 @@ export function OpenPositions({ timeframe }: { timeframe: string }) {
             <div className="bg-card border border-border rounded-xl overflow-hidden">
                 {isError ? (
                     <div className="flex flex-col items-center justify-center py-16 gap-3">
-                        <AlertTriangle className="w-8 h-8 text-red-400" />
+                        <AlertTriangle className="w-8 h-8 text-loss" />
                         <p className="text-muted-foreground">Failed to load open positions.</p>
                         <button onClick={() => refetch()} className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg">Retry</button>
                     </div>
@@ -329,8 +329,8 @@ export function OpenPositions({ timeframe }: { timeframe: string }) {
                                                     ? fmt$(pos.entry_price * pos.open_qty)
                                                     : '—'}
                                             </td>
-                                            <td className="px-4 py-3 text-right text-blue-400 whitespace-nowrap">{formatDurationSince(pos.opened_at)}</td>
-                                            <td className="px-4 py-3 text-right font-mono text-red-400 whitespace-nowrap">-{fmt$(pos.total_fees)}</td>
+                                            <td className="px-4 py-3 text-right text-link whitespace-nowrap">{formatDurationSince(pos.opened_at)}</td>
+                                            <td className="px-4 py-3 text-right font-mono text-loss whitespace-nowrap">-{fmt$(pos.total_fees)}</td>
                                             <td className="px-4 py-3 text-center whitespace-nowrap">
                                                 <button
                                                     onClick={e => { e.stopPropagation(); setSelectedPosition(pos); }}

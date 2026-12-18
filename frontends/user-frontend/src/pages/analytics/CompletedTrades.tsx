@@ -1,3 +1,4 @@
+import {notify} from "@/components/UI/feedback";
 import React, { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, type PositionRecord, type PositionSummary } from '@/api/client';
@@ -83,10 +84,10 @@ function SummaryCard({ label, value, format, color = 'neutral', sub }: {
 
     const colorClass =
         value == null                    ? 'text-muted-foreground' :
-        color === 'green'                ? 'text-green-400' :
-        color === 'red'                  ? 'text-red-400' :
-        format === 'money_signed' && value > 0 ? 'text-green-400' :
-        format === 'money_signed' && value < 0 ? 'text-red-400' :
+        color === 'green'                ? 'text-gain' :
+        color === 'red'                  ? 'text-loss' :
+        format === 'money_signed' && value > 0 ? 'text-gain' :
+        format === 'money_signed' && value < 0 ? 'text-loss' :
                                            'text-foreground';
 
     return (
@@ -131,12 +132,12 @@ function TableSkeleton() {
 function ResultBadge({ result }: { result: PositionRecord['result'] }) {
     if (!result) return null;
     if (result === 'winner') return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-500/10 text-green-400 border border-green-500/20">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-500/10 text-gain border border-green-500/20">
             <Trophy className="w-3 h-3" /> Winner
         </span>
     );
     if (result === 'loser') return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-500/10 text-red-400 border border-red-500/20">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-500/10 text-loss border border-red-500/20">
             <TrendingDown className="w-3 h-3" /> Loser
         </span>
     );
@@ -152,8 +153,8 @@ function SideBadge({ side }: { side: string }) {
     return (
         <span className={`inline-flex px-2 py-0.5 rounded text-xs font-bold ${
             isLong
-                ? 'bg-green-500/10 text-green-400 border border-green-500/20'
-                : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                ? 'bg-green-500/10 text-gain border border-green-500/20'
+                : 'bg-red-500/10 text-loss border border-red-500/20'
         }`}>
             {side}
         </span>
@@ -177,7 +178,7 @@ function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) 
             className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
             title={`Copy ${label}`}
         >
-            {copied ? <Check className="w-3 h-3 text-green-400" /> : <Copy className="w-3 h-3" />}
+            {copied ? <Check className="w-3 h-3 text-gain" /> : <Copy className="w-3 h-3" />}
             {copied ? 'Copied' : label}
         </button>
     );
@@ -203,7 +204,7 @@ function FillIdList({ ids }: { ids: string[]; label: string }) {
             {shouldCollapse && (
                 <button
                     onClick={() => setExpanded(!expanded)}
-                    className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 transition-colors mt-0.5"
+                    className="flex items-center gap-1 text-xs text-link hover:text-link/80 transition-colors mt-0.5"
                 >
                     {expanded
                         ? <><ChevronUp className="w-3 h-3" /> Show less</>
@@ -271,10 +272,10 @@ function PositionDrawer({ position, onClose }: {
     ];
 
     const pnlRows: { label: string; value: React.ReactNode; highlight?: boolean }[] = isClosed ? [
-        { label: 'Realized PnL', value: <span className={position.realized_pnl >= 0 ? 'text-green-400' : 'text-red-400'}>{fmt$(position.realized_pnl, true)}</span> },
-        { label: 'Total Fees', value: <span className="text-red-400">-{fmt$(position.total_fees)}</span> },
-        { label: 'Net PnL', value: <span className={`font-bold ${(position.net_pnl ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}>{fmt$(position.net_pnl, true)}</span>, highlight: true },
-        { label: 'Return %', value: <span className={(position.realized_pnl_percent ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'}>{formatPct(position.realized_pnl_percent)}</span> },
+        { label: 'Realized PnL', value: <span className={position.realized_pnl >= 0 ? 'text-gain' : 'text-loss'}>{fmt$(position.realized_pnl, true)}</span> },
+        { label: 'Total Fees', value: <span className="text-loss">-{fmt$(position.total_fees)}</span> },
+        { label: 'Net PnL', value: <span className={`font-bold ${(position.net_pnl ?? 0) >= 0 ? 'text-gain' : 'text-loss'}`}>{fmt$(position.net_pnl, true)}</span>, highlight: true },
+        { label: 'Return %', value: <span className={(position.realized_pnl_percent ?? 0) >= 0 ? 'text-gain' : 'text-loss'}>{formatPct(position.realized_pnl_percent)}</span> },
         { label: 'R-Multiple', value: position.r_multiple != null ? `${position.r_multiple.toFixed(2)}R` : 'N/A' },
     ] : [
         { label: 'Realized PnL', value: <span className="text-muted-foreground italic">Open</span> },
@@ -299,7 +300,7 @@ function PositionDrawer({ position, onClose }: {
                     </div>
                     <div className="flex items-center gap-2">
                         {isUnlinkedCloseFill && (
-                            <span className="text-[11px] px-2 py-1 rounded-full border border-yellow-500/30 bg-yellow-500/10 text-yellow-300/90 font-medium">
+                            <span className="text-[11px] px-2 py-1 rounded-full border border-yellow-500/30 bg-yellow-500/10 text-caution/90 font-medium">
                                 Unlinked close fill
                             </span>
                         )}
@@ -346,7 +347,7 @@ function PositionDrawer({ position, onClose }: {
                             <div className="text-xs text-muted-foreground mb-1">Status</div>
                             {isClosed
                                 ? <span className="text-sm text-muted-foreground font-medium">Closed</span>
-                                : <span className="text-sm text-blue-400 font-medium flex items-center justify-center gap-1"><Clock className="w-3 h-3" />Open</span>
+                                : <span className="text-sm text-link font-medium flex items-center justify-center gap-1"><Clock className="w-3 h-3" />Open</span>
                             }
                         </div>
                     </div>
@@ -514,8 +515,8 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
             a.click();
             window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
-        } catch (err) {
-            console.error('Export failed:', err);
+        } catch {
+            notify("Trade export unavailable. Please try again.");
         } finally {
             setIsExporting(false);
         }
@@ -523,8 +524,8 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
 
     const pnlColor = (val: number | null | undefined) =>
         val == null ? 'text-muted-foreground' :
-        val > 0 ? 'text-green-400' :
-        val < 0 ? 'text-red-400' : 'text-muted-foreground';
+        val > 0 ? 'text-gain' :
+        val < 0 ? 'text-loss' : 'text-muted-foreground';
 
     return (
         <div className="space-y-6">
@@ -584,8 +585,8 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
                             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                                 sideFilter === s
                                     ? s === 'all' ? 'bg-primary text-primary-foreground shadow'
-                                        : s === 'LONG' ? 'bg-green-500/20 text-green-400 border border-green-500/30 shadow'
-                                        : 'bg-red-500/20 text-red-400 border border-red-500/30 shadow'
+                                        : s === 'LONG' ? 'bg-green-500/20 text-gain border border-green-500/30 shadow'
+                                        : 'bg-red-500/20 text-loss border border-red-500/30 shadow'
                                     : 'bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80'
                             }`}
                         >
@@ -690,7 +691,7 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
             <div className="bg-card border border-border rounded-xl overflow-hidden">
                 {isError ? (
                     <div className="flex flex-col items-center justify-center py-16 gap-3">
-                        <AlertTriangle className="w-8 h-8 text-red-400" />
+                        <AlertTriangle className="w-8 h-8 text-loss" />
                         <p className="text-muted-foreground">Failed to load position history.</p>
                         <button onClick={() => refetch()} className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg">Retry</button>
                     </div>
@@ -727,7 +728,7 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
                                                     {activeFilterCount > 0 ? 'Try adjusting your filters.' : 'Closed positions will appear here once trades complete.'}
                                                 </p>
                                                 {activeFilterCount > 0 && (
-                                                    <button onClick={handleReset} className="text-sm text-primary hover:text-primary/80 transition-colors">
+                                                    <button onClick={handleReset} className="text-sm text-link hover:text-link/80 transition-colors">
                                                         Clear all filters
                                                     </button>
                                                 )}
@@ -804,7 +805,7 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
                     if (!noPos || noPos <= 0) return null;
                     return (
                         <div className="flex items-start gap-2 px-4 py-2 border-t border-border bg-muted/10 text-xs text-muted-foreground">
-                            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-yellow-300/90" />
+                            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-caution/90" />
                             <div className="leading-snug">
                                 <div className="font-medium text-foreground/90">Unlinked close fills detected</div>
                                 <div>

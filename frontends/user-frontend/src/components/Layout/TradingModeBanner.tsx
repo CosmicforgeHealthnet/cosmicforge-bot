@@ -27,17 +27,18 @@ export function TradingModeBanner() {
         queryFn: api.getBrokerAccounts,
     });
 
-    if (isLoading || accountsLoading) return null;
+    if (isLoading || accountsLoading) return <p role="status" className="px-4 py-2 text-sm">Checking account environments. Real-money exposure is possible.</p>;
 
     if (isError || !Array.isArray(bots)) {
         return (
-            <div role="status" className="flex items-center gap-2 px-6 py-1.5 text-xs font-medium bg-amber-500/10 text-amber-400 border-b border-amber-500/20">
+            <div role="status" className="flex items-center gap-2 px-6 py-1.5 text-xs font-medium bg-amber-500/10 text-caution border-b border-amber-500/20">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 Trading mode unknown — your bots could not be loaded.
             </div>
         );
     }
 
+    if (!bots.length) return <p role="status" className="px-5 py-2 text-sm">No bots configured</p>;
     // Accounts not loaded => null => every broker-executing bot counts as real money.
     const accountList = brokerData?.accounts;
     const environments = !accountsError && Array.isArray(accountList) ? indexAccountEnvironments(accountList) : null;
@@ -59,7 +60,7 @@ export function TradingModeBanner() {
 
     if (summary.kind === "live_stopped") {
         return (
-            <div role="status" className="flex flex-wrap items-center gap-2 px-6 py-1.5 text-xs font-bold bg-red-500/15 text-red-400 border-b border-red-500/30">
+            <div role="status" className="flex flex-wrap items-center gap-2 px-6 py-1.5 text-xs font-bold bg-red-500/15 text-loss border-b border-red-500/30">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 <span className="uppercase tracking-wider">Real-money bot configured (stopped)</span>
                 <span className="font-medium opacity-90">
@@ -72,7 +73,7 @@ export function TradingModeBanner() {
     if (summary.kind === "demo_exchange") {
         const demoPlural = summary.demoCount === 1 ? "" : "s";
         return (
-            <div role="status" className="flex flex-wrap items-center gap-2 px-6 py-1.5 text-xs font-medium bg-blue-500/10 text-blue-300 border-b border-blue-500/20">
+            <div role="status" className="flex flex-wrap items-center gap-2 px-6 py-1.5 text-xs font-medium bg-blue-500/10 text-link border-b border-blue-500/20">
                 <Shield className="w-3.5 h-3.5 shrink-0" />
                 <span className="uppercase tracking-wider font-bold">DEMO exchange — no real money</span>
                 <span className="opacity-80">
@@ -84,7 +85,7 @@ export function TradingModeBanner() {
 
     // Only reached when the bots list loaded and every bot is paper.
     return (
-        <div role="status" className="flex items-center gap-2 px-6 py-1.5 text-xs font-medium bg-blue-500/10 text-blue-300 border-b border-blue-500/20">
+        <div role="status" className="flex items-center gap-2 px-6 py-1.5 text-xs font-medium bg-blue-500/10 text-link border-b border-blue-500/20">
             <Shield className="w-3.5 h-3.5 shrink-0" />
             <span className="uppercase tracking-wider font-bold">Demo/Paper only</span>
             <span className="opacity-80">No bot trades on an exchange account.</span>

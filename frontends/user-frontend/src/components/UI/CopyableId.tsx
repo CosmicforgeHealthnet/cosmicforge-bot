@@ -36,9 +36,9 @@ export function CopyableId({ id, label, className = "", maxLength = 12 }: Copyab
                 className="text-muted-foreground hover:text-foreground transition-colors ml-0.5 focus:outline-none flex items-center justify-center w-3 h-3"
                 aria-label="Copy to clipboard"
             >
-                {copied ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3 opacity-50 group-hover/copyable:opacity-100" />}
+                {copied ? <Check className="w-3 h-3 text-gain" /> : <Copy className="w-3 h-3 opacity-50 group-hover/copyable:opacity-100" />}
             </button>
-            {copied && <span className="text-[10px] text-green-500 absolute -translate-y-6 bg-green-500/10 px-1 rounded backdrop-blur-sm pointer-events-none transition-opacity duration-200">Copied!</span>}
+            {copied && <span className="text-[10px] text-gain absolute -translate-y-6 bg-green-500/10 px-1 rounded backdrop-blur-sm pointer-events-none transition-opacity duration-200">Copied!</span>}
         </div>
     );
 }

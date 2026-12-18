@@ -10,33 +10,34 @@ import { Link } from "react-router-dom";
 
 // Account Card Component with Real Data
 function AccountCard({ account, hideBalances }: { account: any; hideBalances: boolean }) {
-    const { data: summary, isLoading } = useQuery({
+    const { data: summary, isError,isLoading } = useQuery({
         queryKey: ["broker-capital", account.id],
         queryFn: () => api.getBrokerSummary(account.id),
         refetchInterval: 30000,
         retry: false
     });
 
-    const formatCurrency = (value: number) => {
+    const formatCurrency = (value?: number|null) => {
+        if(value==null)return "—";
         if (hideBalances) return "****";
         return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     };
 
     // Extract real data from API
     const capital = summary?.capital;
-    const totalEquity = capital?.total_equity || 0;
-    const openPositions = capital?.position_count || 0;
-    const marginUsed = capital?.initial_margin || 0;
+    const totalEquity = capital?.total_equity;
+    const openPositions = capital?.position_count ?? "—";
+    const marginUsed = capital?.initial_margin;
 
     return (
         <div className="bg-card border border-border/50 rounded-2xl p-5 hover:border-primary/20 transition-colors">
             <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center">
+                <div className="w-10 h-10 bg-card rounded-lg flex items-center justify-center">
                     <Building2 className="w-6 h-6 text-black/20" />
                 </div>
                 <div>
                     <h3 className="font-bold capitalize">{account.label || account.broker_id}</h3>
-                    <p className="text-xs text-muted-foreground">{account.broker_id}</p>
+                    <p className="text-xs text-muted-foreground">{account.broker_id} · {account.environment||"Environment unknown"}</p>
                 </div>
             </div>
 
@@ -49,9 +50,9 @@ function AccountCard({ account, hideBalances }: { account: any; hideBalances: bo
                         <div className="h-12 bg-muted animate-pulse rounded"></div>
                     </div>
                 </div>
-            ) : summary?.error ? (
-                <div className="text-xs text-red-400 p-3 bg-red-500/10 rounded-lg border border-red-500/20">
-                    Error: {summary.error}
+            ) : isError||summary?.error ? (
+                <div className="text-xs text-loss p-3 bg-red-500/10 rounded-lg border border-red-500/20">
+                    {summary?.error||"Account data unavailable"}
                 </div>
             ) : (
                 <div className="space-y-3">
@@ -76,6 +77,7 @@ function AccountCard({ account, hideBalances }: { account: any; hideBalances: bo
 }
 
 export default function Portfolio() {
+    const [scope,setScope]=useState("");
     const [hideBalances, setHideBalances] = useState(false);
 
     const { data: portfolioData, isLoading, error } = useQuery({
@@ -85,17 +87,18 @@ export default function Portfolio() {
         refetchInterval: 5000,
     });
 
-    const { data: transactionsData } = useQuery({
+    const { data: transactionsData, isLoading:loadingHistory,isError:historyError } = useQuery({
         queryKey: ['portfolio-transactions'],
         queryFn: api.getPortfolioTransactions,
         refetchInterval: 30000,
     });
 
-    const { data: brokerData } = useQuery({
+    const { data: brokerData,isError:accountsFailed,isLoading:accountsLoading } = useQuery({
         queryKey: ['broker-accounts'],
         queryFn: api.getBrokerAccounts,
     });
 
+    if(hideBalances)return <section className="cx-box"><h1>Portfolio</h1><p>Financial details hidden</p><button className="cx-action" onClick={()=>setHideBalances(false)}>Show balances</button></section>;
     if (isLoading) {
         return (
             <div className="flex items-center justify-center min-h-[400px]">
@@ -107,9 +110,9 @@ export default function Portfolio() {
     if (error) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[400px] text-muted-foreground">
-                <AlertCircle className="w-10 h-10 mb-2 text-red-500" />
+                <AlertCircle className="w-10 h-10 mb-2 text-loss" />
                 <p>Failed to load portfolio data.</p>
-                <button onClick={() => window.location.reload()} className="mt-4 px-4 py-2 text-sm bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors">
+                <button onClick={() => window.location.reload()} className="mt-4 px-4 py-2 text-sm bg-primary/10 text-link rounded-lg hover:bg-primary/20 transition-colors">
                     Retry
                 </button>
             </div>
@@ -122,32 +125,33 @@ export default function Portfolio() {
 
     // Use account_details if available, otherwise fall back to allocation/summary
     // Use account_details if available, otherwise fall back to allocation/summary
-    const totalBalance = account_details?.margin_balance || summary?.total_portfolio_value || 0;
-    const availableCash = account_details?.available_balance || allocation?.find(a => a.asset === 'Cash')?.value || 0;
+    const totalBalance = account_details?.margin_balance ?? summary?.total_portfolio_value;
+    const availableCash = account_details?.available_balance ?? allocation?.find(a => a.asset === 'Cash')?.value;
     // Maintenance Margin (Minimum required)
-    const maintenanceMargin = account_details?.maintenance_margin || 0;
+    const maintenanceMargin = account_details?.maintenance_margin;
 
-    const unrealizedPnL = account_details?.unrealized_pnl || summary?.total_day_pnl || 0;
-    const pnlPercent = summary?.total_day_pnl_percent || 0;
+    const unrealizedPnL = account_details?.unrealized_pnl ?? summary?.total_unrealized_pnl;
+    const pnlPercent = summary?.total_day_pnl_percent;
 
     // Margin Ratio %
-    const marginRatio = account_details?.margin_ratio_percent || (totalBalance > 0 && maintenanceMargin > 0 ? (maintenanceMargin / totalBalance) * 100 : 0);
+    const marginRatio = account_details?.margin_ratio_percent;
 
-    const formatCurrency = (value: number) => {
+    const formatCurrency = (value?: number|null) => {
+        if(value==null)return "—";
         if (hideBalances) return "****";
         return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     };
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="space-y-6">
             {/* Header */}
             <div className="flex justify-between items-center">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-                        <Wallet className="w-8 h-8 text-primary" />
+                        <Wallet className="w-8 h-8 text-link" />
                         Portfolio
                     </h1>
-                    <p className="text-sm text-muted-foreground mt-1">Complete overview of your wallet and assets</p>
+                    <p className="text-sm text-muted-foreground mt-1">Account scope · {summary?.environment??"Environment unconfirmed"}</p>
                 </div>
                 <button
                     onClick={() => setHideBalances(!hideBalances)}
@@ -162,17 +166,17 @@ export default function Portfolio() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-gradient-to-br from-blue-500/10 to-purple-500/10 border border-blue-500/20 rounded-2xl p-6">
                     <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-                        <Wallet className="w-4 h-4 text-blue-500" />
+                        <Wallet className="w-4 h-4 text-link" />
                         Margin Balance
                     </div>
                     <div className="text-3xl font-bold">{formatCurrency(totalBalance)}</div>
-                    <p className="text-xs text-green-500 mt-1">{pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%</p>
+                    <p className="text-xs text-gain mt-1">{pnlPercent==null?"—":pnlPercent.toFixed(2)+"%"}</p>
                 </div>
 
                 {/* Cash / Balance */}
                 <div className="bg-card border border-border/50 rounded-2xl p-6">
                     <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-                        <DollarSign className="w-4 h-4 text-green-500" />
+                        <DollarSign className="w-4 h-4 text-gain" />
                         Cash (Balance)
                     </div>
                     <div className="text-3xl font-bold">{formatCurrency(availableCash)}</div>
@@ -182,7 +186,7 @@ export default function Portfolio() {
                 {/* Maintenance Margin / Invested */}
                 <div className="bg-card border border-border/50 rounded-2xl p-6">
                     <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-                        <TrendingUp className="w-4 h-4 text-orange-500" />
+                        <TrendingUp className="w-4 h-4 text-caution" />
                         Maintenance Margin
                     </div>
                     <div className="text-3xl font-bold">{formatCurrency(maintenanceMargin)}</div>
@@ -190,20 +194,20 @@ export default function Portfolio() {
                 </div>
 
                 {/* Unrealized PnL */}
-                <div className={`bg-card border rounded-2xl p-6 ${unrealizedPnL >= 0 ? 'border-green-500/20' : 'border-red-500/20'}`}>
+                <div className={`bg-card border rounded-2xl p-6 ${(unrealizedPnL??0) >= 0 ? 'border-green-500/20' : 'border-red-500/20'}`}>
                     <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-                        {unrealizedPnL >= 0 ? (
-                            <ArrowUpRight className="w-4 h-4 text-green-500" />
+                        {(unrealizedPnL??0) >= 0 ? (
+                            <ArrowUpRight className="w-4 h-4 text-gain" />
                         ) : (
-                            <ArrowDownRight className="w-4 h-4 text-red-500" />
+                            <ArrowDownRight className="w-4 h-4 text-loss" />
                         )}
                         Unrealized PnL
                     </div>
-                    <div className={`text-3xl font-bold ${unrealizedPnL >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                        {formatCurrency(Math.abs(unrealizedPnL))}
+                    <div className={`text-3xl font-bold ${(unrealizedPnL??0) >= 0 ? 'text-gain' : 'text-loss'}`}>
+                        {formatCurrency(unrealizedPnL)}
                     </div>
-                    <p className={`text-xs mt-1 ${unrealizedPnL >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                        {pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}% today
+                    <p className={`text-xs mt-1 ${(unrealizedPnL??0) >= 0 ? 'text-gain' : 'text-loss'}`}>
+                        {pnlPercent==null?"—":pnlPercent.toFixed(2)+"%"} today
                     </p>
                 </div>
             </div>
@@ -219,11 +223,11 @@ export default function Portfolio() {
                     <h3 className="text-sm font-semibold text-muted-foreground mb-3">Margin Ratio</h3>
                     <div className="space-y-3">
                         <div className="flex justify-between items-center">
-                            <span className="text-sm text-muted-foreground">USDT Cross</span>
+                            <span className="text-sm text-muted-foreground">Reported ratio</span>
                             <div className="flex items-center gap-2">
-                                <div className="w-3 h-3 rounded-full bg-green-500"></div>
-                                <span className="text-sm font-semibold text-green-500">
-                                    {marginRatio.toFixed(2)}%
+
+                                <span className="text-sm font-semibold text-gain">
+                                    {marginRatio==null?"—":marginRatio.toFixed(2)+"%"}
                                 </span>
                             </div>
                         </div>
@@ -238,19 +242,8 @@ export default function Portfolio() {
                     </div>
                 </div>
 
-                {/* Single-Asset Mode Button */}
-                <button className="w-full py-2.5 bg-muted hover:bg-muted/80 text-foreground rounded-lg font-semibold text-sm transition-colors mb-6">
-                    Single-Asset Mode
-                </button>
-
-                {/* USDT Section */}
                 <div>
-                    <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
-                        USDT
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                        </svg>
-                    </h3>
+                    <h3 className="text-sm font-semibold mb-3">Account balances</h3>
                     <div className="space-y-3">
                         <div className="flex justify-between items-center">
                             <span className="text-sm text-muted-foreground">Balance</span>
@@ -258,7 +251,7 @@ export default function Portfolio() {
                         </div>
                         <div className="flex justify-between items-center">
                             <span className="text-sm text-muted-foreground">Unrealized PNL</span>
-                            <span className={`text-sm font-semibold ${unrealizedPnL >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                            <span className={`text-sm font-semibold ${(unrealizedPnL??0) >= 0 ? 'text-gain' : 'text-loss'}`}>
                                 {formatCurrency(unrealizedPnL)}
                             </span>
                         </div>
@@ -269,11 +262,13 @@ export default function Portfolio() {
             {/* Per-Broker Breakdown */}
             <div>
                 <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-                    <Building2 className="w-5 h-5 text-primary" />
+                    <Building2 className="w-5 h-5 text-link" />
                     Accounts Breakdown
                 </h2>
 
-                {connectedAccounts.length === 0 ? (
+                {connectedAccounts.length>1&&<label className="flex flex-wrap gap-2 mb-4">Account breakdown
+                <select className="p-2" value={scope} onChange={event=>setScope(event.target.value)}><option value="">All connected accounts</option>{connectedAccounts.map(a=><option key={a.id} value={a.id}>{a.label||a.broker_id} · {a.environment||"Unverified"} · {a.id.slice(-5)}</option>)}</select></label>}
+                {accountsFailed?<p role="alert">Account list unavailable</p>:accountsLoading?<p>Checking accounts…</p>:connectedAccounts.length === 0 ? (
                     <div className="bg-card border border-dashed border-border/40 rounded-2xl p-12 text-center">
                         <Building2 className="w-12 h-12 text-muted-foreground/50 mx-auto mb-4" />
                         <h3 className="text-lg font-semibold mb-2">No Connected Accounts</h3>
@@ -284,7 +279,7 @@ export default function Portfolio() {
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {connectedAccounts.map((account: any) => {
+                        {connectedAccounts.filter(a=>connectedAccounts.length===1||!scope||scope===a.id).map((account: any) => {
                             return <AccountCard key={account.id} account={account} hideBalances={hideBalances} />;
                         })}
                     </div>
@@ -308,7 +303,7 @@ export default function Portfolio() {
                                     <th className="text-left p-4 text-sm font-semibold text-muted-foreground">TxID</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody>{(loadingHistory||historyError)&&<tr><td colSpan={7}>{loadingHistory?"Loading transactions…":"Transaction history unavailable"}</td></tr>}
 
                                 {transactionsData?.transactions.map((tx: any, idx: number) => (
                                     <tr key={tx.tx_id || idx} className="border-b border-border/50 bg-card hover:bg-muted/30 transition-colors">
@@ -318,19 +313,19 @@ export default function Portfolio() {
                                             <div className="text-xs text-muted-foreground">{tx.account_id}</div>
                                         </td>
                                         <td className="p-4 text-sm">
-                                            <span className={`px-2 py-0.5 rounded text-xs font-semibold ${tx.type === 'DEPOSIT' ? 'bg-green-500/10 text-green-500' : 'bg-orange-500/10 text-orange-500'
+                                            <span className={`px-2 py-0.5 rounded text-xs font-semibold ${tx.type === 'DEPOSIT' ? 'bg-green-500/10 text-gain' : 'bg-orange-500/10 text-caution'
                                                 }`}>
                                                 {tx.type}
                                             </span>
                                         </td>
                                         <td className="p-4 text-sm text-foreground font-medium">{tx.asset}</td>
-                                        <td className={`p-4 text-sm text-right font-mono font-bold ${tx.type === 'DEPOSIT' ? 'text-green-500' : 'text-foreground'
+                                        <td className={`p-4 text-sm text-right font-mono font-bold ${tx.type === 'DEPOSIT' ? 'text-gain' : 'text-foreground'
                                             }`}>
                                             {tx.type === 'DEPOSIT' ? '+' : '-'}{tx.amount.toLocaleString()}
                                         </td>
                                         <td className="p-4 text-sm">
-                                            <span className={`flex items-center gap-1.5 ${tx.status === 'SUCCESS' ? 'text-green-500' :
-                                                tx.status === 'PENDING' ? 'text-yellow-500' : 'text-red-500'
+                                            <span className={`flex items-center gap-1.5 ${tx.status === 'SUCCESS' ? 'text-gain' :
+                                                tx.status === 'PENDING' ? 'text-caution' : 'text-loss'
                                                 }`}>
                                                 <span className={`w-1.5 h-1.5 rounded-full ${tx.status === 'SUCCESS' ? 'bg-green-500' :
                                                     tx.status === 'PENDING' ? 'bg-yellow-500' : 'bg-red-500'
@@ -343,7 +338,7 @@ export default function Portfolio() {
                                         </td>
                                     </tr>
                                 ))}
-                                {(!transactionsData?.transactions || transactionsData.transactions.length === 0) && (
+                                {(transactionsData?.transactions?.length === 0) && (
                                     <tr>
                                         <td colSpan={7} className="p-8 text-center text-muted-foreground">
                                             No recent transactions found

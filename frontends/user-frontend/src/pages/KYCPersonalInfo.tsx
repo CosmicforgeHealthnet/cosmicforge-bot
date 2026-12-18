@@ -56,7 +56,7 @@ export default function KYCPersonalInfo() {
             });
             navigate("/dashboard/kyc/id-upload");
         } catch (e: any) {
-            console.error("Submission error:", e);
+
             if (e.response && e.response.data) {
                 // Handle Pydantic validation errors
                 if (e.response.data.detail) {
@@ -77,7 +77,7 @@ export default function KYCPersonalInfo() {
     };
 
     return (
-        <div className="min-h-screen bg-gray-50 py-12 px-4">
+        <div className="min-h-screen bg-secondary py-12 px-4">
             <div className="max-w-2xl mx-auto">
                 {/* Progress Stepper */}
                 <div className="flex items-center justify-between mb-12">
@@ -94,27 +94,27 @@ export default function KYCPersonalInfo() {
                                     className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${step.completed
                                         ? "bg-green-500 text-white"
                                         : step.active
-                                            ? "bg-[#1E1B4B] text-white"
-                                            : "bg-gray-200 text-gray-500"
+                                            ? "bg-primary text-white"
+                                            : "bg-secondary text-muted-foreground"
                                         }`}
                                 >
                                     {step.completed ? <Check className="w-5 h-5" /> : step.num}
                                 </div>
-                                <span className="text-xs mt-2 text-gray-600 hidden sm:block">
+                                <span className="text-xs mt-2 text-muted-foreground hidden sm:block">
                                     {step.label}
                                 </span>
                             </div>
                             {idx < 4 && (
-                                <div className={`w-8 sm:w-16 h-0.5 mx-2 ${step.completed ? "bg-green-500" : "bg-gray-200"}`} />
+                                <div className={`w-8 sm:w-16 h-0.5 mx-2 ${step.completed ? "bg-green-500" : "bg-secondary"}`} />
                             )}
                         </div>
                     ))}
                 </div>
 
                 {/* Form Card */}
-                <div className="bg-white rounded-2xl shadow-lg p-8">
-                    <h1 className="text-2xl font-bold text-gray-900 mb-2">Personal Information</h1>
-                    <p className="text-gray-600 mb-8">
+                <div className="bg-card rounded-2xl shadow-lg p-8">
+                    <h1 className="text-2xl font-bold text-foreground mb-2">Personal Information</h1>
+                    <p className="text-muted-foreground mb-8">
                         Please provide your legal name as it appears on your ID
                     </p>
 
@@ -122,7 +122,7 @@ export default function KYCPersonalInfo() {
                         {/* Name Row */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                <label className="block text-sm font-medium text-foreground mb-2">
                                     First Name
                                 </label>
                                 <div className="relative">
@@ -131,16 +131,16 @@ export default function KYCPersonalInfo() {
                                         name="firstName"
                                         value={formData.firstName}
                                         onChange={handleChange}
-                                        className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
+                                        className="w-full px-4 py-3 border border-border rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
                                         placeholder="Enter your first name"
                                     />
                                     {isFieldValid("firstName") && (
-                                        <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-green-500" />
+                                        <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gain" />
                                     )}
                                 </div>
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                <label className="block text-sm font-medium text-foreground mb-2">
                                     Last Name
                                 </label>
                                 <div className="relative">
@@ -149,11 +149,11 @@ export default function KYCPersonalInfo() {
                                         name="lastName"
                                         value={formData.lastName}
                                         onChange={handleChange}
-                                        className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
+                                        className="w-full px-4 py-3 border border-border rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
                                         placeholder="Enter your last name"
                                     />
                                     {isFieldValid("lastName") && (
-                                        <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-green-500" />
+                                        <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gain" />
                                     )}
                                 </div>
                             </div>
@@ -162,26 +162,26 @@ export default function KYCPersonalInfo() {
                         {/* DOB and Nationality */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                <label className="block text-sm font-medium text-foreground mb-2">
                                     Date of Birth
                                 </label>
                                 <input
                                     type="date"
-                                    name="dateOfBirth"
+                                    aria-label="Date of birth" name="dateOfBirth"
                                     value={formData.dateOfBirth}
                                     onChange={handleChange}
-                                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
+                                    className="w-full px-4 py-3 border border-border rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
                                 />
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                <label className="block text-sm font-medium text-foreground mb-2">
                                     Nationality
                                 </label>
                                 <select
-                                    name="nationality"
+                                    aria-label="Nationality" name="nationality"
                                     value={formData.nationality}
                                     onChange={handleChange}
-                                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none bg-white"
+                                    className="w-full px-4 py-3 border border-border rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none bg-card"
                                 >
                                     <option value="">Select nationality</option>
                                     <option value="US">United States</option>
@@ -199,14 +199,14 @@ export default function KYCPersonalInfo() {
                         {/* Country and Address */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                <label className="block text-sm font-medium text-foreground mb-2">
                                     Country of Residence
                                 </label>
                                 <select
-                                    name="countryOfResidence"
+                                    aria-label="Country of residence" name="countryOfResidence"
                                     value={formData.countryOfResidence}
                                     onChange={handleChange}
-                                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none bg-white"
+                                    className="w-full px-4 py-3 border border-border rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none bg-card"
                                 >
                                     <option value="">Select country</option>
                                     <option value="US">United States</option>
@@ -220,7 +220,7 @@ export default function KYCPersonalInfo() {
                                 </select>
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                <label className="block text-sm font-medium text-foreground mb-2">
                                     Residential Address
                                 </label>
                                 <div className="relative">
@@ -229,11 +229,11 @@ export default function KYCPersonalInfo() {
                                         name="address"
                                         value={formData.address}
                                         onChange={handleChange}
-                                        className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
+                                        className="w-full px-4 py-3 border border-border rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
                                         placeholder="Street address"
                                     />
                                     {isFieldValid("address") && (
-                                        <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-green-500" />
+                                        <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gain" />
                                     )}
                                 </div>
                             </div>
@@ -242,7 +242,7 @@ export default function KYCPersonalInfo() {
                         {/* City and Postal Code */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                <label className="block text-sm font-medium text-foreground mb-2">
                                     City
                                 </label>
                                 <div className="relative">
@@ -251,16 +251,16 @@ export default function KYCPersonalInfo() {
                                         name="city"
                                         value={formData.city}
                                         onChange={handleChange}
-                                        className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
+                                        className="w-full px-4 py-3 border border-border rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
                                         placeholder="City"
                                     />
                                     {isFieldValid("city") && (
-                                        <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-green-500" />
+                                        <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gain" />
                                     )}
                                 </div>
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                <label className="block text-sm font-medium text-foreground mb-2">
                                     Postal Code
                                 </label>
                                 <div className="relative">
@@ -269,18 +269,18 @@ export default function KYCPersonalInfo() {
                                         name="postalCode"
                                         value={formData.postalCode}
                                         onChange={handleChange}
-                                        className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
+                                        className="w-full px-4 py-3 border border-border rounded-xl focus:ring-2 focus:ring-[#1E1B4B] focus:border-transparent outline-none"
                                         placeholder="Postal code"
                                     />
                                     {isFieldValid("postalCode") && (
-                                        <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-green-500" />
+                                        <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gain" />
                                     )}
                                 </div>
                             </div>
                         </div>
 
                         {error && (
-                            <div className="p-3 bg-red-50 text-red-600 rounded-lg text-sm">
+                            <div className="p-3 bg-red-500/10 text-loss rounded-lg text-sm">
                                 {error}
                             </div>
                         )}
@@ -290,7 +290,7 @@ export default function KYCPersonalInfo() {
                             <button
                                 type="button"
                                 onClick={() => navigate("/dashboard/kyc")}
-                                className="flex items-center gap-2 text-gray-600 hover:text-[#1E1B4B] transition-colors"
+                                className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
                             >
                                 <ArrowLeft className="w-4 h-4" />
                                 Back
@@ -299,8 +299,8 @@ export default function KYCPersonalInfo() {
                                 type="submit"
                                 disabled={!isFormValid || isSubmitting}
                                 className={`px-8 py-3 rounded-xl font-semibold flex items-center gap-2 transition-colors ${isFormValid && !isSubmitting
-                                    ? "bg-[#1E1B4B] text-white hover:bg-[#2D2A5B]"
-                                    : "bg-gray-200 text-gray-400 cursor-not-allowed"
+                                    ? "bg-primary text-white hover:bg-blue-700"
+                                    : "bg-secondary text-muted-foreground cursor-not-allowed"
                                     }`}
                             >
                                 {isSubmitting ? (

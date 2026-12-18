@@ -1,3 +1,4 @@
+import {notify,ask} from "@/components/UI/feedback";
 import React, { useState, useEffect } from 'react';
 import { Bell, Mail, Send, Save, Check, Smartphone, Trash2 } from 'lucide-react';
 import { apiClient } from '../api/client';
@@ -39,7 +40,7 @@ const NotificationSettings: React.FC = () => {
     const [saving, setSaving] = useState(false);
     const [telegramLinkCode, setTelegramLinkCode] = useState('');
     const [telegramDeepLink, setTelegramDeepLink] = useState('');
-    useState(false);
+    const [failed,setFailed]=useState(false);
     const [registeringPush, setRegisteringPush] = useState(false);
 
     const channels = ['in_app', 'email', 'telegram', 'push'];
@@ -51,7 +52,7 @@ const NotificationSettings: React.FC = () => {
 
     const loadSettings = async () => {
         try {
-            setLoading(true);
+            setFailed(false);setLoading(true);
             const [prefsRes, endpointsRes, devicesRes] = await Promise.all([
                 apiClient.get('/api/notifications/preferences'),
                 apiClient.get('/api/notifications/endpoints'),
@@ -62,8 +63,8 @@ const NotificationSettings: React.FC = () => {
             setPreferences(prefsRes.data.preferences || []);
             setEndpoints(endpointsRes.data.endpoints || []);
             setDevices(devicesRes.data.devices || []);
-        } catch (error) {
-            console.error('Failed to load settings:', error);
+        } catch {
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -88,10 +89,10 @@ const NotificationSettings: React.FC = () => {
         try {
             setSaving(true);
             await apiClient.put('/api/notifications/preferences', preferences);
-            alert('Settings saved successfully!');
-        } catch (error) {
-            console.error('Failed to save preferences:', error);
-            alert('Failed to save settings');
+            notify('Settings saved successfully!');
+        } catch {
+
+            notify('Failed to save settings');
         } finally {
             setSaving(false);
         }
@@ -102,8 +103,8 @@ const NotificationSettings: React.FC = () => {
             const response = await apiClient.post('/api/notifications/telegram/link/start');
             setTelegramLinkCode(response.data.code);
             setTelegramDeepLink(response.data.deep_link);
-        } catch (error) {
-            console.error('Failed to start Telegram link:', error);
+        } catch {
+            notify('Could not link Telegram. Try again.');
         }
     };
 
@@ -124,6 +125,7 @@ const NotificationSettings: React.FC = () => {
         return endpoints.find((e) => e.channel === 'telegram');
     };
 
+    if(failed)return <button onClick={loadSettings}>Notifications unavailable. Retry</button>;
     if (loading) {
         return <div className="p-8 text-center">Loading...</div>;
     }
@@ -133,7 +135,7 @@ const NotificationSettings: React.FC = () => {
             <h1 className="text-3xl font-bold mb-6">Notification Settings</h1>
 
             {/* Push Notification Configuration */}
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 mb-6">
+            <div className="bg-card dark:bg-card rounded-lg shadow p-6 mb-6">
                 <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
                     <Smartphone size={20} /> Push Notifications
                 </h2>
@@ -141,12 +143,12 @@ const NotificationSettings: React.FC = () => {
                 <div className="flex items-center justify-between">
                     <div>
                         <p className="font-medium">Browser Notifications</p>
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-muted-foreground">
                             {isPushNotificationSupported()
                                 ? getNotificationPermission() === 'granted'
-                                    ? 'Enabled on this device'
+                                    ? 'Browser permission granted'
                                     : 'Not enabled on this device'
-                                : 'Not supported on this browser'
+                                : 'Push registration unavailable on this browser or installation'
                             }
                         </p>
                     </div>
@@ -162,28 +164,26 @@ const NotificationSettings: React.FC = () => {
                                         // takes the user from the authenticated session, never from the client.
                                         const registered = await registerFCMToken(token);
                                         if (!registered) {
-                                            alert('Failed to enable push notifications. Please try again.');
+                                            notify('Failed to enable push notifications. Please try again.');
                                             return;
                                         }
-                                        alert('Push notifications enabled successfully!');
+                                        notify('Push notifications enabled successfully!');
                                         loadSettings();
                                     } else {
-                                        alert('Failed to enable push notifications. Check console for details.');
+                                        notify('Failed to enable push notifications. Try again later.');
                                     }
-                                } catch (e) {
-                                    console.error(e);
-                                    alert('Error enabling push: ' + e);
+                                } catch {notify('Could not register this browser.');
                                 } finally {
                                     setRegisteringPush(false);
                                 }
                             }}
-                            disabled={getNotificationPermission() === 'granted' || registeringPush}
-                            className={`px-4 py-2 rounded text-white ${getNotificationPermission() === 'granted'
+                            disabled={registeringPush}
+                            className={`px-4 py-2 rounded text-foreground ${getNotificationPermission() === 'granted'
                                 ? 'bg-green-600 cursor-default'
                                 : 'bg-blue-600 hover:bg-blue-700'
                                 }`}
                         >
-                            {registeringPush ? 'Enabling...' : getNotificationPermission() === 'granted' ? 'Enabled' : 'Enable Push'}
+                            {registeringPush ? 'Enabling...' : 'Register browser'}
                         </button>
                     )}
                 </div>
@@ -193,24 +193,24 @@ const NotificationSettings: React.FC = () => {
                         <h3 className="text-lg font-medium mb-3">Active Devices</h3>
                         <div className="space-y-2">
                             {devices.map(device => (
-                                <div key={device.deviceId} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-900 rounded">
+                                <div key={device.deviceId} className="flex items-center justify-between p-3 bg-secondary dark:bg-card rounded">
                                     <div className="flex items-center gap-3">
                                         <Smartphone size={16} />
                                         <div>
                                             <p className="font-medium">{device.deviceName}</p>
-                                            <p className="text-xs text-gray-500">
+                                            <p className="text-xs text-muted-foreground">
                                                 Added: {new Date(device.registeredAt).toLocaleDateString()}
                                             </p>
                                         </div>
                                     </div>
                                     <button
                                         onClick={async () => {
-                                            if (confirm('Remove this device?')) {
-                                                await removeDevice(device.deviceId);
+                                            if (await ask('Remove this device?')) {
+                                                if(!await removeDevice(device.deviceId))notify("Could not remove device");
                                                 loadSettings();
                                             }
                                         }}
-                                        className="text-red-500 hover:text-red-700"
+                                        aria-label="Remove device" className="text-loss hover:text-loss"
                                     >
                                         <Trash2 size={16} />
                                     </button>
@@ -222,13 +222,13 @@ const NotificationSettings: React.FC = () => {
             </div>
 
             {/* Telegram Configuration */}
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 mb-6">
+            <div className="bg-card dark:bg-card rounded-lg shadow p-6 mb-6">
                 <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
                     <Send size={20} /> Telegram
                 </h2>
 
                 {getTelegramEndpoint()?.verified_at ? (
-                    <div className="flex items-center gap-2 text-green-600">
+                    <div className="flex items-center gap-2 text-gain">
                         <Check size={20} />
                         <span>Connected since {new Date(getTelegramEndpoint()!.verified_at!).toLocaleString()}</span>
                     </div>
@@ -242,15 +242,15 @@ const NotificationSettings: React.FC = () => {
                         </button>
 
                         {telegramLinkCode && (
-                            <div className="mt-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded">
+                            <div className="mt-4 p-4 bg-blue-500/10 dark:bg-blue-900/20 rounded">
                                 <p className="font-semibold mb-2">Follow these steps:</p>
                                 <ol className="list-decimal list-inside space-y-2">
                                     <li>Click the link below or search for the bot on Telegram</li>
-                                    <li>Send the command: <code className="bg-gray-200 dark:bg-gray-700 px-2 py-1 rounded">/start {telegramLinkCode}</code></li>
+                                    <li>Send the command: <code className="bg-secondary dark:bg-secondary px-2 py-1 rounded">/start {telegramLinkCode}</code></li>
                                     <li>Wait for confirmation</li>
                                 </ol>
                                 <a
-                                    href={telegramDeepLink}
+                                    href={telegramDeepLink.startsWith("https://t.me/")?telegramDeepLink:undefined}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="inline-block mt-4 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
@@ -264,13 +264,13 @@ const NotificationSettings: React.FC = () => {
             </div>
 
             {/* Preferences Grid */}
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+            <div className="bg-card dark:bg-card rounded-lg shadow p-6">
                 <h2 className="text-xl font-semibold mb-4">Notification Preferences</h2>
 
                 <div className="overflow-x-auto">
                     <table className="w-full">
                         <thead>
-                            <tr className="border-b dark:border-gray-700">
+                            <tr className="border-b dark:border-border">
                                 <th className="text-left p-3">Category</th>
                                 {channels.map((channel) => (
                                     <th key={channel} className="text-center p-3">
@@ -284,7 +284,7 @@ const NotificationSettings: React.FC = () => {
                         </thead>
                         <tbody>
                             {categories.map((category) => (
-                                <tr key={category} className="border-b dark:border-gray-700">
+                                <tr key={category} className="border-b dark:border-border">
                                     <td className="p-3 font-medium capitalize">{category}</td>
                                     {channels.map((channel) => {
                                         const pref = getPreference(channel, category);
@@ -293,7 +293,7 @@ const NotificationSettings: React.FC = () => {
                                             <td key={`${channel}-${category}`} className="text-center p-3">
                                                 <input
                                                     type="checkbox"
-                                                    checked={isEnabled}
+                                                    aria-label={category+" "+channel} checked={Boolean(isEnabled)}
                                                     onChange={() => togglePreference(channel, category)}
                                                     className="w-5 h-5"
                                                 />
@@ -310,7 +310,7 @@ const NotificationSettings: React.FC = () => {
                     <button
                         onClick={savePreferences}
                         disabled={saving}
-                        className="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700 disabled:opacity-50 flex items-center gap-2"
+                        className="bg-green-800 text-white px-6 py-2 rounded hover:bg-green-700 disabled:opacity-50 flex items-center gap-2"
                     >
                         <Save size={16} />
                         {saving ? 'Saving...' : 'Save Preferences'}

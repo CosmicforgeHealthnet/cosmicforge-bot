@@ -27,11 +27,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         // Rough map if CSS vars missing
         const fallbackVariants = {
             default: "bg-blue-600 text-white hover:bg-blue-700",
-            destructive: "bg-red-500 text-white hover:bg-red-600",
-            outline: "border border-gray-300 bg-transparent hover:bg-gray-100 text-gray-900",
-            secondary: "bg-gray-200 text-gray-900 hover:bg-gray-300",
-            ghost: "hover:bg-gray-100 text-gray-700",
-            link: "text-blue-600 underline hover:text-blue-800",
+            destructive: "bg-red-700 text-white hover:bg-red-600",
+            outline: "border border-border bg-transparent hover:bg-secondary text-foreground",
+            secondary: "bg-secondary text-foreground hover:bg-secondary",
+            ghost: "hover:bg-secondary text-foreground",
+            link: "text-link underline hover:text-link",
         };
 
         return (
@@ -52,7 +52,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
             <input
                 type={type}
                 className={cn(
-                    "flex h-10 w-full rounded-md border border-gray-300 bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+                    "flex h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
                     className
                 )}
                 ref={ref}
@@ -65,7 +65,7 @@ Input.displayName = "Input";
 
 // --- Card ---
 export const Card = ({ className, children }: React.HTMLAttributes<HTMLDivElement>) => (
-    <div className={cn("rounded-lg border border-gray-200 bg-white text-gray-950 shadow-sm", className)}>
+    <div className={cn("rounded-lg border border-border bg-card text-foreground shadow-sm", className)}>
         {children}
     </div>
 );
@@ -86,9 +86,9 @@ export const CardFooter = ({ className, children }: React.HTMLAttributes<HTMLDiv
 export const Badge = ({ className, variant = "default", ...props }: React.HTMLAttributes<HTMLDivElement> & { variant?: "default" | "secondary" | "destructive" | "outline" }) => {
     const variants = {
         default: "border-transparent bg-blue-600 text-white hover:bg-blue-700",
-        secondary: "border-transparent bg-gray-200 text-gray-900 hover:bg-gray-300",
-        destructive: "border-transparent bg-red-500 text-white hover:bg-red-600",
-        outline: "text-gray-950 border-gray-300",
+        secondary: "border-transparent bg-secondary text-foreground hover:bg-secondary",
+        destructive: "border-transparent bg-red-700 text-white hover:bg-red-600",
+        outline: "text-foreground border-border",
     };
     return (
         <div className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2", variants[variant], className)} {...props} />

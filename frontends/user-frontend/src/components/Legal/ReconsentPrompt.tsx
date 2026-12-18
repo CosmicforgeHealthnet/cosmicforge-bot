@@ -64,7 +64,7 @@ export function ReconsentPrompt() {
                                     <p className="font-semibold">{categoryLabel(doc.category)} — version {doc.version}</p>
                                     <p className="text-xs text-muted-foreground">{reconsentReasonLabel(reason)}</p>
                                     {isDraft(doc) && (
-                                        <p className="text-xs text-amber-500 mt-1">Draft: not yet reviewed by legal counsel.</p>
+                                        <p className="text-xs text-caution mt-1">Draft: not yet reviewed by legal counsel.</p>
                                     )}
                                     {doc.change_summary && <p className="text-xs mt-1">{doc.change_summary}</p>}
                                 </div>
@@ -86,7 +86,7 @@ export function ReconsentPrompt() {
                         </li>
                     ))}
                 </ul>
-                {error && <p className="text-sm text-red-500">{error}</p>}
+                {error && <p className="text-sm text-loss">{error}</p>}
                 <div className="flex justify-end gap-3">
                     <button type="button" onClick={() => setDismissed(true)}
                         className="px-4 py-2 rounded-lg border border-border text-sm">

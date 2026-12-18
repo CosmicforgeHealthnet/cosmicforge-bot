@@ -136,18 +136,18 @@ export default function OnboardingWizard() {
             default:
                 // Fallback for Loading or Unknown
                 if (isStateLoading) return <div className="flex items-center justify-center min-h-[60vh]"><div className="w-8 h-8 border-2 border-blue-500 rounded-full animate-spin border-t-transparent" /></div>;
-                return <div className="text-center text-red-500">Unknown Step: {currentStep}</div>;
+                return <div className="text-center text-loss">Unknown Step: {currentStep}</div>;
         }
     };
 
     return (
-        <div className="min-h-screen w-full bg-[#0B0E14] text-white flex flex-col font-sans selection:bg-blue-500/30">
+        <div className="min-h-screen w-full bg-card text-foreground flex flex-col font-sans selection:bg-blue-500/30">
             {/* Header / Progress */}
             <div className="p-6 fixed top-0 left-0 w-full z-20 pointer-events-none">
-                <div className="flex items-center gap-2 text-sm font-medium text-gray-500 pointer-events-auto">
-                    <span className="text-blue-500">Setup</span>
+                <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground pointer-events-auto">
+                    <span className="text-link">Setup</span>
                     <span>/</span>
-                    <span className="capitalize text-gray-300">{currentStep.replace(/_/g, ' ')}</span>
+                    <span className="capitalize text-muted-foreground">{currentStep.replace(/_/g, ' ')}</span>
                 </div>
             </div>
 
@@ -161,7 +161,7 @@ export default function OnboardingWizard() {
 
                 <div className="relative z-10 w-full max-w-5xl">
                     {stepError && (
-                        <div role="alert" className="mb-6 max-w-lg mx-auto p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-300 text-sm text-center">
+                        <div role="alert" className="mb-6 max-w-lg mx-auto p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-loss text-sm text-center">
                             {stepError}
                         </div>
                     )}

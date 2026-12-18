@@ -1,3 +1,5 @@
+import {useQueryClient} from "@tanstack/react-query";
+import {useRef} from "react";
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { api, LoginRequest, RegisterRequest } from "@/api/client";
 import { AUTH_UNAUTHORIZED_EVENT, forgetLocalSession, hasSessionHint, markSignedIn } from "@/api/http";
@@ -6,7 +8,7 @@ import { AUTH_UNAUTHORIZED_EVENT, forgetLocalSession, hasSessionHint, markSigned
  * Section H 8.4: the session is held in httpOnly cookies the page cannot read.
  * "Signed in" therefore means "GET /me succeeds" (apiFetch refreshes an expired
  * session through the refresh cookie on the way). No token is kept here or in
- * localStorage; only the email/name of the profile are cached for display.
+ * localStorage. Profile values stay in memory.
  */
 
 interface AuthState {
@@ -32,23 +34,9 @@ const SIGNED_OUT: AuthState = {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-function cache(key: string, value: string | null | undefined): void {
-    try {
-        if (value) localStorage.setItem(key, value);
-    } catch {
-        // Storage unavailable: display cache only.
-    }
-}
-
-function cached(key: string): string | null {
-    try {
-        return localStorage.getItem(key);
-    } catch {
-        return null;
-    }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
+    const queries = useQueryClient();
+    const generation = useRef(0);
     // Loading only when there may be a session to check (see the effect below).
     const [state, setState] = useState<AuthState>(() => ({
         isAuthenticated: false,
@@ -60,61 +48,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Fetch user profile from API
     const fetchProfile = async () => {
         try {
+            const version = generation.current;
             const profile = await api.getMe();
-            cache("user_email", profile.email);
-            cache("user_name", profile.name);
+            if(version !== generation.current) return;
+            if(state.userEmail && state.userEmail !== profile.email) queries.clear();
             setState(prev => ({
                 ...prev,
                 userEmail: profile.email,
                 userName: profile.name || null,
             }));
-        } catch (e) {
-            console.error("Failed to fetch profile:", e);
+        } catch {
+            // Authentication failures are handled by the HTTP layer.
         }
     };
 
     // On mount: is there a cookie session?
     useEffect(() => {
         let cancelled = false;
+        const initial = generation.current;
         // Never signed in on this browser (or signed out): nothing to check.
         if (hasSessionHint()) {
             api.getMe()
                 .then((profile) => {
-                    if (cancelled) return;
-                    cache("user_email", profile.email);
-                    cache("user_name", profile.name);
+                    if (cancelled || initial !== generation.current) return;
                     setState({
                         isAuthenticated: true,
                         userEmail: profile.email,
-                        userName: profile.name || cached("user_name"),
+                        userName: profile.name || null,
                         isLoading: false,
                     });
                 })
                 .catch(() => {
                     // Session over (the HTTP layer already cleared it on a refused
                     // refresh) or backend unreachable: not signed in for now.
-                    if (!cancelled) setState(SIGNED_OUT);
+                    if (!cancelled && initial === generation.current) setState(SIGNED_OUT);
                 });
         }
 
         // The HTTP layer clears the local session and dispatches this event when
         // the refresh is refused; the protected routes then redirect to /login.
         const handleUnauthorized = () => {
+            generation.current++; queries.clear();
             setState(SIGNED_OUT);
         };
+        const sync = (e: StorageEvent) => {
+            if(e.key === "cf_session") window.location.reload();
+        };
+        window.addEventListener("storage",sync);
         window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
 
         return () => {
             cancelled = true;
+            window.removeEventListener("storage",sync);
             window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
         };
-    }, []);
+    }, [queries]);
 
     const login = async (data: LoginRequest) => {
         const res = await api.login(data);
         // The backend set the session cookies; keep only the CSRF token (in memory).
+        generation.current++; queries.clear();
         markSignedIn(res.csrf_token);
-        cache("user_email", data.username);
 
         setState({
             isAuthenticated: true,
@@ -136,7 +130,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const logout = () => {
         // Revoke the server session and clear its cookies, then forget it locally.
-        void api.logout().finally(() => forgetLocalSession());
+        generation.current++; queries.clear();
+        void api.logout().catch(() => undefined).finally(() => forgetLocalSession());
         setState(SIGNED_OUT);
     };
 

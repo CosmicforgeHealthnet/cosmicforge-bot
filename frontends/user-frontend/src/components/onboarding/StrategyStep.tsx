@@ -27,7 +27,7 @@ export function StrategyStep({ onNext, isLoading, defaultValue }: StrategyStepPr
     }
 
     if (isError) {
-        return <div className="text-center text-red-400 py-10">Failed to load strategies. Please try again.</div>;
+        return <div className="text-center text-loss py-10">Failed to load strategies. Please try again.</div>;
     }
 
     const strategies = data?.strategies || [];
@@ -38,7 +38,7 @@ export function StrategyStep({ onNext, isLoading, defaultValue }: StrategyStepPr
                 <h2 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400">
                     Choose Your Strategy
                 </h2>
-                <p className="text-gray-400 max-w-lg mx-auto">
+                <p className="text-muted-foreground max-w-lg mx-auto">
                     Select the trading logic that best fits your goals. You can change this later.
                 </p>
             </div>
@@ -67,23 +67,23 @@ function StrategyCard({ strategy, isSelected, onSelect, isLoading }: { strategy:
                 relative flex flex-col items-start p-6 rounded-2xl border transition-all text-left h-full group
                 ${isSelected
                     ? 'border-blue-500 bg-blue-500/10 shadow-[0_0_20px_rgba(59,130,246,0.2)]'
-                    : 'border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20'
+                    : 'border-border bg-secondary hover:bg-secondary hover:border-border'
                 }
             `}
         >
             <div className="flex items-center justify-between w-full mb-4">
-                <div className={`p-2 rounded-lg ${isSelected ? 'bg-blue-500/20 text-blue-400' : 'bg-white/10 text-gray-400'}`}>
+                <div className={`p-2 rounded-lg ${isSelected ? 'bg-blue-500/20 text-link' : 'bg-secondary text-muted-foreground'}`}>
                     <Layers className="w-6 h-6" />
                 </div>
-                {isSelected && <Check className="w-6 h-6 text-blue-500" />}
+                {isSelected && <Check className="w-6 h-6 text-link" />}
             </div>
 
-            <h3 className="text-xl font-bold text-white mb-2">{strategy.name}</h3>
-            <p className="text-sm text-gray-400 mb-6 flex-1">{strategy.description}</p>
+            <h3 className="text-xl font-bold text-foreground mb-2">{strategy.name}</h3>
+            <p className="text-sm text-muted-foreground mb-6 flex-1">{strategy.description}</p>
 
             <div className="flex flex-wrap gap-2 mt-auto">
                 {strategy.tags.map(tag => (
-                    <span key={tag} className="text-xs px-2 py-1 rounded-md bg-white/5 border border-white/5 text-gray-300">
+                    <span key={tag} className="text-xs px-2 py-1 rounded-md bg-secondary border border-border text-muted-foreground">
                         {tag}
                     </span>
                 ))}
@@ -91,7 +91,7 @@ function StrategyCard({ strategy, isSelected, onSelect, isLoading }: { strategy:
 
             {/* Placeholder for performance chart if available */}
             {strategy.performance_chart_url && (
-                <div className="mt-4 w-full h-16 bg-white/5 rounded-lg flex items-center justify-center text-xs text-gray-600">
+                <div className="mt-4 w-full h-16 bg-secondary rounded-lg flex items-center justify-center text-xs text-muted-foreground">
                     <Activity className="w-4 h-4 mr-1" /> Performance Chart
                 </div>
             )}

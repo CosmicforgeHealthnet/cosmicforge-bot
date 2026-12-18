@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect,useRef } from 'react';
 import { Bell } from 'lucide-react';
 import { apiClient } from '../../api/client';
 
@@ -17,15 +17,8 @@ export const NotificationBell: React.FC = () => {
     const [unreadCount, setUnreadCount] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [lastSeenId, setLastSeenId] = useState<number>(0);
-
-    // Request permission on mount
-    useEffect(() => {
-        if ('Notification' in window && Notification.permission === 'default') {
-            Notification.requestPermission();
-        }
-    }, []);
-
+    const lastSeenId=useRef(0);
+    const [failed,setFailed]=useState(false);
     const fetchAlerts = async () => {
         try {
             // Don't set loading on every poll to avoid UI flicker
@@ -36,7 +29,7 @@ export const NotificationBell: React.FC = () => {
             });
 
             const newAlerts: Alert[] = response.data.alerts || [];
-            setAlerts(newAlerts);
+            setFailed(false);setAlerts(newAlerts);
             setUnreadCount(newAlerts.filter((a) => !a.acknowledged).length || 0);
 
             // Check for new alerts to notify
@@ -44,8 +37,8 @@ export const NotificationBell: React.FC = () => {
                 const latestAlert = newAlerts[0];
                 // If we have a new alert ID that is greater than what we've seen
                 // AND it's not acknowledged
-                if (latestAlert.id > lastSeenId) {
-                    setLastSeenId(latestAlert.id);
+                if (latestAlert.id > lastSeenId.current) {
+                    lastSeenId.current=latestAlert.id;
                     // Only notify if unread
                     if (!latestAlert.acknowledged) {
                         triggerBrowserNotification(latestAlert);
@@ -53,8 +46,7 @@ export const NotificationBell: React.FC = () => {
                 }
             }
 
-        } catch (error) {
-            console.error('Failed to fetch alerts:', error);
+        } catch { setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -64,9 +56,9 @@ export const NotificationBell: React.FC = () => {
         if (!('Notification' in window)) return;
 
         if (Notification.permission === 'granted') {
-            new Notification(`CosmicForge: ${alert.severity}`, {
-                body: alert.message,
-                icon: '/logo192.png', // Ensure this asset exists or use a default
+            new Notification(`CF TradeX: ${alert.severity}`, {
+                body: "Sign in to review your account alert.",
+                icon: '/cx/CX-app-192.png', // Ensure this asset exists or use a default
                 tag: `alert-${alert.id}` // Prevent duplicate notifications
             });
         }
@@ -85,8 +77,7 @@ export const NotificationBell: React.FC = () => {
             // Optimistic update
             setAlerts(prev => prev.map(a => a.id === alertId ? { ...a, acknowledged: true } : a));
             setUnreadCount(prev => Math.max(0, prev - 1));
-        } catch (error) {
-            console.error('Failed to acknowledge alert:', error);
+        } catch { setFailed(true);
             fetchAlerts(); // Revert on error
         }
     };
@@ -96,18 +87,17 @@ export const NotificationBell: React.FC = () => {
             await apiClient.post('/api/notifications/alerts/acknowledge-all');
             setAlerts(prev => prev.map(a => ({ ...a, acknowledged: true })));
             setUnreadCount(0);
-        } catch (error) {
-            console.error('Failed to acknowledge all:', error);
+        } catch { setFailed(true);
             fetchAlerts();
         }
     };
 
     const getSeverityColor = (severity: string) => {
         switch (severity?.toUpperCase()) {
-            case 'CRITICAL': return 'text-red-500';
-            case 'ERROR': return 'text-orange-500';
-            case 'WARNING': return 'text-yellow-500';
-            default: return 'text-blue-500';
+            case 'CRITICAL': return 'text-loss';
+            case 'ERROR': return 'text-caution';
+            case 'WARNING': return 'text-caution';
+            default: return 'text-link';
         }
     };
 
@@ -115,12 +105,12 @@ export const NotificationBell: React.FC = () => {
         <div className="relative">
             <button
                 onClick={() => setIsOpen(!isOpen)}
-                className="p-2 rounded-full text-gray-400 hover:text-white hover:bg-white/5 relative transition-colors"
+                className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-secondary relative transition-colors"
                 title="Notifications"
             >
                 <Bell size={20} />
                 {unreadCount > 0 && (
-                    <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-[#0F1218]" />
+                    <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-border" />
                 )}
             </button>
 
@@ -130,13 +120,13 @@ export const NotificationBell: React.FC = () => {
                         className="fixed inset-0 z-40"
                         onClick={() => setIsOpen(false)}
                     />
-                    <div className="absolute right-0 top-full mt-2 w-80 bg-[#0B0E14] border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden">
-                        <div className="p-4 border-b border-white/5 flex justify-between items-center bg-[#0F1218]">
-                            <h3 className="font-bold text-white">Notifications</h3>
+                    <div className="absolute right-0 top-full mt-2 w-80 max-w-[94vw] bg-card border border-border rounded-xl shadow-2xl z-50 overflow-hidden">
+                        <div className="p-4 border-b border-border flex justify-between items-center bg-secondary">
+                            <h3 className="font-bold text-foreground">Notifications</h3>
                             {unreadCount > 0 && (
                                 <button
                                     onClick={handleAcknowledgeAll}
-                                    className="text-xs text-blue-500 hover:text-blue-400 transition-colors"
+                                    className="text-xs text-link hover:text-link transition-colors"
                                 >
                                     Mark all read
                                 </button>
@@ -144,26 +134,26 @@ export const NotificationBell: React.FC = () => {
                         </div>
 
                         <div className="max-h-[400px] overflow-y-auto custom-scrollbar">
-                            {loading && alerts.length === 0 ? (
-                                <div className="p-8 text-center text-gray-500">Loading...</div>
+                            {failed ? <button className="p-4" onClick={fetchAlerts}>Alerts unavailable. Retry</button> : loading && alerts.length === 0 ? (
+                                <div className="p-8 text-center text-muted-foreground">Loading...</div>
                             ) : alerts.length === 0 ? (
-                                <div className="p-8 text-center text-gray-500">No notifications</div>
+                                <div className="p-8 text-center text-muted-foreground">No notifications</div>
                             ) : (
                                 alerts.map((alert) => (
                                     <div
                                         key={alert.id}
-                                        className={`p-4 border-b border-white/5 hover:bg-white/5 transition-colors ${!alert.acknowledged ? 'bg-white/[0.02]' : ''
+                                        className={`p-4 border-b border-border hover:bg-secondary transition-colors ${!alert.acknowledged ? 'bg-secondary' : ''
                                             }`}
                                     >
                                         <div className="flex justify-between items-start mb-1">
                                             <span className={`font-bold text-sm ${getSeverityColor(alert.severity)}`}>
                                                 {alert.severity}
                                             </span>
-                                            <span className="text-[10px] text-gray-500">
+                                            <span className="text-[10px] text-muted-foreground">
                                                 {new Date(alert.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                             </span>
                                         </div>
-                                        <p className="text-sm text-gray-300 mb-2">{alert.message}</p>
+                                        <p className="text-sm text-muted-foreground mb-2">{alert.message}</p>
 
                                         {!alert.acknowledged && (
                                             <button
@@ -171,7 +161,7 @@ export const NotificationBell: React.FC = () => {
                                                     e.stopPropagation();
                                                     handleAcknowledge(alert.id);
                                                 }}
-                                                className="text-xs text-blue-500/80 hover:text-blue-400"
+                                                className="text-xs text-link/80 hover:text-link"
                                             >
                                                 Mark read
                                             </button>
@@ -181,10 +171,10 @@ export const NotificationBell: React.FC = () => {
                             )}
                         </div>
 
-                        <div className="p-2 text-center border-t border-white/5 bg-[#0F1218]">
+                        <div className="p-2 text-center border-t border-border bg-secondary">
                             {/* Link to full settings or history if it existed */}
-                            <span className="text-xs text-gray-600">
-                                {Notification.permission === 'granted' ? 'Push Enabled' : 'Push Disabled'}
+                            <span className="text-xs text-muted-foreground">
+                                {<a href="/dashboard/notifications">Notification preferences</a>}
                             </span>
                         </div>
                     </div>

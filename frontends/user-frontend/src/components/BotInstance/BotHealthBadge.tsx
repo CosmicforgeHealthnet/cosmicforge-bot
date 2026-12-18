@@ -24,10 +24,10 @@ function normalize(status?: string | null): BotHealthStatus {
 
 function badgeStyle(status: BotHealthStatus) {
   const s = normalize(status);
-  if (s === 'TRADING') return 'bg-green-500/10 text-green-500 border-green-500/20';
-  if (s === 'WAITING_FOR_SETUP') return 'bg-slate-500/10 text-slate-300 border-slate-500/20';
-  if (s.startsWith('PAUSED_')) return 'bg-amber-500/10 text-amber-500 border-amber-500/20';
-  if (s.startsWith('ERROR_')) return 'bg-red-500/10 text-red-500 border-red-500/20';
+  if (s === 'TRADING') return 'bg-green-500/10 text-gain border-green-500/20';
+  if (s === 'WAITING_FOR_SETUP') return 'bg-secondary/10 text-muted-foreground border-border/20';
+  if (s.startsWith('PAUSED_')) return 'bg-amber-500/10 text-caution border-amber-500/20';
+  if (s.startsWith('ERROR_')) return 'bg-red-500/10 text-loss border-red-500/20';
   return 'bg-muted text-muted-foreground border-border';
 }
 

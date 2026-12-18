@@ -1,3 +1,4 @@
+import {notify} from "@/components/UI/feedback";
 import { useState, useEffect } from 'react';
 import { DollarSign, ArrowUpRight, PieChart, TrendingUp, Activity, Loader2, Download, FileText, Hash, Wallet, AlertTriangle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -36,9 +37,9 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
             a.click();
             window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
-        } catch (error) {
-            console.error('Export failed:', error);
-            alert('Failed to export PDF. Please try again.');
+        } catch {
+
+            notify('Failed to export PDF. Please try again.');
         } finally {
             setIsExporting(false);
         }
@@ -141,9 +142,9 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                 <div className="bg-card border border-border rounded-xl p-5">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Net Profit</span>
-                        <DollarSign className="w-4 h-4 text-green-500" />
+                        <DollarSign className="w-4 h-4 text-gain" />
                     </div>
-                    <div className={`text-xl font-bold font-mono ${(data.total_profit ?? 0) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                    <div className={`text-xl font-bold font-mono ${(data.total_profit ?? 0) >= 0 ? 'text-gain' : 'text-loss'}`}>
                         {(data.total_profit ?? 0) >= 0 ? '+' : ''}${(data.total_profit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </div>
                     <div className="flex items-center gap-1 text-xs mt-1 text-muted-foreground">
@@ -151,8 +152,8 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                             <span>vs prev period: N/A</span>
                         ) : (
                             <>
-                                <ArrowUpRight className={`w-3 h-3 ${data.profit_change_pct < 0 ? 'rotate-180 text-red-500' : 'text-green-500'}`} />
-                                <span className={data.profit_change_pct >= 0 ? 'text-green-500' : 'text-red-500'}>
+                                <ArrowUpRight className={`w-3 h-3 ${data.profit_change_pct < 0 ? 'rotate-180 text-loss' : 'text-gain'}`} />
+                                <span className={data.profit_change_pct >= 0 ? 'text-gain' : 'text-loss'}>
                                     {data.profit_change_pct > 0 ? '+' : ''}{data.profit_change_pct.toFixed(1)}%
                                 </span>
                             </>
@@ -163,7 +164,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                 <div className="bg-card border border-border rounded-xl p-5">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Win Rate</span>
-                        <PieChart className="w-4 h-4 text-blue-500" />
+                        <PieChart className="w-4 h-4 text-link" />
                     </div>
                     <div className="text-xl font-bold">{(data.win_rate ?? 0).toFixed(1)}%</div>
                     <div className="text-xs text-muted-foreground mt-1">{data.wins ?? 0}W / {data.losses ?? 0}L</div>
@@ -172,7 +173,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                 <div className="bg-card border border-border rounded-xl p-5">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Profit Factor</span>
-                        <TrendingUp className="w-4 h-4 text-purple-500" />
+                        <TrendingUp className="w-4 h-4 text-link" />
                     </div>
                     <div className="text-xl font-bold">{(data.profit_factor ?? 0).toFixed(2)}</div>
                     <div className="text-xs text-muted-foreground mt-1">Gross profit / loss</div>
@@ -190,7 +191,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                 <div className="bg-card border border-border rounded-xl p-5">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Total Fees</span>
-                        <Wallet className="w-4 h-4 text-orange-400" />
+                        <Wallet className="w-4 h-4 text-caution" />
                     </div>
                     <div className="text-xl font-bold font-mono text-foreground">
                         ${(data.fees_total ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -201,9 +202,9 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                 <div className="bg-card border border-border rounded-xl p-5">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Max Drawdown</span>
-                        <Activity className="w-4 h-4 text-red-500" />
+                        <Activity className="w-4 h-4 text-loss" />
                     </div>
-                    <div className="text-xl font-bold text-red-500">
+                    <div className="text-xl font-bold text-loss">
                         {(data.max_drawdown ?? 0).toFixed(2)}%
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">Peak-to-trough</div>
@@ -226,7 +227,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                                 <div key={item.month} className="space-y-1">
                                     <div className="flex justify-between text-sm">
                                         <span>{item.month}</span>
-                                        <span className={item.value >= 0 ? 'text-green-500' : 'text-red-500'}>
+                                        <span className={item.value >= 0 ? 'text-gain' : 'text-loss'}>
                                             {item.value >= 0 ? '+' : ''}${item.value.toLocaleString()}
                                         </span>
                                     </div>
@@ -339,7 +340,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                                 <div className="text-2xl font-bold text-muted-foreground">N/A</div>
                             ) : (
                                 <>
-                                    <div className="text-2xl font-bold text-green-500">{data.risk_metrics.sortino_ratio.toFixed(2)}</div>
+                                    <div className="text-2xl font-bold text-gain">{data.risk_metrics.sortino_ratio.toFixed(2)}</div>
                                     <div className="h-1 w-full bg-green-500/20 rounded-full mt-2">
                                         <div className="h-full bg-green-500 rounded-full" style={{ width: `${Math.min(data.risk_metrics.sortino_ratio * 20, 100)}%` }} />
                                     </div>
