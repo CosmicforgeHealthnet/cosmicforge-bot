@@ -49,6 +49,12 @@ for url in urls:
     doc=Document(get(route))
     meta=doc.metadata()
     assert meta['robots']=='index,follow' and len(doc.select('h1'))==1,route
+    level = 0
+    for tag, _ in doc.tags:
+        if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
+            current = int(tag[1])
+            assert current <= level + 1, (route, level, tag)
+            level = current
     title=doc.text['title']
     assert title not in seen_titles and meta['description'] not in seen_descriptions
     seen_titles.add(title)

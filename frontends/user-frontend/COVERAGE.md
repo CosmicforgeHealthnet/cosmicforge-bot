@@ -175,18 +175,18 @@ These categories describe evidence per operation and do not certify every busine
 | GET /api/notifications/tokens | get_user_tokens | notifications | Blocked | NotificationSettings shows retry. Local GET returned 500. The SQLite schema lacks notification_endpoints.metadata_json |
 | POST /api/notifications/push/register | register_push_token | notifications | Superseded | Backend legacy alias. Replaced by POST token |
 | GET /api/signals | list_signals | signals | Fixture | api/signals.ts:133 → Signals |
-| GET /api/signals/active | list_active_signals | signals | Refusal | api/signals.ts:138 → Signals |
-| GET /api/signals/history | list_signal_history | signals | Refusal | api/signals.ts:143 → Signals |
-| GET /api/signals/preferences | get_signal_preferences | signals | Refusal | api/signals.ts:158 → Signals |
-| PUT /api/signals/preferences | update_signal_preferences | signals | Refusal | api/signals.ts:163 → Signals |
-| POST /api/signals/preferences/favorites/{symbol} | add_signal_favorite | signals | Refusal | api/signals.ts:168 → Signals |
-| DELETE /api/signals/preferences/favorites/{symbol} | remove_signal_favorite | signals | Refusal | api/signals.ts:173 → Signals |
-| POST /api/signals/preferences/hidden/{symbol} | add_hidden_signal_symbol | signals | Refusal | api/signals.ts:178 → Signals |
-| DELETE /api/signals/preferences/hidden/{symbol} | remove_hidden_signal_symbol | signals | Refusal | api/signals.ts:183 → Signals |
+| GET /api/signals/active | list_active_signals | signals | Fixture | api/signals.ts:138 → Signals |
+| GET /api/signals/history | list_signal_history | signals | Fixture | api/signals.ts:143 → Signals |
+| GET /api/signals/preferences | get_signal_preferences | signals | Fixture | api/signals.ts:158 → Signals |
+| PUT /api/signals/preferences | update_signal_preferences | signals | Fixture | api/signals.ts:163 → Signals |
+| POST /api/signals/preferences/favorites/{symbol} | add_signal_favorite | signals | Fixture | api/signals.ts:168 → Signals |
+| DELETE /api/signals/preferences/favorites/{symbol} | remove_signal_favorite | signals | Fixture | api/signals.ts:173 → Signals |
+| POST /api/signals/preferences/hidden/{symbol} | add_hidden_signal_symbol | signals | Fixture | api/signals.ts:178 → Signals |
+| DELETE /api/signals/preferences/hidden/{symbol} | remove_hidden_signal_symbol | signals | Fixture | api/signals.ts:183 → Signals |
 | GET /api/signals/notifications | get_signal_notifications | signals | Fixture | api/signals.ts:188 → Signals |
 | POST /api/signals/notifications/{notification_id}/read | mark_signal_notification_as_read | signals | Fixture | api/signals.ts:193 → Signals |
-| GET /api/signals/performance | get_signal_performance | signals | Refusal | api/signals.ts:153 → Signals |
-| GET /api/signals/{signal_id} | get_signal_detail | signals | Refusal | api/signals.ts:148 → Signals |
+| GET /api/signals/performance | get_signal_performance | signals | Fixture | api/signals.ts:153 → Signals |
+| GET /api/signals/{signal_id} | get_signal_detail | signals | Fixture | api/signals.ts:148 → Signals |
 | POST /api/v1/backtests/ | proxy_create_backtest | backtests | Blocked | Approved CATI artifact and compatible data required |
 | GET /api/v1/backtests/ | proxy_list_backtests | backtests | Fixture | api/backtest.ts:93 → BacktestList |
 | GET /api/v1/backtests/{run_id} | proxy_get_backtest | backtests | Fixture | api/backtest.ts:98 → BacktestDetails |

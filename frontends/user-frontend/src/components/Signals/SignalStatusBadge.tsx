@@ -23,7 +23,7 @@ const statusMeta: Record<string, { label: string; className: string; Icon: typeo
   },
   TP1_HIT: {
     label: "TP1 Hit / Partial",
-    className: "border-sky-400/30 bg-sky-400/10 text-sky-200",
+    className: "border-sky-400/30 bg-sky-400/10 text-link",
     Icon: TrendingUp,
   },
   TP2_HIT: {

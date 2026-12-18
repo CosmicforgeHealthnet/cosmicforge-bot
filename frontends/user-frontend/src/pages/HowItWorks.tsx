@@ -72,6 +72,7 @@ export default function HowItWorks() {
     <section className="wrap blockSection">
       <div className="kicker">How it works</div>
       <h1>From setup to supervision</h1>
+      <h2 className="sr-only">Account setup and deployment steps</h2>
       <Journey />
     </section>
   );

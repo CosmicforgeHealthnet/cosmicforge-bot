@@ -191,6 +191,7 @@ export function Information({ path }: { path: string }) {
       <p>{description}</p>
       {path === "/technology" && (
         <>
+          <h2 className="sr-only">Trade evaluation stages</h2>
           <Pipeline />
           <div className="reading">
             <h2>When a signal stops</h2>
@@ -222,6 +223,7 @@ export function Information({ path }: { path: string }) {
       )}
       {path === "/risk-management" && (
         <>
+          <h2 className="sr-only">Risk controls</h2>
           <Risk />
           <div className="reading">
             <h2>Demo and real money</h2>
@@ -261,22 +263,25 @@ export function Information({ path }: { path: string }) {
       )}
       {path === "/faq" && <Questions />}
       {path === "/resources" && (
-        <div className="tiles">
-          {[
-            "/guides/paper-trading",
-            "/brokers/binance",
-            "/technology",
-            "/faq",
-            "/track-record",
-            "/status",
-          ].map((url) => (
-            <Link key={url} to={url}>
-              <ArrowUpRight />
-              <h3>{pages[url][0]}</h3>
-              <p>{pages[url][1]}</p>
-            </Link>
-          ))}
-        </div>
+        <>
+          <h2 className="sr-only">Guides and platform references</h2>
+          <div className="tiles">
+            {[
+              "/guides/paper-trading",
+              "/brokers/binance",
+              "/technology",
+              "/faq",
+              "/track-record",
+              "/status",
+            ].map((url) => (
+              <Link key={url} to={url}>
+                <ArrowUpRight />
+                <h3>{pages[url][0]}</h3>
+                <p>{pages[url][1]}</p>
+              </Link>
+            ))}
+          </div>
+        </>
       )}
       {articles[path] && (
         <div className="reading">

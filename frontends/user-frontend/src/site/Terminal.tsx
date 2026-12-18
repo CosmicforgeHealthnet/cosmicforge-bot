@@ -67,8 +67,11 @@ export function Terminal() {
       className="terminal"
       id="platform"
       role="region"
-      aria-label="Interactive workspace guide"
+      aria-labelledby="workspace-guide-title"
     >
+      <h2 className="sr-only" id="workspace-guide-title">
+        Interactive workspace guide
+      </h2>
       <CommandBar selected={view} preview={setView} />
       <div className="screens">
         <section className="chart" aria-live="polite">
