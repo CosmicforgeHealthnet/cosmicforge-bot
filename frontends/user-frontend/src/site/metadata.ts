@@ -2,7 +2,8 @@ import { pages, origin, faq, legal } from "./catalog";
 export function metadata(path: string) {
   const [name, description] = pages[path];
   const url = origin + path;
-  const title = name + " | CF TradeX";
+  const title = path === "/" ? "CF TradeX | " + name : name + " | CF TradeX";
+  const resource = path.startsWith("/guides/") || path.startsWith("/tools/");
   const image = origin + "/cx/share.png";
   const graph: object[] = [
     {
@@ -57,7 +58,17 @@ export function metadata(path: string) {
           name: "CF TradeX",
           item: origin + "/",
         },
-        { "@type": "ListItem", position: 2, name, item: url },
+        ...(resource
+          ? [
+              {
+                "@type": "ListItem",
+                position: 2,
+                name: "Resources",
+                item: origin + "/resources",
+              },
+            ]
+          : []),
+        { "@type": "ListItem", position: resource ? 3 : 2, name, item: url },
       ],
     });
   const meta: Record<string, string> = {

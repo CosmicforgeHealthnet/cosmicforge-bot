@@ -2,8 +2,8 @@
 // availability review before publishing another locale or hreflang variant.
 export const pages: Record<string, [string, string]> = {
   "/": [
-    "Automated trading software for crypto futures",
-    "Connect a supported exchange, set risk limits and monitor automated cryptocurrency trading with CF TradeX. Explore the Binance Futures demo workflow.",
+    "Crypto futures trading bot and demo tools",
+    "Explore the CF TradeX crypto futures bot. Compare paper trading with a Binance Futures demo, estimate trading costs and review how risk checks work.",
   ],
   "/features": [
     "Trading bots and portfolio analytics",
@@ -18,7 +18,7 @@ export const pages: Record<string, [string, string]> = {
     "Check which exchanges, instruments and demo environments support automated trading and where execution is unavailable.",
   ],
   "/brokers/binance": [
-    "Binance Futures demo integration",
+    "Binance Futures demo bot setup and checks",
     "Learn how to connect Binance Futures demo credentials, check permissions and monitor USDT perpetual orders.",
   ],
   "/technology": [
@@ -35,22 +35,30 @@ export const pages: Record<string, [string, string]> = {
   ],
   "/pricing": [
     "Trading bot plans and pricing",
-    "Compare subscription intervals, bot limits, exchange connections and backtesting entitlements from the current plan catalog.",
+    "Learn how to compare bot limits, exchange connections and subscription periods, and separate platform charges from exchange fees.",
   ],
   "/resources": [
     "Trading automation resources",
     "Find practical trading guides, integration documentation, release information and support for CF TradeX.",
   ],
   "/guides/paper-trading": [
-    "A guide to paper and demo trading",
-    "Compare paper simulation, exchange demo accounts and live execution before deploying a crypto trading bot.",
+    "Paper trading vs. exchange demo for crypto bots",
+    "See how paper trading differs from an exchange demo. Follow a sample order from signal to fill and record what the simulation leaves out.",
+  ],
+  "/guides/backtesting": [
+    "How to audit a crypto trading bot backtest",
+    "Check for look-ahead bias, test a strategy on unseen dates and compare gross and net results with a worked example and a downloadable worksheet.",
+  ],
+  "/tools/futures-fee-calculator": [
+    "Crypto futures fee and slippage calculator",
+    "Estimate round-trip trading costs in USDT. Change entry and exit fees, slippage and the number of trades to see how much a bot simulation leaves out.",
   ],
   "/faq": [
     "Trading automation FAQ",
     "Answers about account setup, exchange keys, demo trading, security, bot operation, subscriptions and support.",
   ],
   "/about": [
-    "About CF TradeX",
+    "About the platform and support",
     "Learn how CF TradeX connects traders to their own exchange accounts and how to get help with the platform.",
   ],
   "/status": [

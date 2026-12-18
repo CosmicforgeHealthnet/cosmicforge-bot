@@ -14,6 +14,7 @@ const product = [
 const resources = [
   ["Resource library", "/resources"],
   ["Paper trading guide", "/guides/paper-trading"],
+  ["Futures fee calculator", "/tools/futures-fee-calculator"],
   ["FAQ", "/faq"],
   ["Platform status", "/status"],
   ["Support", "/dashboard/support"],

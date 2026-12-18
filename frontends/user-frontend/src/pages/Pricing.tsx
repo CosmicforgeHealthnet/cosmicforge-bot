@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Check } from "lucide-react";
 import { api } from "@/api/public";
 import { useMarketing } from "@/context/MarketingContext";
@@ -130,6 +130,21 @@ export default function Pricing() {
       </p>
       <Plans />
       <div className="reading">
+        <h2>What does a bot cost to run?</h2>
+        <p>
+          A platform subscription covers access to software. Exchange fees
+          depend on each fill. Funding on a perpetual contract can be a cost or
+          a credit. Compare these separately so that a monthly plan price never
+          stands in for the full cost of trading.
+        </p>
+        <p>
+          For example, 20 simulated round trips at 1.20 USDT each would add 24
+          USDT in execution costs before funding or subscription charges.{" "}
+          <Link to="/tools/futures-fee-calculator">
+            Change the example in the fee calculator
+          </Link>
+          .
+        </p>
         <h2>Which limits matter?</h2>
         <p>
           Count the bot profiles you want to configure and the exchange accounts
