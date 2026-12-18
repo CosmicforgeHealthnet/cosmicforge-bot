@@ -20,7 +20,13 @@ assert ports == {
 }, ports
 assert set(services) == {"postgres", "migrate", "bot-api", "bot-trading", "user-backend",
                          "admin-backend", "healthcheck", "ops-tick"}
-for service in ("bot-trading", "bot-api", "user-backend", "admin-backend", "ops-tick"):
+for name, spec in services.items():
+    if name != "postgres":
+        assert 0 < float(spec["cpus"]) <= 2 and spec["mem_limit"] and spec["pids_limit"] > 0
+    assert spec["restart"] == ("no" if name == "migrate" else "unless-stopped")
+assert services["bot-api"]["deploy"]["replicas"] == 2
+assert services["bot-trading"]["deploy"]["replicas"] == 1
+for service in ("migrate", "bot-trading", "bot-api", "user-backend", "admin-backend", "ops-tick"):
     env = services[service]["environment"]
     assert env["APP_ENV"] == "PRODUCTION"
     assert env["BROKER_MUTATIONS_DISABLED"] == "true"

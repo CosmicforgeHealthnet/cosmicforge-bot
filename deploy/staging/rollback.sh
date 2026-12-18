@@ -51,6 +51,10 @@ if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$TARGET"; then
   record_result rollback REFUSED_BASELINE compat "${CURRENT:-unknown}" "$TARGET" "${CURRENT:-unknown}"
   FINISHED=1; exit 2
 fi
+if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+  # Do not begin an image rollback with an incomplete retained image set.
+  "$DOCKER" image inspect "cosmicforge/user-backend:$TARGET" "cosmicforge/admin-backend:$TARGET" >/dev/null
+fi
 "$DOCKER" image inspect "cosmicforge/bot-backend:$TARGET" >/dev/null
 if ! schema_compatible "$TARGET"; then
   echo "REFUSED: $TARGET cannot run on the current schema. Use restore.sh with the pre-deploy backup."

@@ -21,8 +21,11 @@ REQUIRED_JOBS = {
 }
 
 
-def check_run(run, jobs, revision, attempt):
-    if (run["path"] != ".github/workflows/ci.yml" or run["event"] not in {"push", "workflow_dispatch"}
+def check_run(run, jobs, revision, attempt, run_id):
+    if (run["id"] != run_id or run["status"] != "in_progress"
+            or run["repository"]["full_name"] != REPO
+            or any(job["run_id"] != run_id or job["head_sha"] != revision for job in jobs)
+            or run["path"] != ".github/workflows/ci.yml" or run["event"] not in {"push", "workflow_dispatch"}
             or run["head_branch"] != "main" or run["head_sha"] != revision
             or run["run_attempt"] != attempt or (run.get("head_repository") or {}).get("full_name") != REPO):
         raise ValueError("the Actions run does not match the main CI request")
@@ -51,7 +54,7 @@ def main():
     # earlier attempts when GitHub is asked to rerun failed jobs only.
     with urlopen(Request(url + "/jobs?filter=latest&per_page=100", headers=headers), timeout=15) as result:
         jobs = json.load(result)["jobs"]
-    check_run(run, jobs, revision, int(attempt))
+    check_run(run, jobs, revision, int(attempt), int(run_id))
     print(f"Verified the required CI jobs for {revision} in run {run_id}, attempt {attempt}")
 
 

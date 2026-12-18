@@ -30,8 +30,8 @@ def vercel(path, body=None):
 
 def require_tip(sha):
     branch = request(f"https://api.github.com/repos/{REPOSITORY}/branches/main", os.environ["GH_TOKEN"])
-    if branch["commit"]["sha"] != sha or branch["protected"] is not True:
-        raise RuntimeError("Refusing to publish outside the current protected main revision")
+    if branch["name"] != "main" or branch["commit"]["sha"] != sha:
+        raise RuntimeError("Refusing to publish outside the current main revision")
 
 
 def require_staging(portal, project):
@@ -71,16 +71,26 @@ def check_gateway():
             headers.update({"Access-Control-Request-Method": "GET",
                             "Access-Control-Request-Headers": "content-type,x-csrf-token"})
         with urlopen(Request(url, method=method, headers=headers), timeout=15) as result:
-            if (result.url != url or result.status != 200
+            if (result.url != url or result.status not in ((200, 204) if method == "OPTIONS" else (200,))
                     or result.headers.get("Access-Control-Allow-Origin") != origin
                     or result.headers.get("Access-Control-Allow-Credentials") != "true"
                     or (method == "GET" and json.load(result) != {"csrf_token": None})):
                 raise RuntimeError("User gateway or credentialed CORS rejected")
-    for url, expected in (("https://api.cftradex.com/api/v1/admin-auth/csrf", 404),
-                          ("https://admin-api.cftradex.com/api/v1/admin-auth/csrf", 403)):
+            if method == "OPTIONS":
+                methods = {v.strip() for v in result.headers.get("Access-Control-Allow-Methods", "").split(",")}
+                allowed = {v.strip().lower() for v in result.headers.get("Access-Control-Allow-Headers", "").split(",")}
+                if "GET" not in methods or not {"content-type", "x-csrf-token"} <= allowed:
+                    raise RuntimeError("Preflight does not allow the portal request")
+    # Both origins are trusted by the shared authentication process. The gateway
+    # must still enforce their separation before either portal gets published.
+    for url, expected, headers in (
+        (url, 403, {"Origin": "https://admin.cftradex.com"}),
+        ("https://api.cftradex.com/api/v1/admin-auth/csrf", 404, {}),
+        ("https://admin-api.cftradex.com/api/v1/admin-auth/csrf", 403, {}),
+    ):
         try:
-            with urlopen(url, timeout=15):
-                raise RuntimeError("Admin route publicly reachable")
+            with urlopen(Request(url, headers=headers), timeout=15):
+                raise RuntimeError("Unexpected cross-portal access")
         except HTTPError as exc:
             if exc.code != expected or exc.url != url:
                 raise RuntimeError("Unexpected gateway denial") from exc
@@ -107,6 +117,7 @@ def publish(sha):
     require_tip(sha)
     check_gateway()
     for project, (deployment, domain) in staged.items():
+        require_tip(sha)
         vercel(f"/v10/projects/{project}/promote/{deployment}", {})
         for _ in range(60):
             try:

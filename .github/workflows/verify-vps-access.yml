@@ -1,0 +1,38 @@
+name: Verify restricted VPS access
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verify:
+    if: github.repository == 'CosmicforgeHealthnet/cosmicforge-bot' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: vps-production
+    timeout-minutes: 3
+    steps:
+      - name: Authenticate without queuing a release
+        env:
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VPS_HOST" == 77.216.185.254 ]]
+          : "${VPS_DEPLOY_KEY:?}" "${VPS_KNOWN_HOSTS:?}"
+          umask 077
+          dir="$(mktemp -d "$RUNNER_TEMP/cf-check.XXXXXXXX")"
+          trap 'rm -rf -- "$dir"' EXIT
+          printf '%s\n' "$VPS_DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$dir/known_hosts"
+          unset VPS_DEPLOY_KEY VPS_KNOWN_HOSTS
+          target=(ssh -nT -F /dev/null -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$dir/known_hosts"
+            -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 "cfdeploy@$VPS_HOST")
+          response="$("${target[@]}" verify-access)"
+          [[ "$response" == cfdeploy-restricted-v1 ]]
+          rc=0
+          "${target[@]}" true >/dev/null || rc=$?
+          [[ "$rc" == 2 ]]
+          echo 'Pinned host and restricted cfdeploy authentication verified. No release requested.'
