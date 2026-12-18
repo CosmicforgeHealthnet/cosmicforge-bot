@@ -260,4 +260,3 @@ every admin can kill-switch, flatten, approve governance promotions, grant plans
   incompatible-sizing bots, legacy path), CUST-09/10 (admin visibility to support customers) and CUST-08.
   Note: per spread_gate.py:51-53 every production MARKET entry is refused unless an L-08 record is approved, so a
   DEMO bot will evaluate but not trade without that operator action (consistent with bot_a8117dc719fc's history).
-

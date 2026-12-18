@@ -372,4 +372,3 @@ Branch-cert claims checked:
 | Production-host testing | **NOT VERIFIED / BLOCKED** | No host run evidence (EXT-STG-01); no VPS access in this audit. |
 | Public customer trading | **BLOCKED** | No certified strategy; L-08 policy expired; no pen test; legal/eligibility not enforced; billing/KYC external; no on-call. |
 | Release level D (real money) | **BLOCKED** | LIVE disabled by 7 independent layers (env flag, startup refusal, two-key build with empty allowlist, transport, 17-condition go-live gate, M6 cap, LIVE certification refused). No live-release artifact, no LIVE certification, no live-certified strategy, no production-host evidence. These are correct engineering blocks, plus owner/external dependencies. |
-

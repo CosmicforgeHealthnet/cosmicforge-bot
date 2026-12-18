@@ -220,4 +220,3 @@ Auditor area: DATA (prefix DATA). Repo at origin/main 649080b. Branch origin/ccr
     - No historical depth, spread, liquidation or long OI data, and no point-in-time filters, so cost and slippage cannot be calibrated.
     - No Bybit or BingX datasets. The BingX acquisition bug is fixed only on the branch (DATA-01), and Binance OI history is truncated (DATA-11).
     - No licensing record (DATA-14).
-

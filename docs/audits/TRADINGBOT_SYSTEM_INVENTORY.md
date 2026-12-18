@@ -316,4 +316,3 @@ Flows (L5):
   depends on `PLATFORM_DATABASE_URL`, which main's deployment guide never configures — so on main every CATI-boundary
   entry is refused (ARCH-01, fixed on branch only), while the portfolio tail does not consult those gates at all
   (ARCH-02).
-

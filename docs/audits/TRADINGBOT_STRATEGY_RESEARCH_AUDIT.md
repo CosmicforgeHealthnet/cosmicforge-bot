@@ -330,4 +330,3 @@ The grant in TRADINGBOT_DEMO_ACTIVATION_REPORT.md (l.13, 62-82, 132-140):
     archive.
   - Missing: 5m data (it caused H-005/H-006), measured cost calibration, retained hourly runtime history, and
     any FX/TradFi strategy dataset.
-

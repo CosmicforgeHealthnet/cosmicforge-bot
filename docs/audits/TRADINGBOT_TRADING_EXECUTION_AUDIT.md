@@ -447,4 +447,3 @@ Unverified Binance operations: post-only, leverage above 1, hedge mode, multiple
   - Hard risk is enforced at the final boundary in three layers (boundary, executor permit, production transport permit).
   - Daily, weekly and monthly loss limits, leverage, margin, liquidation distance, slippage and the kill switch are implemented on both tails (L5/L4).
   - Gaps: two duplicated engines, no correlation control in the portfolio tail, a transport gate that is a no-op outside PRODUCTION, the raw bypass script, and risk-reducing actions stranded by the switch on main.
-
