@@ -55,16 +55,44 @@ vps_accepted() {
   grep -Fxq -- "$1" "$STATE/vps-accepted-tags" 2>/dev/null
 }
 
+# Optional root-created per-attempt file. Actions receives only a fixed code,
+# while the detailed transcript and journal stay on the host.
+release_diagnostic() {
+  local report="${CFTRADEX_RELEASE_DIAGNOSTIC_FILE:-}"
+  if [[ -n "$report" && -f "$report" && ! -L "$report" ]]; then
+    printf '%s\n' "$1" > "$report" || :
+  fi
+}
+
+venue_review_refused() {
+  release_diagnostic "$1"
+  printf 'Venue review refused (%s). Verify independent venue protection again.\n' "$1"
+}
+
 require_venue_review() {
   local proof="$STATE/venue-review" from to outcome checked extra now
-  [ -f "$proof" ] && [ ! -L "$proof" ] && [ "$(stat -c '%u:%a' "$proof")" = 0:600 ] ||
-    { echo "Missing root-only venue review for first acceptance"; return 1; }
-  read -r from to outcome checked extra < "$proof" || return 1
+  if ! [[ -f "$proof" && ! -L "$proof" ]] || [ "$(stat -c '%u:%a' "$proof")" != 0:600 ]; then
+    venue_review_refused VENUE_REVIEW_MISSING_OR_UNSAFE
+    return 1
+  fi
+  if ! read -r from to outcome checked extra < "$proof" ||
+      ! [[ -z "$extra" && "$outcome" =~ ^(NO_EXPOSURE|VENUE_PROTECTED)$ && "$checked" =~ ^[1-9][0-9]{9}$ ]]; then
+    venue_review_refused VENUE_REVIEW_INVALID
+    return 1
+  fi
+  if [[ "$from" != "$1" || "$to" != "$2" ]]; then
+    venue_review_refused VENUE_REVIEW_REVISION_MISMATCH
+    return 1
+  fi
   now="$(date -u +%s)"
-  [[ "$from" = "$1" && "$to" = "$2" && -z "$extra" &&
-      "$outcome" =~ ^(NO_EXPOSURE|VENUE_PROTECTED)$ && "$checked" =~ ^[1-9][0-9]{9}$ ]] &&
-    (( checked <= now && now - checked <= 3600 )) ||
-    { echo "Stale or mismatched venue review. Verify independent protection again."; return 1; }
+  if (( checked > now )); then
+    venue_review_refused VENUE_REVIEW_FUTURE_TIMESTAMP
+    return 1
+  fi
+  if (( now - checked > 3600 )); then
+    venue_review_refused VENUE_REVIEW_EXPIRED
+    return 1
+  fi
 }
 
 stop_vps_release() {
@@ -128,8 +156,9 @@ write_state() {
 vps_require_current_main() {
   local tip
   tip="$(/usr/sbin/runuser -u cftrading -- /usr/bin/git -C /opt/cosmicforge-trading/repo \
-    ls-remote --exit-code git@github.com:CosmicforgeHealthnet/cosmicforge-bot.git refs/heads/main)" || return 1
-  [[ "$tip" == "$1"$'\t'refs/heads/main ]] || { echo "Refused: $1 is no longer the main tip"; return 1; }
+    ls-remote --exit-code git@github.com:CosmicforgeHealthnet/cosmicforge-bot.git refs/heads/main)" ||
+    { release_diagnostic MAIN_LOOKUP_FAILED; return 1; }
+  [[ "$tip" == "$1"$'\t'refs/heads/main ]] || { release_diagnostic MAIN_REVISION_MISMATCH; echo "Refused: $1 is no longer the main tip"; return 1; }
 }
 
 acquire_lock() {  # one deploy / rollback / restore at a time; deploy.sh hands its lock to the rollback it runs

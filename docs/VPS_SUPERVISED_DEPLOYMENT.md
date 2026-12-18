@@ -355,7 +355,9 @@ mv -T "$review" "$state/venue-review"
 
 ## 8. Start the first release from PowerShell
 
-Confirm the eight green checks, main-only environment, matched image controls, free disk for builds and backups, fresh venue evidence and healthy existing database. Prevent conflicting main pushes during this one-time transition. The VPS checks the venue record both on entry and before swapping. CI and builds may exceed an hour. Recheck the read-only venue records near the end of CI and repeat step 7 only if the exposure remains protected and no host deploy lock exists. A stale record must fail closed.
+Confirm the eight green checks, main-only environment, matched image controls, free disk for builds and backups, fresh venue evidence and healthy existing database. Keep main on the tested revision while the release is active. The VPS checks the record at startup, before database work and immediately before the swap.
+
+If the CI jobs already passed and only the deployment job failed, retain the exact main revision and rerun that job only. Use its job ID and `gh run rerun <run-id> --job <job-id>`. Recheck venue exposure immediately before recording a fresh decision for the actual serving revision and exact target. A different target requires a new venue review even if the old record is younger than an hour. If the record expires before the swap, let the release fail closed. Wait for the unit and lock to clear, repeat the venue review and retry the deployment job. Never retimestamp an earlier decision.
 
 ```powershell
 if ($Probe.total_count -ne 1 -or $Probe.jobs[0].conclusion -ne 'success' -or
@@ -616,6 +618,8 @@ bash /usr/local/lib/cosmicforge-trading/staging/rollback.sh "$target"
 ```
 
 The first failed cutover has no supervised rollback target. In that case the launcher stops the application stack and retains the database, backups, images and history. DEMO activation remains separate from this work. LIVE submission stays closed.
+
+After installing the reviewed launcher bundle for this revision, a failed release returns one `CFTRADEX_RELEASE_DIAGNOSTIC` code in the Actions deployment step. `VENUE_REVIEW_REVISION_MISMATCH` identifies a different serving-to-target pair. `VENUE_REVIEW_EXPIRED` identifies a review older than one hour. `MAIN_REVISION_MISMATCH` identifies a superseded commit. `HOST_BUNDLE` identifies failure while checking the reviewed host files. The code names the last check or known outcome and does not replace the operator's journal or acceptance verdict. Raw logs remain root-only. The launcher retains its original exit status and restricted SSH command.
 
 Inspect `last_result.json`, `history.jsonl`, `rollback-mode`, `drain-*.jsonl`, `verdict-*.json` and `health-check-*.json` under the root-only deployment state. Check the host unit with `systemctl status "cosmicforge-release-$revision.service"` while active and `journalctl -u "cosmicforge-release-$revision.service" --no-pager -n 100` on the host. Do not share raw logs. Preserve backups, old images, volumes, the SQLite runtime database and the revocation anchor. A later failed swap automatically tries the previous supervised, schema-compatible image set. A stale release, missing prerequisites or incompatible upgrade must stop before swapping. Treat `REJECTED_NO_SAFE_BASELINE` and `ROLLBACK_FAILED` as incidents. Do not restart the old unsealed process. Investigate and deploy a corrected tested descendant.
 

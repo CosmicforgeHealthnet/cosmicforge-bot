@@ -644,26 +644,34 @@ def test_vps_acceptance_needs_authenticated_emergency_route_and_explicit_account
 
 
 @needs_bash
-def test_venue_review_tied_to_transition_and_expires(tmp_path):
-    env = dict(os.environ, DEPLOY_STATE_DIR=str(tmp_path), DEPLOY_BACKUP_DIR=str(tmp_path / "backups"))
+@pytest.mark.parametrize(("review", "mode", "expected"), [
+    ("old new NO_EXPOSURE 1800000000", "0:600", ""),
+    ("old new VENUE_PROTECTED 1799996400", "0:600", ""),
+    (None, "0:600", "VENUE_REVIEW_MISSING_OR_UNSAFE"),
+    ("old new NO_EXPOSURE 1800000000", "1000:600", "VENUE_REVIEW_MISSING_OR_UNSAFE"),
+    ("old other NO_EXPOSURE 1800000000", "0:600", "VENUE_REVIEW_REVISION_MISMATCH"),
+    ("other new NO_EXPOSURE 1800000000", "0:600", "VENUE_REVIEW_REVISION_MISMATCH"),
+    ("old new UNKNOWN 1800000000", "0:600", "VENUE_REVIEW_INVALID"),
+    ("old new VENUE_PROTECTED 1800000001", "0:600", "VENUE_REVIEW_FUTURE_TIMESTAMP"),
+    ("old new VENUE_PROTECTED 1799996399", "0:600", "VENUE_REVIEW_EXPIRED"),
+])
+def test_venue_review_tied_to_transition_and_expires(tmp_path, review, mode, expected):
+    report = tmp_path / "report"
+    report.touch()
+    env = dict(os.environ, DEPLOY_STATE_DIR=str(tmp_path), DEPLOY_BACKUP_DIR=str(tmp_path / "backups"),
+               CFTRADEX_RELEASE_DIAGNOSTIC_FILE=str(report), REVIEW_MODE=mode)
     script = """
         set -eu
         source "$1"
         # Model the root-only review file under an unprivileged test runner.
-        stat() { echo "${REVIEW_MODE:-0:600}"; }
+        stat() { echo "$REVIEW_MODE"; }
         date() { echo 1800000000; }
         require_venue_review old new
     """
-
-    def allowed(record, mode="0:600"):
-        (tmp_path / "venue-review").write_text(record + "\n")
-        return subprocess.run([BASH, "-c", script, "_", _posix(STAGING / "lib.sh")],
-                              env={**env, "REVIEW_MODE": mode}, timeout=20).returncode == 0
-
-    assert allowed("old new NO_EXPOSURE 1800000000")
-    assert allowed("old new VENUE_PROTECTED 1799999900")
-    assert not allowed("old new NO_EXPOSURE 1800000000", "1000:600")
-    assert not allowed("old other NO_EXPOSURE 1800000000")
-    assert not allowed("old new UNKNOWN 1800000000")
-    assert not allowed("old new VENUE_PROTECTED 1800000001")
-    assert not allowed("old new VENUE_PROTECTED 1799996399")
+    if review is not None:
+        (tmp_path / "venue-review").write_text(review + "\n")
+    result = subprocess.run([BASH, "-c", script, "_", _posix(STAGING / "lib.sh")],
+                            env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode == bool(expected)
+    assert report.read_text().strip() == expected
+    assert "1800000000" not in result.stdout

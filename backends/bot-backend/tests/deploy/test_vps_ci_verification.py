@@ -1,5 +1,7 @@
 """A key holder needs CI evidence for the same repository, ref, run and SHA."""
 import importlib.util
+import os
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -105,6 +107,37 @@ def test_forced_ssh_handshake_rejects_shell_and_unknown_commands(command):
         assert (result.returncode, result.stdout.strip()) == (0, "cfdeploy-restricted-v1")
     else:
         assert (result.returncode, result.stdout) == (2, "")
+
+
+@pytest.mark.parametrize(("code", "exit_status", "expected"), [
+    ("VENUE_REVIEW_REVISION_MISMATCH", 1, "VENUE_REVIEW_REVISION_MISMATCH"),
+    ("VENUE_REVIEW_EXPIRED", 10, "VENUE_REVIEW_EXPIRED"),
+    ("PRIVATE_HOST_PAYLOAD", 1, "UNKNOWN_HOST_FAILURE"),
+    ("", 1, "UNKNOWN_HOST_FAILURE"),
+    ("FINAL_HEALTH", 0, ""),
+])
+def test_release_queue_reports_only_allowlisted_failure_codes(tmp_path, code, exit_status, expected):
+    systemd = tmp_path / "mock-systemd"
+    systemd.write_text("""#!/bin/bash
+set -eu
+for arg in "$@"; do
+  case "$arg" in --setenv=CFTRADEX_RELEASE_DIAGNOSTIC_FILE=*) report="${arg#*=*=}";; esac
+done
+[[ "$(stat -c %a "$(dirname "$report")")" == 700 ]]
+[[ "$(stat -c %a "$report")" == 600 ]]
+printf '%s\n' "$MOCK_DIAGNOSTIC" > "$report"
+exit "$MOCK_STATUS"
+""")
+    systemd.chmod(0o700)
+    queue = MODULE.with_name("queue-release.sh").read_text()
+    queue = queue.replace("/usr/bin/systemd-run", shlex.quote(str(systemd)))
+    queue = queue.replace("/run/cftradex-release.XXXXXXXX", shlex.quote(str(tmp_path / "attempt.XXXXXXXX")))
+    result = subprocess.run(["bash", "-c", queue], input="a" * 40 + " 123 2\n",
+                            env={**os.environ, "MOCK_DIAGNOSTIC": code, "MOCK_STATUS": str(exit_status)},
+                            capture_output=True, text=True, timeout=20)
+    assert result.returncode == exit_status
+    assert result.stdout == (f"CFTRADEX_RELEASE_DIAGNOSTIC={expected}\n" if expected else "")
+    assert not list(tmp_path.glob("attempt.*"))
 
 
 @pytest.mark.parametrize("fault", [None, "missing_origin", "missing_header", "wrong_origin_allowed",

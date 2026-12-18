@@ -43,15 +43,18 @@ acquire_lock "deploy $NEW_TAG"
 PREV_TAG="$(cat "$STATE/current_tag" 2>/dev/null || echo none)"
 if ! valid_tag "$PREV_TAG"; then echo "Invalid current_tag"; release_lock; exit 2; fi
 PHASE=preflight
+release_diagnostic DEPLOY_PREFLIGHT
 FINISHED=0
 
 reject_release() {  # the release failed after the swap began: back to the release it replaced
   local why="$1" rc=0 serving
   if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$PREV_TAG"; then
     if stop_vps_release "$NEW_TAG"; then
+      release_diagnostic REJECTED_NO_SAFE_BASELINE
       record_result deploy REJECTED_NO_SAFE_BASELINE "$PHASE" "$PREV_TAG" "$NEW_TAG" none "$why; verdict $LAST_VERDICT"
       return 13
     fi
+    release_diagnostic ROLLBACK_FAILED
     record_result deploy ROLLBACK_FAILED "$PHASE" "$PREV_TAG" "$NEW_TAG" unknown "$why; application shutdown failed"
     return 12
   fi
@@ -64,6 +67,7 @@ reject_release() {  # the release failed after the swap began: back to the relea
   DEPLOY_READY_TIMEOUT_S="${DEPLOY_ROLLBACK_READY_TIMEOUT_S:-$READY_TIMEOUT_S}" ROLLBACK_FROM_TAG="$NEW_TAG" \
     bash "$STAGING_DIR/rollback.sh" "$PREV_TAG" || rc=$?
   if [ "$rc" -eq 0 ]; then
+    release_diagnostic ROLLED_BACK
     record_result deploy ROLLED_BACK "$PHASE" "$PREV_TAG" "$NEW_TAG" "$PREV_TAG" "$why; verdict $LAST_VERDICT"
     return 11
   fi
@@ -75,6 +79,7 @@ reject_release() {  # the release failed after the swap began: back to the relea
   if [ "${DEPLOY_VPS:-0}" = 1 ]; then
     if stop_vps_release "$NEW_TAG"; then serving=none; else serving=unknown; fi
   fi
+  release_diagnostic ROLLBACK_FAILED
   record_result deploy ROLLBACK_FAILED "$PHASE" "$PREV_TAG" "$NEW_TAG" "$serving" "$why; rollback exit $rc"
   return 12
 }
@@ -129,10 +134,12 @@ if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$PREV_TAG"; then
   require_venue_review "$PREV_TAG" "$NEW_TAG"
 fi
 PHASE=database
+release_diagnostic DATABASE_READY
 wait_database_ready "$NEW_TAG"
 
 # 3. backup (restore point)
 PHASE=backup
+release_diagnostic BACKUP
 backup_id="$STAMP"
 if [ "${DEPLOY_VPS:-0}" = 1 ]; then backup_id="$RUN_ID"; fi
 compose_at "$NEW_TAG" exec -T postgres pg_dump -U cosmicforge -Fc cosmicforge > "$BACKUPS/platform-$backup_id.dump"
@@ -152,6 +159,7 @@ fi
 
 # 4. migrate with the new image
 PHASE=migrate
+release_diagnostic MIGRATION
 if [ "${DEPLOY_VPS:-0}" = 1 ]; then
   [ "$PREV_TAG" != none ] || { echo "Existing deployment state is required"; exit 2; }
   schema_compatible "$PREV_TAG"
@@ -163,6 +171,7 @@ run_migration "$NEW_TAG"
 
 # 5. can the previous image still run on this schema?
 PHASE=compat
+release_diagnostic SCHEMA_COMPATIBILITY
 if [ "${DEPLOY_VPS:-0}" = 1 ]; then schema_compatible "$NEW_TAG"; fi
 if [ "$PREV_TAG" != none ]; then
   if schema_compatible "$PREV_TAG"; then
@@ -179,6 +188,7 @@ fi
 
 # 6. API tier
 PHASE=api
+release_diagnostic API_SWITCH
 drained=
 if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$PREV_TAG"; then
   stop_trading_service "$NEW_TAG" bot-trading "$PREV_TAG"
@@ -189,17 +199,20 @@ compose_at "$NEW_TAG" up -d --no-deps "${API_SERVICES[@]}"
 
 # 7 + 8. trading processes, one at a time, each through the release gate; then the health check
 PHASE=trading
+release_diagnostic ENGINE_ACCEPTANCE
 if ! roll_trading "$NEW_TAG" "$PREV_TAG" "$drained"; then
   FINISHED=1; code=0
   reject_release "release gate refused $NEW_TAG" || code=$?
   exit "$code"
 fi
 PHASE=verify
+release_diagnostic FINAL_HEALTH
 if ! strict_health_check "$NEW_TAG"; then
   FINISHED=1; code=0
   reject_release "post-deploy health check failed" || code=$?
   exit "$code"
 fi
+release_diagnostic WRITE_ACCEPTANCE
 if [ "$PREV_TAG" != "$NEW_TAG" ]; then write_state previous_tag "$PREV_TAG"; fi
 write_state current_tag "$NEW_TAG"
 if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$NEW_TAG"; then
