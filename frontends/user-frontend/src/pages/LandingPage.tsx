@@ -1,4 +1,4 @@
-import {accountUrl} from "@/site/destinations";
+import { accountUrl } from "@/site/destinations";
 import { Link } from "react-router-dom";
 import { ArrowRight, ChevronDown, Activity } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -24,17 +24,17 @@ export default function LandingPage() {
         <div className="intro">
           <div className="tag">
             <Activity size={16} />
-            Automated trading platform
+            CF TradeX
           </div>
           <h1>
-            Intelligent Automation.
+            Crypto futures bots.
             <br />
-            <em>Precision Trading.</em>
+            <em>Demo first.</em>
           </h1>
           <p>
             {typeof subtitle === "string" && subtitle.trim()
               ? subtitle
-              : "Connect supported brokers, deploy automated trading systems and manage your trading activity through one intelligent platform."}
+              : "Explore a Binance Futures demo, follow each signal through its risk checks and compare simulated orders with the fills you receive."}
           </p>
           <div className="actions">
             <Link
@@ -100,6 +100,11 @@ export default function LandingPage() {
           simulations are reported separately. Past performance cannot predict
           future results.
         </p>
+        <p>
+          <Link className="inlineLink" to="/guides/backtesting">
+            How to check a bot backtest
+          </Link>
+        </p>
         <Link className="inlineLink" to="/track-record">
           View performance and methodology →
         </Link>
@@ -108,6 +113,9 @@ export default function LandingPage() {
         <div className="kicker">Pricing</div>
         <h2>Plans and account limits</h2>
         <Plans />
+        <Link className="inlineLink" to="/tools/futures-fee-calculator">
+          Estimate futures fees and slippage →
+        </Link>
       </section>
       <section className="wrap blockSection">
         <div className="kicker">FAQ</div>

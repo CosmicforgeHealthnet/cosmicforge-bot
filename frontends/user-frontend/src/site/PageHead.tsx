@@ -13,7 +13,10 @@ export function PageHead() {
       )
       .forEach((node) => node.remove());
     const robots = head.querySelector("meta[name=robots]");
-    if (!pages[pathname]) {
+    if (
+      import.meta.env.VITE_CF_TARGET === "portal" ||
+      !Object.prototype.hasOwnProperty.call(pages, pathname)
+    ) {
       robots?.setAttribute("content", "noindex");
       document.title = "CF TradeX | Account";
       return;

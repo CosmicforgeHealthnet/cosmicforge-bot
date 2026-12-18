@@ -1,3 +1,4 @@
+import { CostCalculator } from "./CostCalculator";
 import { accountUrl } from "@/site/destinations";
 import { Link } from "react-router-dom";
 import {
@@ -161,6 +162,32 @@ const articles: Record<string, string[][]> = {
       "Live orders use real funds and can incur losses, funding charges and liquidation. Verify permissions, effective leverage and open orders independently. Never infer live access or expected returns from demo results.",
     ],
   ],
+  "/guides/backtesting": [
+    [
+      "Start with a rule you can reproduce",
+      "A backtest replays decisions against historical prices. Write down the instrument, candle interval, time zone, signal rule, order type and exit rule before reviewing the result. A chart alone cannot show whether two runs used the same inputs.",
+    ],
+    [
+      "Could the order have happened at that price?",
+      "Imagine a bot that waits for a one-minute candle to finish above its opening price. It can only know that condition after the candle closes. A report that buys at the opening price of that same candle uses information from the future. Compare the signal timestamp with the first price the simulation allowed it to use.",
+    ],
+    [
+      "Keep a period the strategy has never seen",
+      "For a six-month example, develop the rule on months one through four, choose settings using month five and reserve month six for a single evaluation. Save the settings before opening that final report. If you change them after seeing the result, label the period as part of development and reserve new data for another test.",
+    ],
+    [
+      "Work through the costs",
+      "Suppose a fictional test earns 18 USDT before costs on 20 completed round trips. Each side trades 1,000 USDT. At an assumed 0.04% fee per side, the fees total 16 USDT. Two basis points of adverse slippage on each side add 8 USDT. That leaves a loss of 6 USDT before funding. Use your own inputs and avoid charging the same costs twice.",
+    ],
+    [
+      "Look at the worst stretch",
+      "If simulated equity rises to 1,250 USDT and then falls to 1,000 USDT, the drop from the peak is 250 divided by 1,250, or 20%. Scan every peak and subsequent trough to find the largest drawdown. Record whether the report includes open positions, since a closed-trades-only curve can hide losses between exits.",
+    ],
+    [
+      "Record what would change your conclusion",
+      "Repeat the run with a slower fill assumption or a different period, changing one input at a time. Record rejected orders, gaps in price data and missing funding charges next to the result. A historical simulation gives no assurance of future performance. The figures here are arithmetic examples, with no CF TradeX returns implied.",
+    ],
+  ],
   "/about": [
     [
       "Our product",
@@ -176,6 +203,19 @@ const articles: Record<string, string[][]> = {
     ],
   ],
 };
+const worksheet =
+  "data:text/csv;charset=utf-8," +
+  encodeURIComponent(
+    [
+      "Run label,Instrument,Interval,Rule version,Start UTC,End UTC,Assumed fill timing,Round trips,Gross USDT,Fees USDT,Slippage USDT,Funding paid less received USDT,Net USDT,Peak to trough drawdown %,Missing observations,Notes",
+      ...[
+        "Development",
+        "Validation",
+        "Unseen test",
+        "Slippage sensitivity",
+      ].map((label) => label + ",".repeat(15)),
+    ].join("\r\n"),
+  );
 const titles: Record<string, string> = {
   "/markets": "Markets and brokers",
   "/faq": "Frequently asked questions",
@@ -187,9 +227,16 @@ export function Information({ path }: { path: string }) {
   const [title, description] = pages[path];
   return (
     <section className="wrap blockSection">
-      <div className="kicker">CF TradeX</div>
+      {path.startsWith("/guides/") || path.startsWith("/tools/") ? (
+        <nav className="guide-nav" aria-label="Breadcrumb">
+          <Link to="/">CF TradeX</Link> / <Link to="/resources">Resources</Link>
+        </nav>
+      ) : (
+        <div className="kicker">CF TradeX</div>
+      )}
       <h1>{titles[path] || title}</h1>
       <p>{description}</p>
+      {path === "/tools/futures-fee-calculator" && <CostCalculator />}
       {path === "/technology" && (
         <>
           <Pipeline />
@@ -265,6 +312,8 @@ export function Information({ path }: { path: string }) {
         <div className="tiles">
           {[
             "/guides/paper-trading",
+            "/guides/backtesting",
+            "/tools/futures-fee-calculator",
             "/brokers/binance",
             "/technology",
             "/faq",
@@ -287,6 +336,86 @@ export function Information({ path }: { path: string }) {
               <p>{text}</p>
             </section>
           ))}
+          {path === "/guides/paper-trading" && (
+            <>
+              <h2>Follow one simulated order</h2>
+              <p>
+                Imagine a signal at 10:00 UTC for two virtual units. A paper
+                simulator might mark both filled immediately. An exchange demo
+                could acknowledge the order, fill one unit and leave the other
+                open. If the bot records two filled units, its position is now
+                different from the demo account. Compare the submitted size,
+                cumulative filled size and remaining order before running
+                another test.
+              </p>
+              <h2>What to log during a demo</h2>
+              <p>
+                Record the environment, UTC time, instrument, expected action,
+                observed status and reason for any rejection. Keep credentials
+                and account identifiers out of the log. When you pause the bot,
+                check the demo account separately for resting orders and
+                positions. A pause alone does not establish that the account is
+                flat.
+              </p>
+              <p>
+                <Link to="/brokers/binance">
+                  Review the Binance Futures demo checklist
+                </Link>{" "}
+                or{" "}
+                <Link to="/guides/backtesting">
+                  check a historical simulation
+                </Link>
+                .
+              </p>
+            </>
+          )}
+          {path === "/brokers/binance" && (
+            <>
+              <h2>Why did the demo accept a connection but send no order?</h2>
+              <p>
+                A successful balance check only demonstrates read access. First
+                match the selected environment to the demo account. Then compare
+                the symbol and time in the activity feed with the exchange order
+                history. If a risk check rejected the signal before submission,
+                there may be no exchange order to find.
+              </p>
+              <p>
+                For a submitted order with an uncertain response, reconcile its
+                status before trying again. A timeout alone cannot tell you
+                whether the exchange accepted it. Do not switch to a live key to
+                troubleshoot a demo.
+              </p>
+              <p>
+                <Link to="/guides/paper-trading">
+                  See how to reconcile a partial fill
+                </Link>
+                .
+              </p>
+            </>
+          )}
+          {path === "/guides/backtesting" && (
+            <>
+              <p>
+                <a download="CF-TradeX-backtest-review.csv" href={worksheet}>
+                  Download the blank backtest review worksheet (CSV)
+                </a>
+              </p>
+              <p>
+                Further reading:{" "}
+                <a href="https://www.nfa.futures.org/rulebooksql/rules.aspx?RuleID=9025&amp;Section=9">
+                  NFA discussion of hypothetical results
+                </a>
+                .
+              </p>
+              <p>
+                <Link to="/tools/futures-fee-calculator">
+                  Recalculate the execution costs
+                </Link>{" "}
+                ·{" "}
+                <Link to="/track-record">Read the performance methodology</Link>
+              </p>
+            </>
+          )}
           <Link
             to={
               path === "/about"

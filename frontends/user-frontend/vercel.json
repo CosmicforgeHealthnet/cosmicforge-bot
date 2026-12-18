@@ -58,6 +58,11 @@
       "permanent": true
     },
     {
+      "source": "/tools/:path*",
+      "destination": "https://cftradex.com/tools/:path*",
+      "permanent": true
+    },
+    {
       "source": "/guides/:path*",
       "destination": "https://cftradex.com/guides/:path*",
       "permanent": true
