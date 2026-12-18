@@ -104,6 +104,9 @@ if (db.scheme, db.hostname, db.port or 5432, db.path) not in {
 }:
     raise SystemExit("PLATFORM_DATABASE_URL must target the existing Compose PostgreSQL database")
 '
+# The runner may have been canceled during the build. Revalidate before
+# authorizing database work. The existing deploy script owns recovery once started.
+"$PY" "$VPS_LIB/vps/verify-ci.py" "$@"
 # Catch runs superseded while an image was building.
 vps_require_current_main "$revision"
 write_state vps-last-requested-revision "$revision"

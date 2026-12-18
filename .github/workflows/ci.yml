@@ -423,7 +423,7 @@ jobs:
     - containers
     # GitHub Free private repositories cannot enforce branch protection. The VPS independently
     # verifies this exact main revision and all eight successful CI jobs before deployment.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true'
+    if: github.repository == 'CosmicforgeHealthnet/cosmicforge-bot' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -441,12 +441,13 @@ jobs:
       run: |
         set -euo pipefail
         : "${VPS_HOST:?}" "${VPS_DEPLOY_KEY:?}" "${VPS_KNOWN_HOSTS:?}"
-        [[ "$VPS_HOST" =~ ^[0-9.]+$ && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+        [[ "$VPS_HOST" == 77.216.185.254 && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
         umask 077
         keydir="$(mktemp -d "$RUNNER_TEMP/cf-ssh.XXXXXXXX")"
         trap 'rm -rf -- "$keydir"' EXIT
         printf '%s\n' "$VPS_DEPLOY_KEY" > "$keydir/key"
         printf '%s\n' "$VPS_KNOWN_HOSTS" > "$keydir/known_hosts"
+        unset VPS_DEPLOY_KEY VPS_KNOWN_HOSTS
         ssh -nT -F /dev/null -i "$keydir/key" -o BatchMode=yes -o IdentitiesOnly=yes \
           -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keydir/known_hosts" \
           -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 \

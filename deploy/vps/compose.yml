@@ -14,12 +14,31 @@ x-vps-env: &vps-env
   API_DOCS_ENABLED: "false"
   COSMICFORGE_RUNTIME_PORT: "8000"
 
+# Per-container ceilings for the shared 8-vCPU, 23-GiB VPS. PostgreSQL is
+# adopted in place and must never be recreated to apply a new resource policy.
 services:
+  migrate:
+    cpus: 0.75
+    mem_limit: 1g
+    pids_limit: 256
+    environment: *vps-env
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck: {disable: true}
   bot-trading:
+    cpus: 2.5
+    mem_limit: 6g
+    pids_limit: 512
     environment: *vps-env
   bot-api:
+    cpus: 0.75
+    mem_limit: 1536m
+    pids_limit: 512
     environment: *vps-env
   user-backend:
+    cpus: 0.75
+    mem_limit: 1536m
+    pids_limit: 512
     healthcheck:
       test: ["CMD", "python", "-c", "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5))['database_reachable'] is True"]
     environment:
@@ -36,6 +55,9 @@ services:
       CORS_ALLOWED_ORIGINS: https://app.cftradex.com,https://admin.cftradex.com
       FORWARDED_ALLOW_IPS: ${VPS_GATEWAY_BRIDGE_IP:?set the existing Docker bridge gateway}
   admin-backend:
+    cpus: 0.75
+    mem_limit: 1536m
+    pids_limit: 512
     healthcheck:
       test: ["CMD", "python", "-c", "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5))['database_reachable'] is True"]
     environment:
@@ -51,6 +73,9 @@ services:
   admin-frontend:
     profiles: [vps-unused]
   healthcheck:
+    cpus: 0.25
+    mem_limit: 256m
+    pids_limit: 512
     env_file: !reset []
     environment:
       VPS_ACCEPTANCE: ${VPS_ACCEPTANCE:-true}
@@ -80,4 +105,7 @@ services:
       retries: 3
       start_period: 180s
   ops-tick:
+    cpus: 0.5
+    mem_limit: 1g
+    pids_limit: 512
     environment: *vps-env

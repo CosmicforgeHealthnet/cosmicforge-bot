@@ -1,5 +1,6 @@
 """A key holder needs CI evidence for the same repository, ref, run and SHA."""
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -12,37 +13,44 @@ spec.loader.exec_module(verify_ci)
 
 def test_ci_verification_requires_every_named_job_and_exact_main_commit():
     revision = "a" * 40
-    run = {"head_sha": revision, "head_branch": "main", "event": "push", "run_attempt": 2,
+    run = {"id": 123, "status": "in_progress", "repository": {"full_name": verify_ci.REPO},
+           "head_sha": revision, "head_branch": "main", "event": "push", "run_attempt": 2,
            "head_repository": {"full_name": verify_ci.REPO}, "path": ".github/workflows/ci.yml"}
-    jobs = [{"name": name, "status": "completed", "conclusion": "success"}
+    jobs = [{"run_id": 123, "head_sha": revision, "name": name, "status": "completed", "conclusion": "success"}
             for name in sorted(verify_ci.REQUIRED_JOBS)]
     with pytest.raises(ValueError, match="not active"):
-        verify_ci.check_run(run, jobs, revision, 2)
-    jobs.insert(0, {"name": "Deploy tested main revision to VPS", "status": "in_progress",
+        verify_ci.check_run(run, jobs, revision, 2, 123)
+    jobs.insert(0, {"run_id": 123, "head_sha": revision, "name": "Deploy tested main revision to VPS",
+                    "status": "in_progress",
                     "conclusion": None, "run_attempt": 2})
-    verify_ci.check_run(run, jobs, revision, 2)
+    verify_ci.check_run(run, jobs, revision, 2, 123)
     with pytest.raises(ValueError, match="missing"):
-        verify_ci.check_run(run, jobs[:-1], revision, 2)
-    for forged in ({"head_sha": "b" * 40}, {"event": "pull_request"}, {"head_branch": "feature"},
+        verify_ci.check_run(run, jobs[:-1], revision, 2, 123)
+    for invalid in ({"run_id": 456}, {"head_sha": "b" * 40}):
+        with pytest.raises(ValueError, match="does not match"):
+            verify_ci.check_run(run, [{**jobs[0], **invalid}, *jobs[1:]], revision, 2, 123)
+    for forged in ({"id": 456}, {"status": "completed"}, {"repository": {"full_name": "other/repo"}},
+                   {"head_sha": "b" * 40}, {"event": "pull_request"}, {"head_branch": "feature"},
                    {"run_attempt": 1}, {"path": ".github/workflows/other.yml"},
                    {"head_repository": {"full_name": "other/repo"}}):
         with pytest.raises(ValueError, match="does not match"):
-            verify_ci.check_run({**run, **forged}, jobs, revision, 2)
+            verify_ci.check_run({**run, **forged}, jobs, revision, 2, 123)
 
 
 @pytest.mark.parametrize("failure", ["wrong_sha", "wrong_repository", "automatic_alias", "superseded",
-                                     "failed_admin_build", "unprotected", None])
+                                     "failed_admin_build", "wrong_branch", None])
 def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failure):
     spec = importlib.util.spec_from_file_location("publish_portals", MODULE.with_name("publish_portals.py"))
     portals = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(portals)
     sha = "a" * 40
     staged, promoted, ready = {}, [], []
-    branches = iter([sha, "b" * 40 if failure == "superseded" else sha])
+    branches = iter([sha, "b" * 40 if failure == "superseded" else sha, sha, sha])
     monkeypatch.setenv("GH_TOKEN", "test")
     monkeypatch.setattr(portals, "check_gateway", lambda: None)
     monkeypatch.setattr(portals, "request", lambda *_: {"commit": {"sha": next(branches)},
-                                                        "protected": failure != "unprotected"})
+                                                        "name": "other" if failure == "wrong_branch" else "main",
+                                                        "protected": False})
 
     def api(path, body=None):
         for name, (project, domain) in portals.PORTALS.items():
@@ -78,3 +86,84 @@ def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failu
     else:
         portals.publish(sha)
         assert promoted == ["user", "admin"]
+
+@pytest.mark.parametrize("command", ["verify-access", "", "true", "sh", "verify-access extra",
+                                     "verify-access; true", "deploy invalid 1 1"])
+def test_forced_ssh_handshake_rejects_shell_and_unknown_commands(command):
+    result = subprocess.run(["bash", str(MODULE.with_name("request-release.sh"))],
+                            env={"SSH_ORIGINAL_COMMAND": command}, capture_output=True, text=True)
+    if command == "verify-access":
+        assert (result.returncode, result.stdout.strip()) == (0, "cfdeploy-restricted-v1")
+    else:
+        assert (result.returncode, result.stdout) == (2, "")
+
+
+@pytest.mark.parametrize("fault", [None, "missing_origin", "missing_header", "wrong_origin_allowed",
+                                   "admin_public", "wrong_payload", "redirect", "missing_credentials"])
+def test_gateway_must_match_credentialed_browser_and_denial_contracts(monkeypatch, fault):
+    import io
+    from urllib.error import HTTPError
+
+    spec = importlib.util.spec_from_file_location("publish_portals", MODULE.with_name("publish_portals.py"))
+    portals = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(portals)
+
+    def serve(req, timeout):
+        origin = req.get_header("Origin")
+        if req.host == "admin-api.cftradex.com":
+            if fault != "admin_public":
+                raise HTTPError(req.full_url, 403, "denied", {}, None)
+        elif req.selector == "/api/v1/admin-auth/csrf":
+            raise HTTPError(req.full_url, 404, "hidden", {}, None)
+        elif origin == "https://admin.cftradex.com" and fault != "wrong_origin_allowed":
+            raise HTTPError(req.full_url, 403, "denied", {}, None)
+        response = io.BytesIO(b"{}" if fault == "wrong_payload" else b'{"csrf_token":null}')
+        response.status = 204 if req.get_method() == "OPTIONS" else 200
+        response.url = req.full_url + ("/" if fault == "redirect" else "")
+        response.headers = {
+            "Access-Control-Allow-Origin": None if fault == "missing_origin" else origin,
+            "Access-Control-Allow-Credentials": None if fault == "missing_credentials" else "true",
+            "Access-Control-Allow-Methods": "GET, POST",
+            "Access-Control-Allow-Headers": "Content-Type" if fault == "missing_header" else "Content-Type, X-CSRF-Token",
+        }
+        return response
+
+    monkeypatch.setattr(portals, "urlopen", serve)
+    if fault:
+        with pytest.raises(RuntimeError):
+            portals.check_gateway()
+    else:
+        portals.check_gateway()
+
+
+def test_deployment_and_access_probe_are_separate_and_main_only():
+    import yaml
+
+    workflows = MODULE.parents[2] / ".github/workflows"
+    ci = yaml.load((workflows / "ci.yml").read_text(), Loader=yaml.BaseLoader)
+    jobs = ci["jobs"]
+    deploy = jobs["deploy-vps"]
+    assert {jobs[key]["name"] for key in deploy["needs"]} == verify_ci.REQUIRED_JOBS
+    assert len(deploy["needs"]) == 8
+    assert "vars.VPS_AUTO_DEPLOY == 'true'" in deploy["if"]
+    assert "github.event_name == 'push'" in deploy["if"]
+    assert "github.event_name == 'workflow_dispatch'" in deploy["if"]
+    assert deploy["concurrency"] == {"group": "vps-production", "cancel-in-progress": "false"}
+    assert 'deploy $GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT' in deploy["steps"][0]["run"]
+    assert "vars.CFTRADEX_PUBLISH_PORTALS == 'true'" == deploy["steps"][-1]["if"]
+    probe = yaml.load((workflows / "verify-vps-access.yml").read_text(), Loader=yaml.BaseLoader)
+    assert set(probe["on"]) == {"workflow_dispatch"}
+    assert probe["permissions"] == {}
+    verify = probe["jobs"]["verify"]
+    assert len(verify["steps"]) == 1
+    assert "verify-access" in verify["steps"][0]["run"]
+    assert "deploy $" not in verify["steps"][0]["run"]
+    for job in (verify, deploy):
+        assert job["environment"] == "vps-production"
+        assert "github.ref == 'refs/heads/main'" in job["if"]
+        assert f"github.repository == '{verify_ci.REPO}'" in job["if"]
+        assert "ref_protected" not in job["if"]
+        command = job["steps"][0]["run"]
+        assert "StrictHostKeyChecking=yes" in command
+        assert 'cfdeploy@$VPS_HOST' in command
+        assert '"$VPS_HOST" == 77.216.185.254' in command
