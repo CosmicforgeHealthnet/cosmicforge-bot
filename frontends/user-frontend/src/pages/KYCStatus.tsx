@@ -195,7 +195,7 @@ export default function KYCStatus() {
                                                 : "Pending"}
                                         </p>
                                     </div>
-                                    {(!step.is_complete || isRejected || needsResubmission) && step.step !== 'face_verification' && (
+                                    {!isSubmitted && !isApproved && (!step.is_complete || isRejected || needsResubmission) && step.step !== 'face_verification' && (
                                         <Link
                                             to={step.step === 'personal_info' ? '/dashboard/kyc/personal-info' : '/dashboard/kyc/id-upload'}
                                             className="text-sm text-foreground hover:underline"
@@ -203,7 +203,7 @@ export default function KYCStatus() {
                                             {step.is_complete ? "Update" : "Start"}
                                         </Link>
                                     )}
-                                    {(!step.is_complete || isRejected || needsResubmission) && step.step === 'face_verification' && (
+                                    {!isSubmitted && !isApproved && (!step.is_complete || isRejected || needsResubmission) && step.step === 'face_verification' && (
                                         <Link
                                             to="/dashboard/kyc/face-verification"
                                             className="text-sm text-foreground hover:underline"

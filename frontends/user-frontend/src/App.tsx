@@ -1,3 +1,4 @@
+import { VerificationGate } from "@/components/VerificationGate";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/auth/AuthProvider";
@@ -173,12 +174,12 @@ export function Site() {
                       <Route index element={<KYCIntro />} />
                       <Route
                         path="personal-info"
-                        element={<KYCPersonalInfo />}
+                        element={<VerificationGate><KYCPersonalInfo /></VerificationGate>}
                       />
                       <Route path="id-upload" element={<KYCIDUpload />} />
                       <Route
                         path="face-verification"
-                        element={<KYCFaceVerification />}
+                        element={<VerificationGate><KYCFaceVerification /></VerificationGate>}
                       />
                       <Route path="status" element={<KYCStatus />} />
                     </Route>

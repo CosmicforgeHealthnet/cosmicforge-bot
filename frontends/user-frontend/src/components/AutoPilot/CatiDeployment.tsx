@@ -8,7 +8,7 @@
  * control and no paper / live switch: the environment is the connected
  * account's own, and the engine sets leverage inside the level's ceiling.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffectEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, AlertTriangle, Check, Info, Loader2, Lock, Play, RefreshCw, Shield, TrendingUp } from "lucide-react";
@@ -128,6 +128,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
 
     const formProblem = validateForm(form);
 
+    const previewInput = useEffectEvent(() => buildDeploymentRequest({...form,riskAcknowledged:false},intent.current.requestId));
     // Debounced preview of exactly what the backend will enforce.
     useEffect(() => {
         if (formProblem) {
@@ -142,9 +143,10 @@ export function CatiDeployment({ accounts, initial }: Props) {
         setPreviewLoading(true);
         const timer = window.setTimeout(async () => {
             try {
-                const result = await api.previewDeployment(buildDeploymentRequest(form, intent.current.requestId), controller.signal);
+                const input = previewInput();
+                const result = await api.previewDeployment(input, controller.signal);
                 if(controller.signal.aborted) return;
-                if(result.request_id!==intent.current.requestId || result.broker_account_id!==form.brokerAccountId)
+                if(result.request_id!==intent.current.requestId || result.broker_account_id!==input.broker_account_id)
                     throw new Error("Account or request mismatch. Refresh to try again.");
                 setPreview(result);
                 setPreviewFor(fingerprint);
@@ -169,7 +171,6 @@ export function CatiDeployment({ accounts, initial }: Props) {
             window.clearTimeout(timer);
         };
         // The acknowledgement is not part of the previewed intent.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fingerprint, formProblem, refreshTick]);
 
     const previewCurrent = preview !== null && previewFor === fingerprint;

@@ -5,7 +5,7 @@ import { AlertTriangle, BarChart3, Clock3, LockKeyhole, RadioTower, ShieldCheck,
 import {
   getActiveSignals,
   addFavoriteSignalSymbol,
-  getSignalDetail,
+  getSignalDetail, getSignals, markSignalNotificationRead,
   getSignalHistory,
   getSignalNotifications,
   getSignalPerformance,
@@ -25,7 +25,7 @@ import { SignalPreferencesPanel } from "@/components/Signals/SignalPreferencesPa
 const DISCLAIMER =
   "Signals are for educational and informational purposes only. Trading involves risk. Past performance does not guarantee future results.";
 
-type SignalTab = "active" | "completed" | "expired" | "forex";
+type SignalTab = "all" | "active" | "completed" | "expired" | "forex";
 
 const completedStatuses = new Set(["TP1_HIT", "TP2_HIT", "TP3_HIT", "SL_HIT", "CANCELLED", "INVALIDATED", "EXPIRED"]);
 const activeStatuses = new Set(["PENDING_ENTRY", "ACTIVE"]);
@@ -153,6 +153,12 @@ export default function Signals() {
   const activeStatusFilter = filters.status && activeStatuses.has(filters.status) ? filters.status : undefined;
   const historyStatusFilter = filters.status && completedStatuses.has(filters.status) ? filters.status : undefined;
 
+  const allSignals=useQuery({
+    queryKey:["signals","all",effectiveFilters,filters.status],
+    enabled:activeTab==="all",
+    queryFn:()=>getSignals({...effectiveFilters,asset_class:"crypto",status:filters.status||undefined,limit:100})
+  })
+  const read=useMutation({mutationFn:markSignalNotificationRead,onSuccess:()=>queryClient.invalidateQueries({queryKey:["signals","notifications"]})})
   const activeSignals = useQuery({
     queryKey: ["signals", "active", effectiveFilters],
     queryFn: () =>
@@ -195,6 +201,7 @@ export default function Signals() {
     queryClient.invalidateQueries({ queryKey: ["signals", "preferences"] });
     queryClient.invalidateQueries({ queryKey: ["signals", "active"] });
     queryClient.invalidateQueries({ queryKey: ["signals", "history"] });
+    queryClient.invalidateQueries({ queryKey: ["signals", "all"] });
   };
 
   const updatePreferencesMutation = useMutation({
@@ -240,6 +247,7 @@ export default function Signals() {
   const performanceMessage = perf?.message || "Performance data will appear after enough completed signals.";
 
   const tabs: { id: SignalTab; label: string; count?: number }[] = [
+    { id:"all",label:"All signals" },
     { id: "active", label: "Active", count: activeSignals.data?.count || 0 },
     { id: "completed", label: "Completed", count: completedItems.length },
     { id: "expired", label: "Expired", count: expiredItems.length },
@@ -316,17 +324,19 @@ export default function Signals() {
       <section className="rounded-3xl border border-border bg-card/80 p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-foreground">In-app signal notification prep</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Signal event records can appear here. External email, Telegram, and WhatsApp sending are not enabled.</p>
+            <h2 className="text-sm font-semibold text-foreground">Recent signal alerts</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Latest five in-app events.</p>
           </div>
         </div>
-        {notifications.data?.items?.length ? (
+        {read.isError&&<p role="alert">Could not update this alert. Try again.</p>}
+        {notifications.isError?<button className="text-link underline" onClick={()=>notifications.refetch()}>Alerts unavailable. Retry</button>:notifications.isPending?<p role="status">Checking alerts…</p>:notifications.data?.items?.length ? (
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
             {notifications.data.items.map((item) => (
               <div key={item.id} className="rounded-2xl border border-border bg-secondary p-3">
                 <div className="text-xs uppercase tracking-[0.18em] text-link">{item.event_type.replace(/_/g, " ")}</div>
                 <div className="mt-1 text-sm font-semibold text-foreground">{item.title}</div>
                 <p className="mt-1 text-xs text-muted-foreground">{item.message}</p>
+                {!item.read_at && item.status.toLowerCase()!=="read" && <button className="mt-2 text-sm text-link underline" disabled={read.isPending} onClick={()=>read.mutate(item.id)}>Mark as read</button>}
               </div>
             ))}
           </div>
@@ -356,6 +366,19 @@ export default function Signals() {
       </section>
 
       <section>
+        {activeTab === "all" &&
+          renderSignals(
+            allSignals.data?.items || [],
+            allSignals.isLoading,
+            allSignals.isError,
+            "No signals match your filters.",
+            "New signals appear only when valid setups are found.",
+            setSelectedSignalId,
+            preferences.data,
+            handleToggleFavorite,
+            (symbol) => hideSymbolMutation.mutate(symbol)
+          )}
+
         {activeTab === "active" &&
           renderSignals(
             activeSignals.data?.items || [],

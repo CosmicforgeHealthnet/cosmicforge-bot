@@ -506,16 +506,7 @@ export interface AnalyticsBenchmark {
 }
 
 export interface AnalyticsDrawdown {
-    max_drawdown_pct: number;
-    max_drawdown_value: number;
-    current_drawdown_pct: number;
-    peak_equity: number;
-    trough_equity: number;
-    peak_date: string;
-    trough_date: string;
-    recovery_date?: string;
-    recovery_days?: number;
-    is_in_drawdown: boolean;
+    drawdown_series: {timestamp:string;equity:number;peak_equity:number;drawdown_amount:number;drawdown_percent:number}[];
 }
 
 export interface StrategyPerfItem {
@@ -1582,7 +1573,7 @@ export const api = {
         return res.json();
     },
 
-    getAnalyticsEquityCurve: async (timeframe = 'ALL', broker_account_id?: string): Promise<{points:{timestamp:string;equity:number}[]}> => {
+    getAnalyticsEquityCurve: async (timeframe = 'ALL', broker_account_id?: string): Promise<{equity_curve:{timestamp:string;equity:number;unrealized_pnl:number}[];metadata:{currency:string}}> => {
         const params = new URLSearchParams({ timeframe });
         if (broker_account_id) params.append('broker_account_id', broker_account_id);
 
@@ -1643,17 +1634,7 @@ export const api = {
     },
 
 
-    getRiskTemplates: async () => {
-        const res = await apiFetch(`${API_BASE}/api/risk/templates`, {
-            headers: {}
-        });
-        if (!res.ok) throw new Error("Failed to fetch risk templates");
-        return res.json();
-    },
-
-
-
-    calculatePositionSize: async (data: Record<string,unknown>) => {
+    calculatePositionSize: async (data: {account_balance:number;risk_percentage:number;entry_price:number;stop_loss_price:number}):Promise<{quantity:number;risk_amount_usdt:number;stop_distance:number;leverage_implied:number}> => {
         const res = await apiFetch(`${API_BASE}/api/v1/risk-profiles/calculate`, {
             method: 'POST',
             headers: {
@@ -1665,7 +1646,7 @@ export const api = {
         return res.json();
     },
 
-    validateRiskParams: async (data: Record<string,unknown>) => {
+    validateRiskParams: async (data: Record<string,number>):Promise<{valid:boolean;errors:string[];warnings:string[]}> => {
         const res = await apiFetch(`${API_BASE}/api/v1/risk-profiles/validate`, {
             method: 'POST',
             headers: {

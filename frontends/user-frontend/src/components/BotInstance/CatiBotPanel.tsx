@@ -173,6 +173,7 @@ export function CatiBotPanel({ botId,tab="overview" }: { botId: string;tab?:stri
                                     <div>Stop {p.stop_price ?? "—"}</div>
                                     <div>Target {p.target_price ?? "—"}</div>
                                 </div>
+                                <PositionLevels position={p}/>
                                 {p.protection?.description && protection.tone !== "ok" && (
                                     <div className="text-xs text-caution/80 mt-2">{p.protection.description}</div>
                                 )}
@@ -224,3 +225,21 @@ export function CatiBotPanel({ botId,tab="overview" }: { botId: string;tab?:stri
 }
 
 export default CatiBotPanel;
+
+function PositionLevels({position:p}:{position:import("@/api/contracts").CatiPosition}){
+    const levels = [
+        {label:"Stop", price:Number(p.stop_price), color:"var(--negative)"},
+        {label:"Entry", price:Number(p.entry_price),color:"var(--blue)"},
+        {label:"Target",price:Number(p.target_price),color:"var(--positive)"}
+    ].sort((a,b)=>a.price-b.price);
+    if(levels.some(l=>!Number.isFinite(l.price)||l.price<=0)||levels[1].label!=="Entry"||new Set(levels.map(l=>l.price)).size!==3)return null;
+    const percent=100*(levels[1].price-levels[0].price)/(levels[2].price-levels[0].price);
+    return <div aria-hidden="true" className="mt-3 px-2">
+        <div className="relative my-2 flex h-1">
+            <div style={{width:percent+"%",background:levels[0].color}}/>
+            <div className="flex-1" style={{background:levels[2].color}}/>
+            <span className="absolute -top-1 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-card" style={{left:percent+"%",background:levels[1].color}}/>
+        </div>
+        <div className="flex justify-between text-xs">{levels.map(l=><span key={l.label} style={{color:l.color}}>{l.label}</span>)}</div>
+    </div>
+}

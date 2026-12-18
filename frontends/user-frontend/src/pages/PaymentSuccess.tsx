@@ -13,6 +13,7 @@ const MAX_ATTEMPTS = 30; // ~1 minute
 type Phase =
     | "checking"        // asking the backend whether the payment was confirmed
     | "confirmed"       // backend reports the subscription is active for this session
+    | "unavailable"
     | "pending"         // not confirmed within the polling window
     | "not_found"       // this session does not belong to the logged-in account
     | "unauthenticated" // no session to ask with
@@ -30,12 +31,13 @@ function PaymentCheck({sessionId}:{sessionId:string|null}) {
         if(!sessionId||!hasSessionHint())return;
         let canceled=false;
         let timer:number|undefined;
-        let attempts=0;
+        let attempts=0, failures=0;
         const poll=async()=>{
             if(canceled)return;
             try{
                 const result=await api.getCheckoutStatus(sessionId);
                 if(canceled)return;
+                failures=0;
                 if(result.status==="active"){setPhase("confirmed");return;}
             }catch(err){
                 if(canceled)return;
@@ -43,8 +45,9 @@ function PaymentCheck({sessionId}:{sessionId:string|null}) {
                     if(err.status===401){setPhase("unauthenticated");return;}
                     if(err.status===404){setPhase("not_found");return;}
                 }
+                if(++failures>=3){setPhase("unavailable");return;}
             }
-            if(++attempts>=MAX_ATTEMPTS)setPhase("pending");
+            if(++attempts>=MAX_ATTEMPTS)setPhase(failures?"unavailable":"pending");
             else timer=window.setTimeout(poll,POLL_INTERVAL_MS);
         };
         timer=window.setTimeout(poll,0);
@@ -67,6 +70,8 @@ function PaymentCheck({sessionId}:{sessionId:string|null}) {
                     title: "Payment confirmed",
                     body: "Your subscription is active and your new plan limits apply now.",
                 };
+            case "unavailable":
+                return {icon:<AlertCircle className="w-10 h-10 text-caution"/>,tone:"bg-yellow-500/10",title:"Payment status unavailable",body:"We couldn’t reach the verification service. Check again or review your subscription before making another payment."};
             case "pending":
                 return {
                     icon: <Clock className="w-10 h-10 text-caution" />,
@@ -123,7 +128,7 @@ function PaymentCheck({sessionId}:{sessionId:string|null}) {
                             Go to Dashboard <ArrowRight className="w-4 h-4" />
                         </Link>
                     )}
-                    {phase === "pending" && (
+                    {(phase === "pending" || phase === "unavailable") && (
                         <button
                             onClick={() => {setPhase("checking");setRound((value) => value + 1)}}
                             className="block w-full py-3 bg-primary text-primary-foreground rounded-lg font-bold hover:bg-primary/90 transition-colors"

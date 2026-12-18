@@ -1,3 +1,4 @@
+import { ReportExplorer } from "./ReportExplorer";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -232,6 +233,7 @@ export function AccountReports() {
           )}
         </section>
       </div>
+      <ReportExplorer key={account.id+days} id={account.id} days={days}/>
       <EquityCurve
         key={account.id + days}
         brokerAccountId={account.id}

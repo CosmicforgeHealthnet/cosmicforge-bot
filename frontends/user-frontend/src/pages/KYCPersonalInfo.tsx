@@ -18,6 +18,7 @@ interface FormData {
 }
 
 export default function KYCPersonalInfo() {
+  const profile = useQuery({queryKey:["kyc","saved-profile"],queryFn:api.kycGetPersonalInfo,gcTime:0,retry:false,select:data=>data.has_profile})
   const navigate = useNavigate();
   const [formData, setFormData] = useState<FormData>({
     firstName: "",
@@ -118,6 +119,8 @@ export default function KYCPersonalInfo() {
           <h1 className="text-2xl font-bold text-foreground mb-2">
             Personal Information
           </h1>
+          {profile.data && <p role="status">You already have details on file. To protect your privacy, enter all fields again to replace them.</p>}
+          {profile.isError && <p role="alert">Saved details could not be checked. <button type="button" className="text-link underline" onClick={()=>profile.refetch()}>Retry</button></p>}
           <p className="text-muted-foreground mb-8">
             Please provide your legal name as it appears on your ID
           </p>

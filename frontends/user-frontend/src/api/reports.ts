@@ -46,7 +46,7 @@ export interface PnLTotal {
 export type PnLSummaryResponse = PnLTotal;
 
 export interface PnLBreakdownItem {
-    group_key: string; // broker_account_id, bot_instance_id, or symbol
+    broker_account?: string; bot_instance?: string; symbol?: string;
     total_pnl: number;
     total_fees: number;
     net_pnl: number;
@@ -229,11 +229,9 @@ export interface BenchmarkComparison {
 }
 
 export interface SharpeRatio {
-    sharpe_ratio: number;
-    annualized_return: number;
-    volatility: number;
-    period_days: number;
-    risk_free_rate: number;
+    value:number;
+    sample_size:number;
+    data_quality_flag:string;
 }
 
 export interface BenchmarkOption {
@@ -328,11 +326,11 @@ export const ReportsAPI = {
         const response = await apiClient.get<{ benchmarks: BenchmarkOption[] }>("/api/v1/reports/benchmark/available");
         return response.data;
     },
-    getBenchmarkComparison: async (params?: { benchmark_symbol?: string; days?: number }) => {
+    getBenchmarkComparison: async (params?: { broker_account_id?:string; benchmark_symbol?: string; days?: number }) => {
         const response = await apiClient.get<BenchmarkComparison>("/api/v1/reports/benchmark/comparison", { params });
         return response.data;
     },
-    getSharpeRatio: async (params?: { days?: number; risk_free_rate?: number }) => {
+    getSharpeRatio: async (params?: { broker_account_id?:string; days?: number; risk_free_rate?: number }) => {
         const response = await apiClient.get<SharpeRatio>("/api/v1/reports/benchmark/sharpe-ratio", { params });
         return response.data;
     }

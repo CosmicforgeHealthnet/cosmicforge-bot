@@ -1,3 +1,4 @@
+import {ConsentSettings} from "@/components/Legal/ConsentSettings";
 import { useState, useEffect } from "react";
 import {Appearance} from "@/site/Theme";
 import { useAuth } from "@/auth/AuthContext";
@@ -117,6 +118,7 @@ export default function Profile() {
                         )}
                     </div>
                 </div>
+                <ConsentSettings />
             </div>
         </div>
     );

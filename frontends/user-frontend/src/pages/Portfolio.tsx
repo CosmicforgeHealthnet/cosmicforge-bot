@@ -1,3 +1,4 @@
+import {RiskCheck} from "@/components/analytics/RiskCheck";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
@@ -20,7 +21,7 @@ function AccountCard({ account, hideBalances }: { account: import("@/api/client"
     const formatCurrency = (value?: number|null) => {
         if(value==null)return "—";
         if (hideBalances) return "****";
-        return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        return [value.toLocaleString(undefined,{maximumSignificantDigits:12}),summary?.capital?.currency].filter(Boolean).join(' ');
     };
 
     // Extract real data from API
@@ -33,7 +34,7 @@ function AccountCard({ account, hideBalances }: { account: import("@/api/client"
         <div className="bg-card border border-border/50 rounded-2xl p-5 hover:border-primary/20 transition-colors">
             <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 bg-card rounded-lg flex items-center justify-center">
-                    <Building2 className="w-6 h-6 text-black/20" />
+                    <Building2 className="w-6 h-6 text-muted-foreground" />
                 </div>
                 <div>
                     <h3 className="font-bold capitalize">{account.label || account.broker_id}</h3>
@@ -123,8 +124,6 @@ export default function Portfolio() {
     const accounts = brokerData?.accounts || [];
     const connectedAccounts = accounts.filter((a) => a.status === 'connected');
 
-    // Use account_details if available, otherwise fall back to allocation/summary
-    // Use account_details if available, otherwise fall back to allocation/summary
     const totalBalance = account_details?.margin_balance ?? summary?.total_portfolio_value;
     const availableCash = account_details?.available_balance ?? allocation?.find(a => a.asset === 'Cash')?.value;
     // Maintenance Margin (Minimum required)
@@ -139,7 +138,7 @@ export default function Portfolio() {
     const formatCurrency = (value?: number|null) => {
         if(value==null)return "—";
         if (hideBalances) return "****";
-        return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        return value.toLocaleString(undefined,{maximumSignificantDigits:12});
     };
 
     return (
@@ -350,6 +349,7 @@ export default function Portfolio() {
                     </div>
                 </div>
             </div>
+            <RiskCheck/>
         </div>
     );
 }

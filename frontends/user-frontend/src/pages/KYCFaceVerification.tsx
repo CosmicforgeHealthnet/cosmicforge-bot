@@ -13,34 +13,11 @@ export default function KYCFaceVerification() {
 
     // API State
 
-    const [uploadRef, setUploadRef] = useState<string | null>(null);
-    const [uploadUrl, setUploadUrl] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSubmitted, setIsSubmitted] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)},[previewUrl]);
-
-    // Start verification session on mount
-    useEffect(() => {
-        let cancelled = false;
-        const startSession = async () => {
-            try {
-                // The server generates the selfie reference and a signed upload URL for it.
-                const { selfie_upload_ref, upload_url } = await api.kycStartFaceVerification();
-                if (cancelled) return;
-                setUploadRef(selfie_upload_ref);
-                setUploadUrl(upload_url);
-            } catch (e) {
-
-                if (!cancelled) setError((e instanceof Error && e.message) || "Failed to initialize verification session");
-            }
-        };
-        startSession();
-        return () => {
-            cancelled = true;
-        };
-    }, []);
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -68,15 +45,11 @@ export default function KYCFaceVerification() {
 
     const handleSubmit = async () => {
         if (!selfieImage) return;
-        if (!uploadRef || !uploadUrl) {
-            setError("Verification session is not ready. Please reload the page and try again.");
-            return;
-        }
-
         setIsSubmitting(true);
         setError(null);
 
         try {
+            const {selfie_upload_ref:uploadRef,upload_url:uploadUrl}=await api.kycStartFaceVerification();
             // 1. Upload the selfie to the signed, user-bound URL issued by the server
             await api.kycUploadFile(uploadUrl, selfieImage);
 
