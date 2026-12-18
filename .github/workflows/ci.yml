@@ -247,6 +247,8 @@ jobs:
       if: always()
       shell: bash -o pipefail {0}
       run: npm run build 2>&1 | tee "$RUNNER_TEMP/build.log"
+    - name: Build and verify public website
+      run: node ../website-frontend/build.mjs
     - name: Post failure summary to the pull request
       if: failure() && github.event_name == 'pull_request'
       env:
@@ -457,7 +459,7 @@ jobs:
       with:
         ref: ${{ github.sha }}
         persist-credentials: false
-    - name: Publish both portals after gateway cutover and VPS acceptance
+    - name: Publish website and both portals after gateway cutover and VPS acceptance
       if: vars.CFTRADEX_PUBLISH_PORTALS == 'true'
       env:
         VERCEL_TOKEN: ${{ secrets.CFTRADEX_VERCEL_TOKEN }}

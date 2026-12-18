@@ -105,6 +105,7 @@ const UsageBar = ({ label, current, max, icon: Icon }: { label: string, current:
 
 export default function Subscription() {
     // State
+    const requestedPlan = new URLSearchParams(location.search).get("plan");
     const [view, setView] = useState<"pricing" | "dashboard">("pricing");
     const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
     const [isProcessing, setIsProcessing] = useState(false);
@@ -127,14 +128,17 @@ export default function Subscription() {
                 api.getBillingHistory().catch(() => ({ invoices: [] }))
             ]);
 
-            if (plansRes && plansRes.plans) setPlans(plansRes.plans);
+            if (plansRes && plansRes.plans) {
+                setPlans(plansRes.plans);
+                if (plansRes.plans.find((p: {id:string})=>p.id===requestedPlan)?.interval==="year")setBillingCycle("yearly")
+            }
 
             if (subRes) {
                 setSubscription(subRes);
                 // Paid plan, or something the user must see (payment review /
                 // failure notices): show the dashboard by default.
                 const subView = deriveSubscriptionView(subRes);
-                if (subView.isPaid || subView.notices.length > 0) {
+                if ((subView.isPaid && !requestedPlan) || subView.notices.length > 0) {
                     setView("dashboard");
                 }
             }
@@ -430,7 +434,7 @@ export default function Subscription() {
                 <div className="flex items-center justify-center gap-4 mt-8">
                     <span className={`text-sm font-medium ${billingCycle === 'monthly' ? 'text-foreground' : 'text-muted-foreground'}`}>Monthly</span>
                     <button
-                        onClick={() => setBillingCycle(prev => prev === 'monthly' ? 'yearly' : 'monthly')}
+                        aria-label="Annual billing" aria-pressed={billingCycle==="yearly"} onClick={() => setBillingCycle(prev => prev === 'monthly' ? 'yearly' : 'monthly')}
                         className={`w-12 h-6 rounded-full relative transition-colors ${billingCycle === 'yearly' ? 'bg-primary' : 'bg-muted'}`}
                     >
                         <motion.div
@@ -440,7 +444,7 @@ export default function Subscription() {
                         />
                     </button>
                     <span className={`text-sm font-medium ${billingCycle === 'yearly' ? 'text-foreground' : 'text-muted-foreground'}`}>
-                        Yearly <span className="text-green-500 text-xs ml-1 font-bold">-20%</span>
+                        Yearly
                     </span>
                 </div>
             </div>

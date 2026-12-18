@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/client";
 import { Loader2, ArrowLeft, Lock, KeyRound, Check, Eye, EyeOff } from "lucide-react";
-import logo from "../assets/logo.png";
+const logo="/cx/CX-app-180.png";
 
 export default function ResetPassword() {
     const [searchParams] = useSearchParams();
@@ -82,7 +82,7 @@ export default function ResetPassword() {
             <div className="w-full max-w-md">
                 {/* Logo */}
                 <div className="flex justify-center mb-8">
-                    <img src={logo} alt="CosmicForge" className="h-12 w-12" />
+                    <img src={logo} alt="CF TradeX" className="h-12 w-12" />
                 </div>
 
                 <div className="text-center mb-8">
@@ -99,8 +99,8 @@ export default function ResetPassword() {
 
                     {/* Email (pre-filled if passed via URL) */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Email Address</label>
-                        <input
+                        <label htmlFor="email-address" className="block text-sm font-medium text-gray-700 mb-1.5">Email Address</label>
+                        <input id="email-address" autoComplete="email"
                             type="email"
                             required
                             value={email}
@@ -112,10 +112,10 @@ export default function ResetPassword() {
 
                     {/* Reset Code */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Reset Code</label>
+                        <label htmlFor="reset-code" className="block text-sm font-medium text-gray-700 mb-1.5">Reset Code</label>
                         <div className="relative">
                             <KeyRound className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                            <input
+                            <input id="reset-code" autoComplete="one-time-code"
                                 type="text"
                                 required
                                 value={code}
@@ -129,10 +129,10 @@ export default function ResetPassword() {
 
                     {/* New Password */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">New Password</label>
+                        <label htmlFor="new-password" className="block text-sm font-medium text-gray-700 mb-1.5">New Password</label>
                         <div className="relative">
                             <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                            <input
+                            <input id="new-password" autoComplete="new-password"
                                 type={showPassword ? "text" : "password"}
                                 required
                                 value={newPassword}
@@ -142,7 +142,7 @@ export default function ResetPassword() {
                             />
                             <button
                                 type="button"
-                                onClick={() => setShowPassword(!showPassword)}
+                                aria-label={showPassword?"Hide password":"Show password"} onClick={() => setShowPassword(!showPassword)}
                                 className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                             >
                                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -164,10 +164,10 @@ export default function ResetPassword() {
 
                     {/* Confirm Password */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Confirm Password</label>
+                        <label htmlFor="confirm-password" className="block text-sm font-medium text-gray-700 mb-1.5">Confirm Password</label>
                         <div className="relative">
                             <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                            <input
+                            <input id="confirm-password" autoComplete="new-password"
                                 type={showConfirmPassword ? "text" : "password"}
                                 required
                                 value={confirmPassword}
@@ -182,7 +182,7 @@ export default function ResetPassword() {
                             />
                             <button
                                 type="button"
-                                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                aria-label={showConfirmPassword?"Hide confirmation":"Show confirmation"} onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                                 className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                             >
                                 {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}

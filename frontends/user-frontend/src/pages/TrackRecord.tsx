@@ -52,6 +52,7 @@ function SeriesDetail({ seriesId }: { seriesId: string }) {
             {data.daily_index.length > 0 && (
                 <div className="overflow-x-auto">
                     <h4 className="font-semibold text-[#1E1B4B] mb-2">Daily index (starts at 1.00)</h4>
+                    <HistoryChart values={data.daily_index.map(p=>Number(p.index))}/>
                     <table className="min-w-full text-sm">
                         <thead>
                             <tr className="text-left text-gray-500"><th className="pr-6">Date</th><th className="pr-6">Daily return</th><th>Index</th></tr>
@@ -132,6 +133,7 @@ export default function TrackRecord() {
         <div className="bg-white">
             <article className="max-w-4xl mx-auto px-6 pt-32 pb-24 space-y-10 text-gray-700 leading-relaxed">
                 <header className="space-y-4">
+                    <div className="kicker">Performance reporting</div>
                     <h1 className="text-4xl font-bold text-[#1E1B4B]">Track Record</h1>
                     <p className="text-lg">
                         Performance is published separately for backtests, demo trading and live trading. These are
@@ -145,9 +147,9 @@ export default function TrackRecord() {
                     </p>
                 </header>
 
-                <div role="tablist" aria-label="Track record type" className="flex gap-2 border-b border-gray-200">
+                <div role="group" aria-label="Track record type" className="flex gap-2 border-b border-gray-200">
                     {TABS.map(t => (
-                        <button key={t.key} type="button" role="tab" aria-selected={tab === t.key}
+                        <button key={t.key} type="button" aria-pressed={tab === t.key}
                                 onClick={() => setTab(t.key)}
                                 className={`px-4 py-2 -mb-px border-b-2 font-medium ${tab === t.key
                                     ? "border-[#1E1B4B] text-[#1E1B4B]" : "border-transparent text-gray-500 hover:text-[#1E1B4B]"}`}>
@@ -156,7 +158,7 @@ export default function TrackRecord() {
                     ))}
                 </div>
 
-                <section role="tabpanel" className="space-y-6">
+                <section aria-label="Performance by source" className="space-y-6">
                     <p className="text-sm text-gray-500">{def.description}</p>
                     {state.state === "LOADING" && <p className="text-sm text-gray-500">Loading…</p>}
                     {state.state === "ERROR" && (
@@ -225,4 +227,12 @@ export default function TrackRecord() {
             </article>
         </div>
     );
+}
+
+function HistoryChart({values}:{values:number[]}){
+ if(values.length<2||!values.every(Number.isFinite))return null
+ const low=Math.min(...values),high=Math.max(...values)
+ return <svg viewBox="0 0 640 130" role="img" aria-label="Published daily index trend. Exact values follow in the table.">
+  <polyline stroke="var(--cf-link)" strokeWidth="2" fill="none" points={values.map((v,i)=>[i*640/(values.length-1),120-(v-low)*110/(high-low||1)].join(',')).join(' ')}/>
+ </svg>
 }

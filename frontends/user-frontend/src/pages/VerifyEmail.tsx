@@ -1,3 +1,4 @@
+import {useMarketing} from "@/context/MarketingContext";
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Loader2, Mail, ArrowRight, RefreshCw, KeyRound } from "lucide-react";
@@ -10,6 +11,7 @@ type VerifyEmailResult = { message: string; password_reset_required?: boolean };
 
 export default function VerifyEmail() {
     const navigate = useNavigate();
+    const {trackEvent}=useMarketing();
     const location = useLocation();
     const emailFromState = (location.state as any)?.email || "";
 
@@ -37,6 +39,7 @@ export default function VerifyEmail() {
         setError(null);
         try {
             const result = (await api.verifyEmail(email, code)) as VerifyEmailResult;
+            trackEvent("email_verified","/register");
             if (result?.password_reset_required === true) {
                 // Signing in would fail: there is no password to sign in with yet.
                 setSuccess(null);
@@ -84,7 +87,7 @@ export default function VerifyEmail() {
             <div className="min-h-screen flex items-center justify-center bg-white">
                 <div className="w-full max-w-md px-8 py-12 text-center">
                     <div className="flex justify-center mb-8">
-                        <div className="w-16 h-16 rounded-full bg-[#2D3A8C] flex items-center justify-center">
+                        <div className="w-16 h-16 rounded-full bg-[#2563EB] flex items-center justify-center">
                             <KeyRound className="w-8 h-8 text-white" />
                         </div>
                     </div>
@@ -103,12 +106,12 @@ export default function VerifyEmail() {
                     <Link
                         to="/forgot-password"
                         state={{ email }}
-                        className="w-full py-3.5 rounded-xl bg-[#2D3A8C] text-white font-semibold hover:bg-[#252f73] flex items-center justify-center gap-2 transition-all shadow-lg shadow-[#2D3A8C]/30"
+                        className="w-full py-3.5 rounded-xl bg-[#2563EB] text-white font-semibold hover:bg-[#252f73] flex items-center justify-center gap-2 transition-all shadow-lg shadow-[#2D3A8C]/30"
                     >
                         Set your password <ArrowRight className="w-5 h-5" />
                     </Link>
                     <p className="mt-6 text-gray-500 text-sm">
-                        <Link to="/login" className="text-[#2D3A8C] font-semibold hover:underline">Back to Login</Link>
+                        <Link to="/login" className="text-[var(--cf-link)] font-semibold hover:underline">Back to Login</Link>
                     </p>
                 </div>
             </div>
@@ -120,7 +123,7 @@ export default function VerifyEmail() {
             <div className="w-full max-w-md px-8 py-12">
                 {/* Logo */}
                 <div className="flex justify-center mb-8">
-                    <div className="w-16 h-16 rounded-full bg-[#2D3A8C] flex items-center justify-center">
+                    <div className="w-16 h-16 rounded-full bg-[#2563EB] flex items-center justify-center">
                         <Mail className="w-8 h-8 text-white" />
                     </div>
                 </div>
@@ -145,8 +148,8 @@ export default function VerifyEmail() {
 
                     {/* Email */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
-                        <input
+                        <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+                        <input id="email" autoComplete="email"
                             type="email"
                             required
                             value={email}
@@ -158,8 +161,8 @@ export default function VerifyEmail() {
 
                     {/* Code */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Verification Code</label>
-                        <input
+                        <label htmlFor="verification-code" className="block text-sm font-medium text-gray-700 mb-1.5">Verification Code</label>
+                        <input id="verification-code" autoComplete="one-time-code"
                             type="text"
                             required
                             maxLength={6}
@@ -174,7 +177,7 @@ export default function VerifyEmail() {
                     <button
                         type="submit"
                         disabled={loading || code.length !== 6}
-                        className="w-full py-3.5 rounded-xl bg-[#2D3A8C] text-white font-semibold hover:bg-[#252f73] flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-[#2D3A8C]/30"
+                        className="w-full py-3.5 rounded-xl bg-[#2563EB] text-white font-semibold hover:bg-[#252f73] flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-[#2D3A8C]/30"
                     >
                         {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <>Verify <ArrowRight className="w-5 h-5" /></>}
                     </button>
@@ -185,7 +188,7 @@ export default function VerifyEmail() {
                     <button
                         onClick={handleResend}
                         disabled={resending || cooldown > 0}
-                        className="inline-flex items-center gap-2 text-[#2D3A8C] font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
+                        className="inline-flex items-center gap-2 text-[var(--cf-link)] font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
                     >
                         {resending ? (
                             <><Loader2 className="w-4 h-4 animate-spin" /> Sending...</>
@@ -199,7 +202,7 @@ export default function VerifyEmail() {
 
                 {/* Back to Login */}
                 <p className="mt-6 text-center text-gray-500 text-sm">
-                    <Link to="/login" className="text-[#2D3A8C] font-semibold hover:underline">Back to Login</Link>
+                    <Link to="/login" className="text-[var(--cf-link)] font-semibold hover:underline">Back to Login</Link>
                 </p>
             </div>
         </div>

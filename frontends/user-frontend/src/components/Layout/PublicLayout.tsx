@@ -1,80 +1,197 @@
+import { accountUrl, publicUrl } from "@/site/destinations";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { useMarketing } from "@/context/MarketingContext";
-import { useEffect } from "react";
+import { useEffect, useState, useRef } from "react";
+import { Menu, X, ChevronDown, ArrowRight } from "lucide-react";
 import { RiskNotice } from "@/components/Legal/RiskNotice";
-import logo from "../../assets/logo.png";
-
+import { useMarketing } from "@/context/MarketingContext";
+import { Appearance, Brand } from "@/site/Theme";
+import { pages, legal } from "@/site/catalog";
+const product = [
+  ["Product overview", "/features"],
+  ["Technology", "/technology"],
+  ["Risk Management", "/risk-management"],
+];
+const resources = [
+  ["Resource library", "/resources"],
+  ["Paper trading guide", "/guides/paper-trading"],
+  ["FAQ", "/faq"],
+  ["Platform status", "/status"],
+  ["Support", "/dashboard/support"],
+];
+const primary = [
+  ["How It Works", "/how-it-works"],
+  ["Markets and Brokers", "/markets"],
+  ["Track Record", "/track-record"],
+  ["Pricing", "/pricing"],
+];
+const footer = {
+  Product: [...product, ...primary],
+  Resources: resources,
+  Company: [
+    ["About CF TradeX", "/about"],
+    ["Terms of service", "/terms"],
+    ["Privacy policy", "/privacy"],
+    ["Risk disclosure", "/risk-disclosure"],
+  ],
+};
+function links(items: string[][]) {
+  return items.map(([name, url]) => (
+    <Link
+      key={url}
+      to={url.startsWith("/dashboard") ? accountUrl(url) : publicUrl(url)}
+    >
+      {name}
+    </Link>
+  ));
+}
 export function PublicLayout() {
-    const { trackEvent } = useMarketing();
-    const location = useLocation();
-
-    // Track page views on route change
-    useEffect(() => {
-        trackEvent("page_view", location.pathname);
-    }, [location.pathname]);
-
-    return (
-        <div className="min-h-screen bg-white">
-            {/* Navigation */}
-            <nav className="fixed top-0 left-0 right-0 bg-white/95 backdrop-blur-sm border-b border-gray-100 z-50">
-                <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-                    <Link to="/" className="flex items-center gap-2">
-                        <img src={logo} alt="CosmicForge" className="h-10 w-10" />
-                        <span className="font-bold text-xl text-[#1E1B4B]">CosmicForge Stratos</span>
-                    </Link>
-                    <div className="hidden md:flex items-center gap-8">
-                        <Link to="/features" className="text-gray-600 hover:text-[#1E1B4B] transition-colors">Features</Link>
-                        <Link to="/how-it-works" className="text-gray-600 hover:text-[#1E1B4B] transition-colors">How it Works</Link>
-                        <Link to="/pricing" className="text-gray-600 hover:text-[#1E1B4B] transition-colors">Pricing</Link>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <Link to="/login" className="px-4 py-2 text-[#1E1B4B] font-medium hover:bg-gray-50 rounded-lg transition-colors">
-                            Login
-                        </Link>
-                        <Link to="/register" className="px-4 py-2 bg-[#1E1B4B] text-white font-medium rounded-lg hover:bg-[#2D2A5B] transition-colors">
-                            Sign Up
-                        </Link>
-                    </div>
-                </div>
-            </nav>
-
-            <Outlet />
-
-            {/* Footer */}
-            <footer className="bg-[#1E1B4B] text-white py-12 px-6">
-                <div className="max-w-7xl mx-auto grid md:grid-cols-3 gap-8">
-                    <div>
-                        <div className="flex items-center gap-2 mb-4">
-                            <img src={logo} alt="CosmicForge" className="h-8 w-8 brightness-0 invert" />
-                            <span className="font-bold">CosmicForge Stratos</span>
-                        </div>
-                        <p className="text-gray-400 text-sm">Automated trading tools for your own exchange account.</p>
-                    </div>
-                    <div>
-                        <h4 className="font-semibold mb-4">Product</h4>
-                        <ul className="space-y-2 text-gray-400 text-sm">
-                            <li><Link to="/features" className="hover:text-white">Features</Link></li>
-                            <li><Link to="/pricing" className="hover:text-white">Pricing</Link></li>
-                            <li><Link to="/how-it-works" className="hover:text-white">How it Works</Link></li>
-                            <li><Link to="/track-record" className="hover:text-white">Track Record</Link></li>
-                        </ul>
-                    </div>
-                    <div>
-                        <h4 className="font-semibold mb-4">Legal</h4>
-                        <ul className="space-y-2 text-gray-400 text-sm">
-                            <li><Link to="/risk-disclosure" className="hover:text-white">Risk Disclosure</Link></li>
-                            <li><Link to="/terms" className="hover:text-white">Terms of Service</Link></li>
-                            <li><Link to="/privacy" className="hover:text-white">Privacy Policy</Link></li>
-                        </ul>
-                    </div>
-                </div>
-                <div className="max-w-7xl mx-auto mt-12 pt-8 border-t border-white/10">
-                    <RiskNotice className="text-gray-400" />
-                </div>
-                <div className="max-w-7xl mx-auto mt-8 text-center text-gray-400 text-sm">
-                    © 2026 CosmicForge Stratos. All rights reserved.
-                </div>
-            </footer>
-        </div>
+  const { pathname, hash } = useLocation();
+  const [open, setOpen] = useState(""),
+    [mobile, show] = useState(false);
+  const { trackEvent, consent, allow } = useMarketing();
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    function close() {
+      setOpen("");
+      show(false);
+    }
+    function outside(e: Event) {
+      if (!header.current?.contains(e.target as Node)) close();
+    }
+    function key(e: KeyboardEvent) {
+      if (e.key === "Escape") close();
+    }
+    window.addEventListener("popstate", close);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("popstate", close);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", key);
+    };
+  }, []);
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+    else window.scrollTo({ top: 0, behavior: "instant" });
+    const observer = new IntersectionObserver((entries) =>
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add("seen");
+          observer.unobserve(e.target);
+        }
+      }),
     );
+    document
+      .querySelectorAll(".blockSection")
+      .forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [pathname, hash]);
+  function dropdown(label: string, items: string[][]) {
+    return (
+      <div className="drop">
+        <button
+          aria-expanded={open === label}
+          onClick={() => setOpen(open === label ? "" : label)}
+        >
+          {label}
+          <ChevronDown size={14} />
+        </button>
+        <div hidden={open !== label}>{links(items)}</div>
+      </div>
+    );
+  }
+  return (
+    <div className="cx">
+      <a href="#main" className="skip">
+        Skip to content
+      </a>
+      <header
+        className="mast"
+        ref={header}
+        onClick={(e) => {
+          if ((e.target as Element).closest("a")) {
+            setOpen("");
+            show(false);
+          }
+        }}
+      >
+        <div>
+          <Link to={publicUrl("/")} aria-label="CF TradeX home">
+            <Brand />
+          </Link>
+          <nav aria-label="Primary" className={mobile ? "expanded" : ""}>
+            {dropdown("Product", product)}
+            {links(primary)}
+            {dropdown("Resources", resources)}
+            <Link className="phoneSign" to={accountUrl("/login")}>
+              Sign In
+            </Link>
+          </nav>
+          <div className="account">
+            <Appearance />
+            <Link to={accountUrl("/login")} className="sign">
+              Sign In
+            </Link>
+            <Link className="cta" to={accountUrl("/register")}>
+              Get Started <ArrowRight size={16} />
+            </Link>
+            <button
+              className="hamburger"
+              aria-label="Menu"
+              aria-expanded={mobile}
+              onClick={() => show(!mobile)}
+            >
+              {mobile ? <X /> : <Menu />}
+            </button>
+          </div>
+        </div>
+      </header>
+      <main id="main">
+        <Outlet />
+      </main>
+      {pages[pathname] && !legal.includes(pathname) && (
+        <section className="closing">
+          <h2>Start with a demo account</h2>
+          <p>
+            Explore automation with virtual funds before considering real
+            exposure.
+          </p>
+          <Link
+            className="cta"
+            to={accountUrl("/register")}
+            onClick={() =>
+              trackEvent("cta_click", pathname, { label: "bottom_cta" })
+            }
+          >
+            Get Started <ArrowRight size={17} />
+          </Link>
+        </section>
+      )}
+      <footer className="wrap">
+        <div>
+          <Link to={publicUrl("/")}>
+            <Brand />
+          </Link>
+          {Object.entries(footer).map(([title, items]) => (
+            <div key={title}>
+              <b>{title}</b>
+              {links(items)}
+            </div>
+          ))}
+        </div>
+        <RiskNotice />
+        <div className="credits">
+          © CF TradeX
+          <label>
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => allow(e.target.checked)}
+            />{" "}
+            Allow optional analytics
+          </label>
+        </div>
+      </footer>
+    </div>
+  );
 }

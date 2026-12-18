@@ -29,7 +29,7 @@ export function WelcomeStep({ onStart, isLoading }: WelcomeStepProps) {
                 transition={{ delay: 0.2, duration: 0.6 }}
                 className="text-4xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 mb-6"
             >
-                Welcome to CosmicForge
+                Welcome to CF TradeX
             </motion.h1>
 
             <motion.p

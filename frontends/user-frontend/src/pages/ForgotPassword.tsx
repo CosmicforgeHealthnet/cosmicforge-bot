@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/api/client";
 import { Loader2, ArrowLeft, Mail, Check } from "lucide-react";
-import logo from "../assets/logo.png";
+const logo="/cx/CX-app-180.png";
 
 export default function ForgotPassword() {
     const [email, setEmail] = useState("");
@@ -56,7 +56,7 @@ export default function ForgotPassword() {
             <div className="w-full max-w-md">
                 {/* Logo */}
                 <div className="flex justify-center mb-8">
-                    <img src={logo} alt="CosmicForge" className="h-12 w-12" />
+                    <img src={logo} alt="CF TradeX" className="h-12 w-12" />
                 </div>
 
                 <div className="text-center mb-8">
@@ -72,10 +72,10 @@ export default function ForgotPassword() {
                     )}
 
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Email Address</label>
+                        <label htmlFor="email-address" className="block text-sm font-medium text-gray-700 mb-1.5">Email Address</label>
                         <div className="relative">
                             <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                            <input
+                            <input id="email-address" autoComplete="email"
                                 type="email"
                                 required
                                 value={email}

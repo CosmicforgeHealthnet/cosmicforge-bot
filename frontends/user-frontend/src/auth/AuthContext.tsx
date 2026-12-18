@@ -1,3 +1,4 @@
+import {SignedIn} from "@/site/viewer";
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { api, LoginRequest, RegisterRequest } from "@/api/client";
 import { AUTH_UNAUTHORIZED_EVENT, forgetLocalSession, hasSessionHint, markSignedIn } from "@/api/http";
@@ -145,9 +146,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     return (
-        <AuthContext.Provider value={{ ...state, login, register, logout, refreshUser: refreshProfile }}>
+        <SignedIn.Provider value={state.isAuthenticated}><AuthContext.Provider value={{ ...state, login, register, logout, refreshUser: refreshProfile }}>
             {children}
-        </AuthContext.Provider>
+        </AuthContext.Provider></SignedIn.Provider>
     );
 }
 

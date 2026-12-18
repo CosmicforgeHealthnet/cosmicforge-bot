@@ -1,7 +1,10 @@
+import {useQuery} from "@tanstack/react-query";
+import {api} from "@/api/client";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {useMarketing} from "@/context/MarketingContext";
 import { useAuth } from "@/auth/AuthContext";
-import { Mail, Lock, CheckCircle, ArrowRight, ShieldCheck } from "lucide-react";
+import { Mail, Lock, CheckCircle, ArrowRight } from "lucide-react";
 
 import { type RegisterRequest } from "@/api/client";
 import { getCurrentDocuments } from "@/api/legal";
@@ -20,7 +23,11 @@ const LEGAL_ROUTES: Record<string, string> = {
 
 export default function Register() {
     const navigate = useNavigate();
+    const {trackEvent,sessionId,consent}=useMarketing();
     const [searchParams] = useSearchParams();
+    const requestedPlan = searchParams.get("plan");
+    const {data:catalog}=useQuery({queryKey:["public_pricing"],queryFn:api.getPublicPricing,enabled:!!requestedPlan})
+    const selectedPlan=catalog?.plans.find(plan=>plan.id===requestedPlan)
     const refCode = searchParams.get("ref");
 
     const [isLoading, setIsLoading] = useState(false);
@@ -81,6 +88,8 @@ export default function Register() {
         try {
             const request: RegisterRequest & { legal_acceptances: ReturnType<typeof acceptancePayload> } = {
                 email: formData.email,
+                selected_plan_id:selectedPlan?.id,
+                marketing_session_id:consent && sessionId ? sessionId : undefined,
                 password: formData.password,
                 confirmed_password: formData.confirmPassword, // Updated backend expects this
                 // terms_accepted_at is deliberately not sent: acceptance of any
@@ -89,6 +98,7 @@ export default function Register() {
                 legal_acceptances: acceptancePayload(accepted),
             };
             await register(request);
+            trackEvent("registration_requested","/register");
             // The sign-up answer is the same whether or not the address already
             // has an account (L-07): a new or unverified address is mailed a
             // code, the owner of an existing account is mailed a notice instead.
@@ -105,23 +115,20 @@ export default function Register() {
     return (
         <div className="min-h-screen bg-background flex flex-col md:flex-row">
             {/* Left Panel - Branding */}
-            <div className="hidden md:flex flex-col justify-between w-1/2 lg:w-2/5 bg-black p-12 relative overflow-hidden">
+            <div className="hidden md:flex flex-col justify-between w-1/2 lg:w-2/5 bg-[#080F20] p-12 relative overflow-hidden">
                 <div className="absolute inset-0 bg-grid-white/5 bg-[size:30px_30px]" />
                 <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-primary/20 rounded-full blur-[100px]" />
 
                 <div className="relative z-10">
                     <div className="flex items-center gap-2 text-primary font-bold text-xl mb-2">
-                        <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-black">
-                            <ShieldCheck className="w-5 h-5" />
-                        </div>
-                        CosmicForge
+                        <img width="180" src="/cx/CX-logo-on-navy.svg" alt="CF TradeX"/>
                     </div>
                 </div>
 
                 <div className="relative z-10 text-white space-y-6">
-                    <h1 className="text-4xl font-bold tracking-tight leading-tight">
+                    <p className="text-4xl font-bold tracking-tight leading-tight">
                         Automated trading on your own exchange account.
-                    </h1>
+                    </p>
                     <div className="space-y-4">
                         <div className="flex items-center gap-3">
                             <CheckCircle className="w-5 h-5 text-green-500" />
@@ -143,7 +150,7 @@ export default function Register() {
                 </div>
 
                 <div className="relative z-10 text-gray-500 text-sm">
-                    © 2026 CosmicForge Inc.
+                    © 2026 CF TradeX
                 </div>
             </div>
 
@@ -154,10 +161,11 @@ export default function Register() {
 
                 <div className="w-full max-w-md space-y-8">
                     <div className="text-center md:text-left">
-                        <h2 className="text-3xl font-bold tracking-tight">Create your account</h2>
+                        <h1 className="text-3xl font-bold tracking-tight">Create your account</h1>
                         <p className="text-muted-foreground mt-2">Set up your account to try automated trading in paper or demo mode.</p>
                     </div>
 
+                    {selectedPlan&&<p>Selected plan · {selectedPlan.name}. Confirm your subscription after sign-in.</p>}
                     {refCode && (
                         <div className="bg-primary/10 border border-primary/20 rounded-lg p-3 text-sm flex items-center gap-2 text-primary">
                             <CheckCircle className="w-4 h-4" />
@@ -172,10 +180,10 @@ export default function Register() {
                             </div>
                         )}
                         <div className="space-y-2">
-                            <label className="text-sm font-medium">Email</label>
+                            <label htmlFor="email" className="text-sm font-medium">Email</label>
                             <div className="relative">
                                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                <input
+                                <input id="email" autoComplete="email"
                                     type="email"
                                     className="w-full h-10 pl-10 pr-3 rounded-lg border border-border bg-background focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
                                     placeholder="name@example.com"
@@ -186,10 +194,10 @@ export default function Register() {
                             </div>
                         </div>
                         <div className="space-y-2">
-                            <label className="text-sm font-medium">Password</label>
+                            <label htmlFor="password" className="text-sm font-medium">Password</label>
                             <div className="relative">
                                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                <input
+                                <input id="password" autoComplete="new-password"
                                     type="password"
                                     className="w-full h-10 pl-10 pr-3 rounded-lg border border-border bg-background focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
                                     placeholder="Create a strong password"
@@ -201,10 +209,10 @@ export default function Register() {
                             <p className="text-xs text-muted-foreground">Must be at least 8 characters.</p>
                         </div>
                         <div className="space-y-2">
-                            <label className="text-sm font-medium">Confirm Password</label>
+                            <label htmlFor="confirm-password" className="text-sm font-medium">Confirm Password</label>
                             <div className="relative">
                                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                <input
+                                <input id="confirm-password" autoComplete="new-password"
                                     type="password"
                                     className="w-full h-10 pl-10 pr-3 rounded-lg border border-border bg-background focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
                                     placeholder="Confirm your password"

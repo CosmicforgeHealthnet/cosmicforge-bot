@@ -38,22 +38,27 @@ def test_ci_verification_requires_every_named_job_and_exact_main_commit():
 
 
 @pytest.mark.parametrize("failure", ["wrong_sha", "wrong_repository", "automatic_alias", "superseded",
-                                     "failed_admin_build", "wrong_branch", None])
+                                     "failed_admin_build", "failed_website_build", "wrong_branch", None])
 def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failure):
     spec = importlib.util.spec_from_file_location("publish_portals", MODULE.with_name("publish_portals.py"))
     portals = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(portals)
     sha = "a" * 40
     staged, promoted, ready = {}, [], []
-    branches = iter([sha, "b" * 40 if failure == "superseded" else sha, sha, sha])
+    branches = iter([sha, "b" * 40 if failure == "superseded" else sha, sha, sha, sha])
     monkeypatch.setenv("GH_TOKEN", "test")
     monkeypatch.setattr(portals, "check_gateway", lambda: None)
+    monkeypatch.setattr(portals, "check_website_gateway", lambda: None)
+    monkeypatch.setattr(portals, "website_project", lambda: "prj_website")
+    monkeypatch.setattr(portals, "website_domains", lambda project: None)
+    monkeypatch.setattr(portals, "check_website_alias", lambda: None)
+    targets = {**portals.PORTALS, "website": ("prj_website", portals.APEX)}
     monkeypatch.setattr(portals, "request", lambda *_: {"commit": {"sha": next(branches)},
                                                         "name": "other" if failure == "wrong_branch" else "main",
                                                         "protected": False})
 
     def api(path, body=None):
-        for name, (project, domain) in portals.PORTALS.items():
+        for name, (project, domain) in targets.items():
             if path == f"/v9/projects/{project}":
                 return {"id": project, "accountId": portals.TEAM, "autoAssignCustomDomains": failure == "automatic_alias",
                         "link": {"type": "github", "productionBranch": "main",
@@ -64,13 +69,13 @@ def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failu
                 staged[project] = body["gitSource"]
                 return {"id": name}
             if path.startswith(f"/v13/deployments/{name}?"):
-                assert len(staged) == 2
+                assert len(staged) == 3
                 ready.append(name)
                 return {"projectId": project, "target": "production", "autoAssignCustomDomains": False,
                         "gitSource": {**staged[project], "sha": "c" * 40 if failure == "wrong_sha" else sha},
-                        "readyState": "ERROR" if failure == "failed_admin_build" and name == "admin" else "READY"}
+                        "readyState": "ERROR" if failure == f"failed_{name}_build" else "READY"}
             if path == f"/v10/projects/{project}/promote/{name}":
-                assert len(ready) == 2
+                assert len(ready) == 3
                 promoted.append(name)
                 return {}
             if path == f"/v13/deployments/{domain}":
@@ -85,7 +90,7 @@ def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failu
         assert not promoted
     else:
         portals.publish(sha)
-        assert promoted == ["user", "admin"]
+        assert promoted == ["user", "admin", "website"]
 
 @pytest.mark.parametrize("command", ["verify-access", "", "true", "sh", "verify-access extra",
                                      "verify-access; true", "deploy invalid 1 1"])
@@ -167,3 +172,46 @@ def test_deployment_and_access_probe_are_separate_and_main_only():
         assert "StrictHostKeyChecking=yes" in command
         assert 'cfdeploy@$VPS_HOST' in command
         assert '"$VPS_HOST" == 77.216.185.254' in command
+
+
+@pytest.mark.parametrize("fault", [None, "denied", "unverified", "wrong_domain", "wrong_repo", "automatic"])
+def test_website_bootstrap_and_domain_guards(monkeypatch, fault):
+    from urllib.error import HTTPError
+
+    spec = importlib.util.spec_from_file_location("publish_portals", MODULE.with_name("publish_portals.py"))
+    website = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(website)
+    config = {"name": website.WEBSITE, "id": "prj_site", "accountId": website.TEAM,
+              "rootDirectory": "frontends/website-frontend",
+              "link": {"repoId": 0 if fault == "wrong_repo" else website.REPO_ID,
+                       "type": "github", "productionBranch": "main"}}
+    created = []
+
+    def api(path, body=None, method=None):
+        if path.endswith(website.WEBSITE) or "/domains/" in path:
+            raise HTTPError(path, 403 if fault == "denied" else 404, "", {}, None)
+        if path == "/v11/projects":
+            assert body["gitRepository"]["repo"] == website.REPOSITORY
+            assert body["commandForIgnoringBuildStep"] == "exit 0"
+            created.append(body["name"])
+            return config
+        if path == "/v9/projects/prj_site":
+            if method == "PATCH":
+                config.update(body)
+            return {**config, "autoAssignCustomDomains": fault == "automatic"}
+        assert path == "/v10/projects/prj_site/domains"
+        if body["name"].startswith("www."):
+            assert body["redirect"] == website.APEX and body["redirectStatusCode"] == 308
+        created.append(body["name"])
+        return {**body, "projectId": "foreign" if fault == "wrong_domain" else "prj_site",
+                "verified": fault != "unverified"}
+
+    monkeypatch.setattr(website, "vercel", api)
+    if fault:
+        with pytest.raises(HTTPError if fault == "denied" else RuntimeError):
+            website.website_domains(website.website_project())
+        if fault == "denied":
+            assert not created
+    else:
+        website.website_domains(website.website_project())
+        assert created == [website.WEBSITE, website.APEX, "www." + website.APEX]

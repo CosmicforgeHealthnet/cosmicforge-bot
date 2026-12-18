@@ -64,7 +64,7 @@ export const NotificationBell: React.FC = () => {
         if (!('Notification' in window)) return;
 
         if (Notification.permission === 'granted') {
-            new Notification(`CosmicForge: ${alert.severity}`, {
+            new Notification(`CF TradeX: ${alert.severity}`, {
                 body: alert.message,
                 icon: '/logo192.png', // Ensure this asset exists or use a default
                 tag: `alert-${alert.id}` // Prevent duplicate notifications

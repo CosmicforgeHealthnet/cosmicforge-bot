@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { LoginError } from "@/api/client";
 import { Loader2, Eye, EyeOff } from "lucide-react";
-import logo from "../assets/logo.png";
+const logo="/cx/CX-app-180.png";
 
 export default function Login() {
     const { login } = useAuth();
@@ -60,7 +60,7 @@ export default function Login() {
             <div className="w-full max-w-md px-8 py-12">
                 {/* Logo */}
                 <div className="flex justify-center mb-8">
-                    <img src={logo}alt="CosmicForge" className="h-16 w-16" />
+                    <img src={logo}alt="CF TradeX" className="h-16 w-16" />
                 </div>
 
                 {/* Title */}
@@ -76,8 +76,8 @@ export default function Login() {
 
                     {/* Email */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
-                        <input
+                        <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+                        <input id="email" autoComplete="email"
                             type="email"
                             required
                             value={email}
@@ -89,9 +89,9 @@ export default function Login() {
 
                     {/* Password */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
+                        <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
                         <div className="relative">
-                            <input
+                            <input id="password" autoComplete="current-password"
                                 type={showPassword ? "text" : "password"}
                                 required
                                 value={password}
@@ -101,7 +101,7 @@ export default function Login() {
                             />
                             <button
                                 type="button"
-                                onClick={() => setShowPassword(!showPassword)}
+                                aria-label={showPassword?"Hide password":"Show password"} onClick={() => setShowPassword(!showPassword)}
                                 className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
                             >
                                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -145,27 +145,6 @@ export default function Login() {
                         {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : totpRequired ? "Verify & Sign In" : "Sign In"}
                     </button>
                 </form>
-
-                {/* Divider */}
-                <div className="flex items-center my-6">
-                    <div className="flex-1 border-t border-gray-200" />
-                    <span className="px-4 text-sm text-gray-400">Or continue with</span>
-                    <div className="flex-1 border-t border-gray-200" />
-                </div>
-
-                {/* Social Login */}
-                <div className="flex gap-4">
-                    <button className="flex-1 py-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center gap-2 transition-colors">
-                        <img src="https://www.google.com/favicon.ico" alt="Google" className="w-5 h-5" />
-                        <span className="text-sm font-medium text-gray-700">Google</span>
-                    </button>
-                    <button className="flex-1 py-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center gap-2 transition-colors">
-                        <svg className="w-5 h-5" fill="#1877F2" viewBox="0 0 24 24">
-                            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-                        </svg>
-                        <span className="text-sm font-medium text-gray-700">Facebook</span>
-                    </button>
-                </div>
 
                 {/* Sign Up Link */}
                 <p className="mt-8 text-center text-gray-500 text-sm">

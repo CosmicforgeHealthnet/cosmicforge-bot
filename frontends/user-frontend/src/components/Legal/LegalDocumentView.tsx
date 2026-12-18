@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { getCurrentDocuments } from "@/api/legal";
+import { getCurrentDocuments } from "@/api/public";
 import { draftBannerText, isDraft, parseLegalBody, type LegalDocument } from "@/utils/legalDocuments";
 
 /** Renders the stored body blocks of a legal document. */
@@ -60,7 +60,7 @@ export function LegalDocumentView({ category, fallback }: { category: string; fa
     }, [category]);
 
     if (state === "loading") {
-        return <div className="bg-white min-h-[50vh]" aria-busy="true" />;
+        return <article className="wrap blockSection min-h-[50vh]" aria-busy="true"><h1>{category==="TERMS_OF_SERVICE"?"Terms of service":category==="PRIVACY_POLICY"?"Privacy policy":"Risk disclosure"}</h1><p>Retrieving the current document and review status…</p></article>;
     }
     if (state === "missing" || !doc) return <>{fallback}</>;
 

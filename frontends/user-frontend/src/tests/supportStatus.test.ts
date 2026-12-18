@@ -79,8 +79,11 @@ test("public status parsing drops unknown fields and never upgrades an unknown s
 
 test("routes: /status is public, support page uses the ticket API", () => {
     const app = src("App.tsx");
-    assert.match(app, /<Route path="\/status" element={<Status \/>} \/>/);
-    assert.ok(app.indexOf('path="/status"') < app.indexOf("<ProtectedRoute"), "status page must be public");
+    assert.ok(app.includes("{publicRoutes}") && app.indexOf("{publicRoutes}") < app.indexOf("<ProtectedRoute"));
+    assert.ok(src("Website.tsx").includes("{publicRoutes}"));
+    const routes=src("site/publicRoutes.tsx");
+    assert.match(routes, /<Route path="\/status" element={<Status \/>} \/>/);
+    assert.ok(routes.includes("<PublicLayout />") && !routes.includes("<ProtectedRoute"), "status page must be public");
     const support = src("pages/Support.tsx");
     assert.match(support, /createTicket/);
     assert.match(support, /secretWarning/);

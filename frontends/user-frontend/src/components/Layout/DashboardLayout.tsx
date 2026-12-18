@@ -1,3 +1,4 @@
+import {CommandBar} from "../Dashboard/CommandBar";
 
 
 import { useState } from "react";
@@ -59,22 +60,16 @@ export function DashboardLayout() {
     const displayName = userName || (userEmail?.split('@')[0] || 'Trader');
 
     return (
-        <div className="min-h-screen bg-[#0F1218] text-gray-300 flex overflow-hidden font-sans selection:bg-primary/30">
+        <div data-theme="dark" className="dark min-h-screen bg-[#080F20] text-gray-300 flex overflow-hidden font-sans selection:bg-primary/30">
             {/* --- Sidebar --- */}
             <aside
-                className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#0B0E14] border-r border-white/5 flex flex-col transition-all duration-300 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0 lg:w-20"
+                className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#080F20] border-r border-white/5 flex flex-col transition-all duration-300 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0 lg:w-20"
                     } lg:static`}
             >
                 {/* Logo Area */}
                 <div className="h-16 flex items-center px-6 border-b border-white/5">
                     <Link to="/dashboard" className="flex items-center gap-3">
-                        <div className="w-8 h-8 bg-gradient-to-br from-primary to-purple-600 rounded-lg flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-primary/20">
-                            C
-                        </div>
-                        <div className={`font-bold text-white tracking-wide transition-opacity duration-300 ${!isSidebarOpen && "lg:opacity-0 lg:w-0 overflow-hidden"
-                            }`}>
-                            CosmicForge
-                        </div>
+                        <img src={isSidebarOpen?"/cx/CX-logo-on-navy.svg":"/cx/CX-symbol-on-navy.svg"} width={isSidebarOpen?180:32} alt="CF TradeX"/>
                     </Link>
                 </div>
 
@@ -230,7 +225,7 @@ export function DashboardLayout() {
             {/* --- Main Content Area --- */}
             <div className="flex-1 flex flex-col min-w-0">
                 {/* Header for Mobile / Collapsing */}
-                <header className="h-16 border-b border-white/5 bg-[#0F1218]/80 backdrop-blur-md sticky top-0 z-40 flex items-center justify-between px-6">
+                <header className="h-16 border-b border-white/5 bg-[#080F20]/80 backdrop-blur-md sticky top-0 z-40 flex items-center justify-between px-6">
                     <div className="flex items-center gap-4">
                         <button
                             onClick={() => setSidebarOpen(!isSidebarOpen)}
@@ -240,7 +235,7 @@ export function DashboardLayout() {
                         </button>
 
                         {/* Search Bar */}
-                        <div className="hidden md:flex items-center bg-[#0B0E14] border border-white/5 rounded-full px-4 py-1.5 w-64 focus-within:border-primary/50 transition-colors">
+                        <div className="hidden md:flex items-center bg-[#080F20] border border-white/5 rounded-full px-4 py-1.5 w-64 focus-within:border-primary/50 transition-colors">
                             <Search className="w-4 h-4 text-gray-500 mr-2" />
                             <input
                                 type="text"
@@ -256,12 +251,13 @@ export function DashboardLayout() {
                 </header>
 
                 {/* Persistent LIVE vs Demo/Paper indicator */}
-                <div className="sticky top-16 z-30 bg-[#0F1218]">
+                <div className="sticky top-16 z-30 bg-[#080F20]">
                     <TradingModeBanner />
                 </div>
 
                 {/* Page Content */}
                 <main className="flex-1 overflow-y-auto p-6 md:p-8 scroll-smooth">
+                    <CommandBar selected={location.pathname}/>
                     <Outlet />
                 </main>
                 {/* Section H Step 8.2: new or materially changed legal documents */}

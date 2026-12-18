@@ -17,19 +17,7 @@ export interface WithdrawResult {
 
 const LEGAL = `${API_BASE}/api/legal`;
 
-/** Public: current published versions (optionally only those a purpose requires). */
-export async function getCurrentDocuments(params: { purpose?: string; categories?: string[]; locale?: string } = {}):
-    Promise<CurrentDocumentsResponse> {
-    const query = new URLSearchParams();
-    if (params.purpose) query.set("purpose", params.purpose);
-    if (params.locale) query.set("locale", params.locale);
-    for (const category of params.categories ?? []) query.append("category", category);
-    const suffix = query.toString() ? `?${query.toString()}` : "";
-    const res = await fetch(`${LEGAL}/documents${suffix}`);
-    if (!res.ok) throw new Error(await responseErrorMessage(res, "Could not load legal documents"));
-    return res.json();
-}
-
+export { getCurrentDocuments } from "./public";
 export async function getLegalStatus(): Promise<LegalStatus> {
     const res = await apiFetch(`${LEGAL}/status`);
     if (!res.ok) throw new Error(await responseErrorMessage(res, "Could not load consent status"));

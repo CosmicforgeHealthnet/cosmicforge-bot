@@ -30,7 +30,7 @@ function StaticRiskDisclosure() {
                 <header className="space-y-4">
                     <h1 className="text-4xl font-bold text-[#1E1B4B]">Risk Disclosure</h1>
                     <p className="text-lg">
-                        Please read this page before you use CosmicForge. It explains what the product does and the
+                        Please read this page before you use CF TradeX. It explains what the product does and the
                         risks you take when you use it. If you do not understand or accept these risks, do not use
                         the product with real money.
                     </p>
@@ -39,7 +39,7 @@ function StaticRiskDisclosure() {
                 <Section title="What the product does">
                     <ul className="list-disc ml-6 space-y-2">
                         <li>
-                            CosmicForge is software that automates order placement on <strong>your own exchange
+                            CF TradeX is software that automates order placement on <strong>your own exchange
                             account</strong>. It connects through API keys that you create at your exchange and
                             provide to us.
                         </li>

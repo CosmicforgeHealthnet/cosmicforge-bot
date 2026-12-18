@@ -92,7 +92,10 @@ test("formatting never invents a number", () => {
 
 test("the page is public, under PublicLayout, and carries no hard-coded performance", () => {
     const app = src("App.tsx");
-    const publicBlock = app.slice(app.indexOf("<Route element={<PublicLayout />}>"), app.indexOf("<Route element={<ProtectedRoute />}>"));
+    assert.ok(app.includes("{publicRoutes}") && app.indexOf("{publicRoutes}") < app.indexOf("<ProtectedRoute"));
+    assert.ok(src("Website.tsx").includes("{publicRoutes}"));
+    const routes=src("site/publicRoutes.tsx");
+    const publicBlock = routes.slice(routes.indexOf("<Route element={<PublicLayout />}>"));
     assert.ok(publicBlock.includes('path="/track-record"'));
     const page = src("pages/TrackRecord.tsx");
     assert.ok(!/\d+(\.\d+)?%/.test(page), "no literal percentages in the page");
