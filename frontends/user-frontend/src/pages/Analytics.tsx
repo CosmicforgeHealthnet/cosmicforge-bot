@@ -31,20 +31,22 @@ export default function Analytics() {
     const activeTab = initialTab;
     const setActiveTab = (tab:AnalyticsTab)=>setParams({tab});
     const [isExporting, setIsExporting] = useState(false);
+    const exportButton = React.useRef<HTMLButtonElement>(null);
     const [showExportMenu, setShowExportMenu] = useState(false);
     
     // Real-time SSE streaming for instant updates (global listener)
     useAnalyticsStream();
 
-    const handleExport = async (format: string) => {
+    const handleExport = async (format: "overview" | "pdf" | "xlsx" | "csv") => {
         try {
             setIsExporting(true);
             setShowExportMenu(false);
+            exportButton.current?.focus();
             const blob = await api.exportAnalytics(timeframe, format);
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `analytics_${timeframe}_${new Date().toISOString().slice(0, 10)}.${format}`;
+            a.download = `analytics_${format === "overview" ? "overview_" : ""}${timeframe}_${new Date().toISOString().slice(0, 10)}.${format === "overview" ? "pdf" : format}`;
             document.body.appendChild(a);
             a.click();
             window.URL.revokeObjectURL(url);
@@ -94,8 +96,19 @@ export default function Analytics() {
                         <Printer className="w-4 h-4" />
                         <span>Print</span>
                     </button>
-                    <div className="relative">
+                    <div className="relative"
+                        onBlur={event => {
+                            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setShowExportMenu(false);
+                        }}
+                        onKeyDown={event => {
+                            if (event.key === "Escape") {
+                                setShowExportMenu(false);
+                                exportButton.current?.focus();
+                            }
+                        }}>
                         <button
+                            ref={exportButton}
+                            aria-expanded={showExportMenu}
                             onClick={() => setShowExportMenu(!showExportMenu)}
                             disabled={isExporting}
                             className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg shadow hover:shadow-lg transition-all disabled:opacity-70"
@@ -118,7 +131,11 @@ export default function Analytics() {
                                     </button>
                                     <button onClick={() => handleExport('pdf')} className="w-full text-left px-4 py-3 hover:bg-muted text-sm transition-colors flex items-center gap-2">
                                         <Printer className="w-4 h-4 text-muted-foreground" />
-                                        <span>Export as PDF</span>
+                                        <span>Trade report PDF</span>
+                                    </button>
+                                    <button onClick={() => handleExport('overview')} className="w-full text-left px-4 py-3 hover:bg-muted text-sm flex items-center gap-2">
+                                        <FileText className="w-4 h-4 text-muted-foreground" />
+                                        <span>Overview PDF</span>
                                     </button>
                                 </div>
                             </>

@@ -1,13 +1,12 @@
 import type {VerificationChecklist, VerificationRequirement, MaskedProfile,Broker,BrokerCheck,Subscription,Invoice,BrokerReads,Transfer,CatiPosition,CatiTrade,CatiStatus,CatiSummary,CatiEvent} from "./contracts";
 
 
-// ... (Rest of the client.ts content, rewritten to include new methods)
 
 import axios from "axios";
 import { DeploymentRefusedError, parseRefusal } from "../lib/deployment";
 import type { CatiBot, DeploymentPreview, DeploymentRequestBody } from "../lib/deployment";
 import type { MarketAvailability } from "../lib/markets";
-import { AUTH_UNAUTHORIZED_EVENT, apiFetch, clearSession, getCsrfToken, isRefreshableUrl, refreshAccessToken } from "./http";
+import { AUTH_UNAUTHORIZED_EVENT, apiFetch, clearSession, ensureCsrfToken, isApiUrl, isRefreshableUrl, refreshAccessToken } from "./http";
 import { CSRF_HEADER, isUnsafeMethod } from "../lib/sessionAuth";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
@@ -44,11 +43,13 @@ export const apiClient = axios.create({
     withCredentials: true,
 });
 
-apiClient.interceptors.request.use((config) => {
+apiClient.interceptors.request.use(async (config) => {
+    if (!isApiUrl(apiClient.getUri(config))) throw new Error("Unrecognized service origin");
     Object.assign(config,{_startedAt:Date.now()});
     if (isUnsafeMethod(config.method)) {
-        const csrf = getCsrfToken();
-        if (csrf) config.headers[CSRF_HEADER] = csrf;
+        const csrf = await ensureCsrfToken();
+        if (!csrf) throw new Error("Unable to verify your session. Refresh and try again.");
+        config.headers[CSRF_HEADER] = csrf;
     }
     return config;
 });
@@ -1605,15 +1606,20 @@ export const api = {
         return res.json();
     },
 
-    exportAnalytics: async (timeframe: string, format: string): Promise<Blob> => {
-        const res = await apiFetch(`${API_BASE}/api/v1/analytics/export?timeframe=${timeframe}&format=${format}`, {
-            headers: {}
-        });
+    exportAnalytics: async (timeframe: string, format: "csv" | "xlsx" | "pdf" | "overview"): Promise<Blob> => {
+        const params = new URLSearchParams({timeframe});
+        if (format !== "overview") params.set("format", format);
+        const path = format === "overview" ? "/api/analytics/export/pdf" : "/api/v1/analytics/export";
+        const res = await apiFetch(`${API_BASE}${path}?${params}`);
         if (!res.ok) {
             const error = await res.json().catch(() => ({ detail: 'Export failed' }));
             throw new Error(error.detail || 'Export failed');
         }
-        return res.blob();
+        const blob = await res.blob();
+        if (!blob.size || /html|json/i.test(blob.type)) throw new Error("Export unavailable");
+        if ((format === "overview" || format === "pdf") && await blob.slice(0,5).text() !== "%PDF-")
+            throw new Error("Invalid PDF");
+        return blob;
     },
 
     calculatePositionSize: async (data: {account_balance:number;risk_percentage:number;entry_price:number;stop_loss_price:number}):Promise<{quantity:number;risk_amount_usdt:number;stop_distance:number;leverage_implied:number}> => {

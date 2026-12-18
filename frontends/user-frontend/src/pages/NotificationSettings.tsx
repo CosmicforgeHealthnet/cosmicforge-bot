@@ -1,4 +1,4 @@
-import {testNotification,telegramLink} from "@/api/alerts";
+import { testNotification, telegramLink } from "@/api/alerts";
 import { notify, ask } from "@/components/UI/feedback";
 import React, { useState, useEffect } from "react";
 import {
@@ -14,6 +14,8 @@ import { apiClient } from "../api/client";
 import {
   initializeFirebaseMessaging,
   registerFCMToken,
+  getUserDevices,
+  type Device,
   removeDevice,
   isPushNotificationSupported,
   getNotificationPermission,
@@ -31,14 +33,6 @@ interface Endpoint {
   recipient?: string;
   status: string;
   verified_at?: string;
-}
-
-interface Device {
-  deviceId: string;
-  deviceName: string;
-
-  status: string;
-  registeredAt: string;
 }
 
 const NotificationSettings: React.FC = () => {
@@ -91,13 +85,13 @@ const NotificationSettings: React.FC = () => {
         apiClient.get("/api/notifications/preferences"),
         apiClient.get("/api/notifications/endpoints"),
         // Only try to fetch devices if user is logged in (implied by this page being protected)
-        apiClient.get("/api/notifications/tokens").catch(() => null),
+        getUserDevices().catch(() => null),
       ]);
 
       setPreferences(prefsRes.data.preferences || []);
       setEndpoints(endpointsRes.data.endpoints || []);
       setDevicesUnavailable(!devicesRes);
-      setDevices(devicesRes?.data.devices || []);
+      setDevices(devicesRes ?? []);
     } catch {
       setFailed(true);
     } finally {
@@ -219,7 +213,9 @@ const NotificationSettings: React.FC = () => {
                       );
                       return;
                     }
-                    notify("Push notifications enabled successfully!");
+                    notify(
+                      "Browser registered. Use a test notification to check delivery.",
+                    );
                     loadSettings();
                   } else {
                     notify(
@@ -232,12 +228,8 @@ const NotificationSettings: React.FC = () => {
                   setRegisteringPush(false);
                 }
               }}
-              disabled={registeringPush}
-              className={`px-4 py-2 rounded text-foreground ${
-                getNotificationPermission() === "granted"
-                  ? "bg-green-600 cursor-default"
-                  : "bg-blue-600 hover:bg-blue-700"
-              }`}
+              disabled={registeringPush || devicesUnavailable}
+              className="px-4 py-2 rounded border border-border text-link disabled:opacity-60"
             >
               {registeringPush ? "Enabling..." : "Register browser"}
             </button>
@@ -361,15 +353,38 @@ const NotificationSettings: React.FC = () => {
 
         <div className="overflow-x-auto">
           <div className="grid gap-4 lg:hidden">
-            {categories.map(category=><fieldset key={category} className="border border-border rounded-xl p-3">
-              <legend className="capitalize px-1 font-medium">{category}</legend>
-              <div className="grid sm:grid-cols-2 gap-2">
-                {channels.map(channel=><label key={channel} className="flex items-center justify-between min-h-11 gap-2 capitalize">
-                    <span className="flex items-center gap-2">{getChannelIcon(channel)}{channel.replace("_"," ")}</span>
-                    <input type="checkbox" className="size-6" disabled={saving} checked={Boolean(getPreference(channel,category)?.is_enabled)} onChange={()=>togglePreference(channel,category)}/>
-                </label>)}
-              </div>
-            </fieldset>)}
+            {categories.map((category) => (
+              <fieldset
+                key={category}
+                className="border border-border rounded-xl p-3"
+              >
+                <legend className="capitalize px-1 font-medium">
+                  {category}
+                </legend>
+                <div className="grid sm:grid-cols-2 gap-2">
+                  {channels.map((channel) => (
+                    <label
+                      key={channel}
+                      className="flex items-center justify-between min-h-11 gap-2 capitalize"
+                    >
+                      <span className="flex items-center gap-2">
+                        {getChannelIcon(channel)}
+                        {channel.replace("_", " ")}
+                      </span>
+                      <input
+                        type="checkbox"
+                        className="size-6"
+                        disabled={saving}
+                        checked={Boolean(
+                          getPreference(channel, category)?.is_enabled,
+                        )}
+                        onChange={() => togglePreference(channel, category)}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
           </div>
           <table className="hidden lg:table w-full">
             <thead>

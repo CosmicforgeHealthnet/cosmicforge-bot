@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 source = """
-import {api} from "./src/api/client";
+import {api, apiClient} from "./src/api/client";
 import * as signals from "./src/api/signals";
 import {ReportsAPI as reports} from "./src/api/reports";
 import {BacktestAPI as runs} from "./src/api/backtest";
@@ -13,14 +13,20 @@ import * as legal from "./src/api/legal";
 import {getPublicStatus} from "./src/api/status";
 import {getTrackRecordIndex} from "./src/api/trackRecord";
 import {refreshAccessToken} from "./src/api/http";
+import {registerFCMToken, removeDevice, getUserDevices} from "./src/services/firebaseMessaging";
 import * as alerts from "./src/api/alerts";
 const id = "fixture";
+window.externalWrite = () => apiClient.post('https://unrelated.invalid/denied');
 window.cases = {
+  "GET /api/notifications/tokens": () => getUserDevices(),
+  "POST /api/notifications/token": () => registerFCMToken("synthetic-test-device", "fixture"),
+  "DELETE /api/notifications/token/{device_id}": () => removeDevice(id),
   "POST /api/v1/auth/forgot-password": () => api.forgotPassword("review@example.test"),
   "POST /api/v1/auth/resend-verification": () => api.resendVerification('review@example.test'),
   "POST /api/v1/auth/refresh": () => refreshAccessToken(),
   "POST /api/v1/auth/sessions/revoke": () => api.revokeSession(id),
   "GET /api/v1/analytics/export": () => api.exportAnalytics('ALL','csv'),
+  "GET /api/analytics/export/pdf": () => api.exportAnalytics("ALL","overview"),
   "GET /api/v1/analytics/equity-curve": () => reports.getEquityCurve(),
   "GET /api/analytics/overview": () => api.getAnalyticsOverview(),
   "GET /api/analytics/benchmarks": () => api.getAnalyticsBenchmarks(),
@@ -99,13 +105,14 @@ window.cases = {
 """
 compiled = subprocess.run([
     "node_modules/.bin/esbuild", "--bundle", "--loader=js", "--platform=browser",
-    '--define:import.meta.env.VITE_API_BASE="/review-api"', "--alias:@=./src",
+    '--define:import.meta.env.VITE_API_BASE="/review-api"', "--alias:@=./src", "--define:import.meta.env={}",
     "--log-level=error",
 ], input=source, text=True, stdout=subprocess.PIPE, check=True)
 
 origin = "http://127.0.0.1:3009"
 requests = []
 failed = []
+bootstrap = False
 
 
 def refusal(route):
@@ -113,7 +120,7 @@ def refusal(route):
     if req.url == origin + "/":
         return route.fulfill(content_type="text/html", body="<title>Isolated adapter checks</title>")
     requests.append(req)
-    if req.url == origin + "/review-api/api/v1/auth/csrf":
+    if bootstrap and req.url == origin + "/review-api/api/v1/auth/csrf":
         return route.fulfill(json={"csrf_token": "isolated"})
     return route.fulfill(status=403, json={"detail": "Review unavailable"})
 
@@ -125,18 +132,24 @@ with sync_playwright() as pw:
     page.goto(origin)
     page.evaluate("localStorage.setItem('cf_session','1')")
     page.add_script_tag(content=compiled.stdout)
+    for expression in ["window.externalWrite()", "window.cases['POST /api/notifications/test']()"]:
+        requests.clear()
+        assert page.evaluate("() => " + expression + ".then(() => false, () => true)")
+        assert all(req.method=="GET" and req.url.endswith("/auth/csrf") for req in requests)
+    print("Blocked foreign origin and missing CSRF before mutation")
+    bootstrap = True
     for op in page.evaluate("Object.keys(window.cases)"):
         requests.clear()
         outcome = page.evaluate("""async op => {
           try {
             const result = await window.cases[op]()
-            if (result?.success === false || result?.data_available === false ||
+            if (result === false || result?.success === false || result?.data_available === false ||
                 ['error','rejected','unavailable'].includes(result?.status)) return 'refused'
             return 'resolved'
           } catch (e) {return e instanceof TypeError ? e.message : 'refused'}
         }""", op)
         method, path = op.split()
-        if path.endswith('/auth/refresh'):
+        if path.endswith('/notifications/token'):
             assert requests.pop(0).url == origin + "/review-api/api/v1/auth/csrf"
             print("PASS GET /api/v1/auth/csrf")
         pattern = re.sub(r"{[^}]+}", "(?:fixture|12)", path)

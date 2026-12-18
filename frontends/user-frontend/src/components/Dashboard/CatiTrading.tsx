@@ -573,10 +573,11 @@ function AccountCard({ account }: { account: Account }) {
 export function CatiTrading() {
   const query = useQuery<DashboardState>({
     queryKey: ['cati-dashboard'],
-    queryFn: async () => (await apiClient.get('/api/v1/cati/runtime/dashboard')).data,
+    queryFn: async ({signal}) => (await apiClient.get<DashboardState>('/api/v1/cati/runtime/dashboard', {signal})).data,
+    retry: false,
     refetchInterval: 5000,
   });
-  const state = query.data;
+  const state = query.isError ? undefined : query.data;
   const accounts = state?.accounts ?? [];
 
   return (
@@ -595,7 +596,8 @@ export function CatiTrading() {
       {query.isPending && <p className="mt-4 text-sm" role="status">Checking trading status…</p>}
       {query.isError && (
         <p className="mt-4 text-sm text-loss" role="alert">
-          Trading status is unavailable. Check your connection and refresh this page.
+          Trading status is unavailable. Real-money trading may still be active.{" "}
+          <button className="underline" disabled={query.isFetching} onClick={() => query.refetch()}>Retry status</button>
         </p>
       )}
 

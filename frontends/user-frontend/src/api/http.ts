@@ -99,13 +99,13 @@ export function setCsrfToken(token: string | null | undefined): void {
  * another host than the API the cookie is not readable here, so it is asked
  * for once (GET /csrf; CORS keeps other sites from reading the answer).
  */
-async function ensureCsrfToken(force = false): Promise<string | null> {
+export async function ensureCsrfToken(force = false): Promise<string | null> {
     if (!force) {
         const known = getCsrfToken();
         if (known) return known;
     }
     try {
-        const response = await fetch(CSRF_URL, { credentials: "include" });
+        const response = await fetch(CSRF_URL, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(10000) });
         if (!response.ok) return null;
         const body: unknown = await response.json().catch(() => null);
         const token = typeof body === "object" && body !== null ? (body as Record<string, unknown>).csrf_token : null;

@@ -29,10 +29,7 @@ export function useAnalyticsStream() {
         // Section H 8.4: the session is an httpOnly cookie. EventSource sends it
         // with withCredentials; no token is ever put in the URL (URLs end up in
         // proxy and access logs).
-        if (!hasSessionHint()) {
-            console.warn('[Analytics Stream] Not signed in, skipping SSE connection');
-            return;
-        }
+        if (!hasSessionHint() || typeof EventSource === 'undefined') return;
 
         const eventSource = new EventSource(`${API_BASE_URL}/api/v1/events/stream`, { withCredentials: true });
 
@@ -41,7 +38,9 @@ export function useAnalyticsStream() {
             if (timer !== undefined) return;
             timer = window.setTimeout(() => {
                 timer = undefined;
-                for (const key of ["analytics-overview", "portfolio-summary", "cumulative-pnl-chart", "dashboard-recent-closed-trades"]) {
+                for (const key of ["analytics-overview", "portfolio-summary", "cumulative-pnl-chart", "dashboard-recent-closed-trades",
+                    "positions-history", "analytics-trades", "report-detail", "reports-equity-curve",
+                    "account-series", "account-drawdown", "account-symbols"]) {
                     void queryClient.invalidateQueries({queryKey:[key]});
                 }
             }, 200);

@@ -47,6 +47,7 @@ with sync_playwright() as pw:
     for theme,width in [("dark",390),("light",1440)]:
         page=browser.new_page(viewport=dict(width=width,height=950),color_scheme=theme,reduced_motion="reduce")
         page.set_default_timeout(12000)
+        page.context.add_cookies([dict(name="cf_csrf",value="isolated",url=base)])
         page.add_init_script('localStorage.setItem("cf_session","1")')
         page.on("pageerror",lambda e: errors.append(str(e)[:110]))
         page.route("**/*",respond)

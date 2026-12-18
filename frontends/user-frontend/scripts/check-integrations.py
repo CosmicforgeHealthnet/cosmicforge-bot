@@ -37,6 +37,7 @@ data.update({
 })
 writes=[]
 errors=[]
+reads=[]
 def respond(route):
     req=route.request
     url=urlsplit(req.url)
@@ -55,6 +56,15 @@ def respond(route):
             data["/signals/notifications"]["items"][0]["status"]="read"
             return route.fulfill(json=dict(ok=True))
         return route.fulfill(status=422,json={})
+    reads.append(url.path)
+    if url.path.endswith("/events/stream"):
+        assert not url.query and "authorization" not in req.headers
+        return route.fulfill(content_type="text/event-stream",body="event: POSITION_CLOSED\ndata: {}\n\n")
+    if url.path.endswith("/analytics/export"):
+        ext=parse_qs(url.query)["format"][0]
+        return route.fulfill(content_type="application/octet-stream",body="%PDF-1.4 trade" if ext=="pdf" else "test "+ext)
+    if url.path.endswith("/analytics/export/pdf"):
+        return route.fulfill(content_type="application/pdf",body="%PDF-1.4 fixture")
     if parse_qs(url.query).get("broker_account_id")==["other"]:
         return route.fulfill(status=503,json={})
     for key,value in data.items():
@@ -70,6 +80,7 @@ with sync_playwright() as pw:
         data.pop("/billing/checkout-status",None)
         page=browser.new_page(viewport=dict(width=width,height=950),color_scheme=theme,reduced_motion="reduce")
         page.set_default_timeout(12000)
+        page.context.add_cookies([dict(name="cf_csrf",value="isolated",url=base)])
         page.add_init_script('localStorage.setItem("cf_session","1")')
         page.on("pageerror",lambda e: errors.append(str(e)[:110]))
         page.route("**/*",respond)
@@ -87,6 +98,28 @@ with sync_playwright() as pw:
             }""")
             page.screenshot(path=out/f"{name}-{theme}.png",full_page=True)
             label.evaluate("element => element.remove()")
+        page.goto(base+"/dashboard")
+        expect(button("Retry status")).to_be_visible()
+        data["/cati/runtime/dashboard"]=dict(accounts=[],real_money_trading_possible=False)
+        button("Retry status").click()
+        expect(page.get_by_text("No account can trade real money")).to_be_visible()
+        del data["/cati/runtime/dashboard"]
+        data["/analytics/overview"]={}
+        reads.clear()
+        goto("analytics")
+        button("Export").click()
+        with page.expect_download() as save:
+            button("Overview PDF").click()
+        assert save.value.path().read_bytes()==b"%PDF-1.4 fixture"
+        for label, ext in [("Trade report PDF","pdf"),("Export as CSV","csv"),("Export as Excel","xlsx")]:
+            button("Export").click()
+            with page.expect_download() as save:
+                button(label).click()
+            assert save.value.suggested_filename.endswith("."+ext)
+        page.wait_for_timeout(600)
+        assert any(p.endswith("/events/stream") for p in reads)
+        assert sum(p.endswith("/analytics/overview") for p in reads)>=2, reads
+        print(theme,"trading status recovery, SSE invalidation and PDF routing passed",flush=True)
         goto("analytics?tab=reports")
         table=page.get_by_role("region",name="Report values")
         for key,text in dict(drawdown="Peak equity",equity="Unrealized",latest="82",current="11",periods="12",realized="15",open="2",total="16",summary="6",win="75",extremes="TEST",sharpe="1.5",benchmark="9",breakdown="TEST").items():
@@ -105,6 +138,7 @@ with sync_playwright() as pw:
         data["/benchmark/sharpe-ratio"].update(data_quality_flag="ok",value=1.5)
         page.get_by_label("Reporting account").select_option("other")
         expect(button("Report unavailable. Retry")).to_be_visible()
+        expect(page.get_by_label("Reporting account")).to_have_value("other")
         expect(table).to_have_count(0)
         print(theme,"14 reports, pagination, insufficient observations and account isolation passed",flush=True)
         goto("portfolio")

@@ -1,64 +1,18 @@
-import {notify} from "@/components/UI/feedback";
-import { useState, useEffect } from 'react';
-import { DollarSign, ArrowUpRight, PieChart, TrendingUp, Activity, Loader2, Download, FileText, Hash, Wallet, AlertTriangle } from 'lucide-react';
+import { DollarSign, ArrowUpRight, PieChart, TrendingUp, Activity, Hash, Wallet, AlertTriangle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { EquityCurve } from '@/components/analytics/EquityCurve';
 import { api } from '@/api/client';
-import { API_BASE, apiFetch } from '@/api/http';
+
 
 interface AnalyticsOverviewProps {
     timeframe: string;
 }
 
 export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
-    const [isExporting, setIsExporting] = useState(false);
-    const [exportMenuOpen, setExportMenuOpen] = useState(false);
-
     const query = useQuery({
         queryKey: ['analytics-overview', timeframe],
         queryFn: () => api.getAnalyticsOverview(timeframe),
     });
-
-    const handleExportPDF = async () => {
-        setIsExporting(true);
-        setExportMenuOpen(false);
-        try {
-            // Absolute API URL: a relative path would hit the frontend's own origin.
-            const response = await apiFetch(`${API_BASE}/api/analytics/export/pdf?timeframe=${encodeURIComponent(timeframe)}`);
-
-            if (!response.ok) throw new Error('Export failed');
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `analytics_overview_${timeframe}_${new Date().toISOString().split('T')[0]}.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
-            document.body.removeChild(a);
-        } catch {
-
-            notify('Failed to export PDF. Please try again.');
-        } finally {
-            setIsExporting(false);
-        }
-    };
-
-    // Close dropdown when clicking outside
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            const target = event.target as HTMLElement;
-            if (exportMenuOpen && !target.closest('.relative')) {
-                setExportMenuOpen(false);
-            }
-        };
-
-        document.addEventListener('click', handleClickOutside);
-        return () => document.removeEventListener('click', handleClickOutside);
-    }, [exportMenuOpen]);
-
-
 
     const data = query.data;
 
@@ -101,41 +55,6 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
 
     return (
         <div className="space-y-6">
-            {/* Export Button */}
-            <div className="flex justify-end mb-4">
-                <div className="relative">
-                    <button
-                        onClick={() => setExportMenuOpen(!exportMenuOpen)}
-                        disabled={isExporting}
-                        className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    >
-                        {isExporting ? (
-                            <>
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                <span>Exporting...</span>
-                            </>
-                        ) : (
-                            <>
-                                <Download className="w-4 h-4" />
-                                <span>Export</span>
-                            </>
-                        )}
-                    </button>
-
-                    {exportMenuOpen && !isExporting && (
-                        <div className="absolute right-0 mt-2 w-48 bg-card border border-border rounded-lg shadow-lg z-10">
-                            <button
-                                onClick={handleExportPDF}
-                                className="w-full flex items-center gap-2 px-4 py-2 hover:bg-muted text-left rounded-t-lg transition-colors"
-                            >
-                                <FileText className="w-4 h-4" />
-                                <span>Export as PDF</span>
-                            </button>
-                        </div>
-                    )}
-                </div>
-            </div>
-
             {/* KPI Cards — 6 across */}
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
                 {/* Net Profit */}
