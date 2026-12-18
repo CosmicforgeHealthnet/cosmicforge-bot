@@ -138,12 +138,12 @@ These categories describe evidence per operation and do not certify every busine
 | GET /api/v1/events/stream | stream_events | events | Fixture | hooks/useAnalyticsStream.ts, hooks/useBotEventStream.ts |
 | GET /api/v1/cati/runtime/status | runtime_status | cati | Fixture | api/client.ts:1386 → MultiAssetPanel |
 | GET /api/v1/cati/runtime/dashboard | runtime_dashboard | cati | Fixture | components/Dashboard/CatiTrading.tsx:576 → AccountEquity, AccountReports, AdvancedDashboard |
-| GET /api/v1/cati/bots/{bot_id}/status | bot_status | cati | Refusal | api/client.ts:1714 → CatiBotPanel |
-| GET /api/v1/cati/bots/{bot_id}/positions | bot_positions | cati | Refusal | api/client.ts:1716 → CatiBotPanel |
-| GET /api/v1/cati/bots/{bot_id}/trades | bot_trades | cati | Refusal | api/client.ts:1718 → CatiBotPanel |
-| GET /api/v1/cati/bots/{bot_id}/summary | bot_summary | cati | Refusal | api/client.ts:1719 → CatiBotPanel |
-| GET /api/v1/cati/bots/{bot_id}/equity | bot_equity | cati | Refusal | api/client.ts:1720 → AccountEquity |
-| GET /api/v1/cati/bots/{bot_id}/events | bot_events | cati | Refusal | api/client.ts:1722 → CatiBotPanel |
+| GET /api/v1/cati/bots/{bot_id}/status | bot_status | cati | Fixture | api/client.ts:1714 → CatiBotPanel |
+| GET /api/v1/cati/bots/{bot_id}/positions | bot_positions | cati | Fixture | api/client.ts:1716 → CatiBotPanel |
+| GET /api/v1/cati/bots/{bot_id}/trades | bot_trades | cati | Fixture | api/client.ts:1718 → CatiBotPanel |
+| GET /api/v1/cati/bots/{bot_id}/summary | bot_summary | cati | Fixture | api/client.ts:1719 → CatiBotPanel |
+| GET /api/v1/cati/bots/{bot_id}/equity | bot_equity | cati | Fixture | api/client.ts:1720 → AccountEquity |
+| GET /api/v1/cati/bots/{bot_id}/events | bot_events | cati | Fixture | api/client.ts:1722 → CatiBotPanel |
 | GET /api/legal/documents | get_current_documents | legal | Local | api/legal.ts getCurrentDocuments |
 | GET /api/legal/documents/{doc_id} | get_document_version | legal | Refusal | api/legal.ts getPublishedVersion → LegalDocumentView |
 | GET /api/legal/eligibility/{country_code} | get_country_eligibility | legal | Local | api/legal.ts:79 → KYCPersonalInfo |

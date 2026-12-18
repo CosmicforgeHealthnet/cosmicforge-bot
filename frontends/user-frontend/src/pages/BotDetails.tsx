@@ -364,7 +364,7 @@ export default function BotDetails() {
                             </div>
                         </div>
                     )}
-                    {bot.strategy_id==="cati"?<CatiBotPanel botId={bot.id} tab={activeTab??"overview"}/>:activeTab!=="overview"&&<p>No {activeTab==="logs"?"event feed":"trade history"} available for this engine.</p>}
+                    {bot.strategy_id==="cati"?<CatiBotPanel key={bot.id} botId={bot.id} tab={activeTab??"overview"}/>:activeTab!=="overview"&&<p>No {activeTab==="logs"?"event feed":"trade history"} available for this engine.</p>}
                 </div>
             </div>
 

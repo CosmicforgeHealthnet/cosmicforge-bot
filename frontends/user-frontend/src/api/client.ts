@@ -1714,8 +1714,8 @@ export const api = {
     getCatiBotStatus: async (botId: string): Promise<CatiStatus> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/status`),
     getCatiBotPositions: async (botId: string): Promise<{ bot_id: string; positions: CatiPosition[] }> =>
         catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/positions`),
-    getCatiBotTrades: async (botId: string, page = 1, pageSize = 20): Promise<{trades:CatiTrade[]}> =>
-        catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/trades?page=${page}&page_size=${pageSize}`),
+    getCatiBotTrades: async (botId: string, page = 1, pageSize = 20, cursor?:string): Promise<{trades:CatiTrade[];has_more:boolean;next_cursor:string|null}> =>
+        catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/trades?page=${page}&page_size=${pageSize}${cursor ? "&cursor="+encodeURIComponent(cursor) : ""}`),
     getCatiBotSummary: async (botId: string): Promise<CatiSummary> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/summary`),
     getCatiBotEquity: async (botId: string): Promise<{points:{observed_at:number;asset:string;equity:string|null}[];latest:{stale:boolean}|null}> => catiGet(`${API_BASE}/api/v1/cati/bots/${botId}/equity`),
     getCatiBotEvents: async (botId: string, limit = 30): Promise<{ bot_id: string; events: CatiEvent[] }> =>
