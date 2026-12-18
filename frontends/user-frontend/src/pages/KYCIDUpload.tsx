@@ -211,7 +211,7 @@ export default function KYCIDUpload() {
           ))}
           {remove.isError && <p role="alert">{remove.error.message}</p>}
           {/* Document Type Selection */}
-          <div className="grid grid-cols-3 gap-4 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 mb-8">
             {[
               {
                 type: "passport" as DocumentType,
@@ -231,7 +231,9 @@ export default function KYCIDUpload() {
             ].map(({ type, icon: Icon, label }) => (
               <button
                 key={type}
+                aria-pressed={documentType===type}
                 onClick={() => {
+                  if(documentType===type)return;
                   setDocumentType(type);
                   setFrontImage(null);
                   setBackImage(null);
@@ -239,14 +241,14 @@ export default function KYCIDUpload() {
                   if (backInputRef.current) backInputRef.current.value = "";
                 }}
                 disabled={busy}
-                className={`p-4 rounded-xl border-2 transition-all ${
+                className={`flex sm:block items-center gap-3 p-3 rounded-xl border-2 transition-all ${
                   documentType === type
-                    ? "border-border bg-primary/5"
+                    ? "border-primary bg-primary/5"
                     : "border-border hover:border-border"
                 } ${isUploading ? "opacity-50 cursor-not-allowed" : ""}`}
               >
                 <Icon
-                  className={`w-8 h-8 mx-auto mb-2 ${documentType === type ? "text-foreground" : "text-muted-foreground"}`}
+                  className={`w-6 h-6 sm:mx-auto sm:mb-2 ${documentType === type ? "text-foreground" : "text-muted-foreground"}`}
                 />
                 <p
                   className={`text-sm font-medium ${documentType === type ? "text-foreground" : "text-muted-foreground"}`}
@@ -295,7 +297,7 @@ export default function KYCIDUpload() {
                   <>
                     <Upload className="w-8 h-8 text-foreground mb-2" />
                     <p className="text-sm text-muted-foreground">
-                      Click to upload or drag and drop
+                      Choose a file
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
                       JPG, PNG, PDF
@@ -350,7 +352,7 @@ export default function KYCIDUpload() {
                   <>
                     <Upload className="w-8 h-8 text-foreground mb-2" />
                     <p className="text-sm text-muted-foreground">
-                      Click to upload or drag and drop
+                      Choose a file
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
                       JPG, PNG, PDF
@@ -366,7 +368,7 @@ export default function KYCIDUpload() {
             <p className="text-sm font-medium text-foreground mb-3">
               Tips for successful upload
             </p>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4">
               <div className="flex items-center gap-2">
                 <Eye className="w-4 h-4 text-foreground" />
                 <span className="text-xs text-muted-foreground">

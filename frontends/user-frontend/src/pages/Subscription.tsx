@@ -432,7 +432,7 @@ export default function Subscription() {
             )}
 
             <div className="text-center max-w-2xl mx-auto space-y-4">
-                <h1 className="text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-foreground to-foreground/70">
+                <h1 className="text-4xl font-extrabold tracking-tight text-foreground">
                     Simple, transparent pricing
                 </h1>
                 <p className="text-lg text-muted-foreground">

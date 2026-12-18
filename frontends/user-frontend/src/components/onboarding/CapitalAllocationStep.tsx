@@ -58,7 +58,7 @@ export function CapitalAllocationStep({ onNext, isLoading, defaultValue, riskPro
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500 max-w-lg mx-auto">
             <div className="text-center space-y-4">
-                <h2 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400">
+                <h2 className="text-3xl font-bold text-foreground">
                     Capital Deployment
                 </h2>
                 <p className="text-muted-foreground">

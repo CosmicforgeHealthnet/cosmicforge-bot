@@ -29,7 +29,7 @@ export default function CreateBacktest() {
     lastMonth.setMonth(today.getMonth() - 1);
 
     const [name, setName] = useState(`Simulation ${today.toLocaleDateString()} ${today.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
-    const [marketType, setMarketType] = useState<"crypto" | "forex">("crypto");
+
     const [selectedModeId, setSelectedModeId] = useState("cati");
     const [symbols, setSymbols] = useState<string[]>(["BTCUSDT"]);
     const [timeframe, setTimeframe] = useState("1h");
@@ -90,35 +90,7 @@ export default function CreateBacktest() {
                                     <Input id="name" value={name} onChange={e => setName(e.target.value)} required />
                                 </div>
 
-                                {/* Market Type (Future Proofing) */}
-                                <div className="space-y-3">
-                                    <Label>Market Type</Label>
-                                    <div className="flex bg-muted p-1 rounded-lg w-fit">
-                                        <button
-                                            type="button"
-                                            onClick={() => setMarketType('crypto')}
-                                            className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${marketType === 'crypto'
-                                                ? 'bg-card text-foreground shadow-sm'
-                                                : 'text-muted-foreground hover:text-foreground'}`}
-                                        >
-                                            Crypto
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled
-                                            className="px-4 py-1.5 rounded-md text-sm font-medium text-muted-foreground/50 cursor-not-allowed flex items-center gap-2"
-                                        >
-                                            Forex <span className="text-[10px] bg-primary/10 text-link px-1.5 py-0.5 rounded">Soon</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled
-                                            className="px-4 py-1.5 rounded-md text-sm font-medium text-muted-foreground/50 cursor-not-allowed flex items-center gap-2"
-                                        >
-                                            Stocks <span className="text-[10px] bg-primary/10 text-link px-1.5 py-0.5 rounded">Soon</span>
-                                        </button>
-                                    </div>
-                                </div>
+                                <p className="text-sm text-muted-foreground">Simulation data is limited to crypto. Forex and stocks are unavailable.</p>
 
                                 {/* Mode Selection */}
                                 <div className="space-y-3">

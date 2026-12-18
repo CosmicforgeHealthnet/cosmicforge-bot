@@ -389,7 +389,7 @@ export default function BrokerConnection() {
                 {/* Header Section */}
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-border/40">
                     <div>
-                        <h1 className="text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-primary via-purple-500 to-blue-600">
+                        <h1 className="text-4xl font-extrabold tracking-tight text-foreground">
                             Broker connections
                         </h1>
                         <p className="text-muted-foreground mt-2 text-lg max-w-2xl">
@@ -658,7 +658,7 @@ export default function BrokerConnection() {
                                             <h3 className="font-bold text-lg">{broker.name}</h3>
                                             {!broker.is_available && (
                                                 <span className="px-2 py-0.5 bg-muted text-muted-foreground text-[10px] font-bold uppercase rounded-md">
-                                                    Coming Soon
+                                                    Unavailable
                                                 </span>
                                             )}
                                             {broker.is_available && (

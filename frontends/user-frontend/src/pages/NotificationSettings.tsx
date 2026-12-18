@@ -367,7 +367,18 @@ const NotificationSettings: React.FC = () => {
         <h2 className="text-xl font-semibold mb-4">Notification Preferences</h2>
 
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <div className="grid gap-4 lg:hidden">
+            {categories.map(category=><fieldset key={category} className="border border-border rounded-xl p-3">
+              <legend className="capitalize px-1 font-medium">{category}</legend>
+              <div className="grid sm:grid-cols-2 gap-2">
+                {channels.map(channel=><label key={channel} className="flex items-center justify-between min-h-11 gap-2 capitalize">
+                    <span className="flex items-center gap-2">{getChannelIcon(channel)}{channel.replace("_"," ")}</span>
+                    <input type="checkbox" className="size-6" disabled={saving} checked={Boolean(getPreference(channel,category)?.is_enabled)} onChange={()=>togglePreference(channel,category)}/>
+                </label>)}
+              </div>
+            </fieldset>)}
+          </div>
+          <table className="hidden lg:table w-full">
             <thead>
               <tr className="border-b dark:border-border">
                 <th className="text-left p-3">Category</th>
@@ -398,6 +409,7 @@ const NotificationSettings: React.FC = () => {
                         <input
                           type="checkbox"
                           aria-label={category + " " + channel}
+                          disabled={saving}
                           checked={Boolean(isEnabled)}
                           onChange={() => togglePreference(channel, category)}
                           className="w-5 h-5"

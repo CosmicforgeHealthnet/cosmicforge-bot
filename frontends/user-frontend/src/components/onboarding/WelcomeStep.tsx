@@ -27,7 +27,7 @@ export function WelcomeStep({ onStart, isLoading }: WelcomeStepProps) {
                 initial={{ y: 20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: 0.2, duration: 0.6 }}
-                className="text-4xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 mb-6"
+                className="text-4xl md:text-5xl font-bold text-foreground mb-6"
             >
                 Welcome to CF TradeX
             </motion.h1>
@@ -38,7 +38,7 @@ export function WelcomeStep({ onStart, isLoading }: WelcomeStepProps) {
                 transition={{ delay: 0.4, duration: 0.6 }}
                 className="text-lg text-muted-foreground max-w-xl mb-12 leading-relaxed"
             >
-                Let's set up your personal trading bot assistant. We'll guide you through customizing your experience level, risk tolerance, and trading strategy in just a few simple steps.
+                Choose your experience level, risk preferences and budget. You’ll review the account and trading limits before deployment.
             </motion.p>
 
             {/* Action Button */}

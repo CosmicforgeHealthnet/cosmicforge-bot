@@ -54,7 +54,14 @@ export default function KYCStatus() {
         );
     }
 
-    if (!statusData) return null;
+    if (!statusData) return (
+        <section className="cx-box space-y-4">
+            <h1 className="text-xl font-bold">Verification status</h1>
+            <p role="alert">Your verification status could not be retrieved. No decision can be confirmed.</p>
+            <button type="button" className="cx-action" onClick={()=>window.location.reload()}>Retry</button>
+            <Link to="/dashboard/support" className="block text-link underline">Contact support</Link>
+        </section>
+    );
 
     const { case_status, checklist, can_submit, rejection_reason } = statusData;
 
