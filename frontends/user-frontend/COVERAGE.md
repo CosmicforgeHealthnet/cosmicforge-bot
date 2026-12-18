@@ -18,64 +18,64 @@ These categories describe evidence per operation and do not certify every busine
 | GET /api/v1/monitoring/system-metrics | get_system_metrics | monitoring | Service | Administrator, provider, connector or infrastructure |
 | GET /api/v1/monitoring/bots-overview | get_bots_overview | monitoring | Service | Administrator, provider, connector or infrastructure |
 | GET /api/v1/monitoring/activity-events | get_activity_events | monitoring | Service | Administrator, provider, connector or infrastructure |
-| POST /api/v1/auth/register | register | auth | Local | api/client.ts:857 → AuthProvider |
-| POST /api/v1/auth/verify-email | verify_email | auth | Local | api/client.ts:878 → VerifyEmail |
-| POST /api/v1/auth/resend-verification | resend_verification | auth | Refusal | api/client.ts:888 → VerifyEmail |
-| POST /api/v1/auth/login | login | auth | Local | api/client.ts:839 → AuthProvider |
+| POST /api/v1/auth/register | register | auth | Local | api/client.ts:861 → AuthProvider |
+| POST /api/v1/auth/verify-email | verify_email | auth | Local | api/client.ts:882 → VerifyEmail |
+| POST /api/v1/auth/resend-verification | resend_verification | auth | Refusal | api/client.ts:892 → VerifyEmail |
+| POST /api/v1/auth/login | login | auth | Local | api/client.ts:843 → AuthProvider |
 | GET /api/v1/auth/csrf | csrf_token | auth | Fixture | api/http.ts, double-submit CSRF bootstrap |
 | POST /api/v1/auth/refresh | refresh | auth | Refusal | api/http.ts single-flight cookie refresh |
-| POST /api/v1/auth/logout | logout | auth | Local | api/client.ts:920 |
-| GET /api/v1/auth/sessions | list_sessions | auth | Local | api/client.ts:988 → DeviceManagement · Service omits current-session indicator |
+| POST /api/v1/auth/logout | logout | auth | Local | api/client.ts:924 |
+| GET /api/v1/auth/sessions | list_sessions | auth | Local | api/client.ts:992 → DeviceManagement · Service omits current-session indicator |
 | DELETE /api/v1/auth/sessions/{session_id} | revoke_session | auth | Superseded | Session UI uses POST sessions/revoke |
-| POST /api/v1/auth/forgot-password | forgot_password | auth | Local | api/client.ts:898 → ForgotPassword |
-| POST /api/v1/auth/reset-password | reset_password | auth | Local | api/client.ts:908 → ResetPassword |
-| GET /api/v1/auth/me | get_me | auth | Local | api/client.ts:928 → AuthProvider, SecuritySettings |
-| PATCH /api/v1/auth/me | update_me | auth | Local | api/client.ts:939 → Profile · API takes display name in query string. Require log redaction or body contract |
-| POST /api/v1/auth/logout-all | logout_all | auth | Local | api/client.ts:983 → DeviceManagement |
-| POST /api/v1/auth/2fa/setup | setup_2fa | auth | Local | api/client.ts:950 → TwoFA |
-| POST /api/v1/auth/2fa/verify | verify_2fa_setup | auth | Local | api/client.ts:959 → TwoFA |
-| POST /api/v1/auth/2fa/disable | disable_2fa | auth | Local | api/client.ts:971 → SecuritySettings |
-| POST /api/v1/auth/sessions/revoke | revoke_session_by_id | auth | Refusal | api/client.ts:996 → DeviceManagement |
+| POST /api/v1/auth/forgot-password | forgot_password | auth | Local | api/client.ts:902 → ForgotPassword |
+| POST /api/v1/auth/reset-password | reset_password | auth | Local | api/client.ts:912 → ResetPassword |
+| GET /api/v1/auth/me | get_me | auth | Local | api/client.ts:932 → AuthProvider, SecuritySettings |
+| PATCH /api/v1/auth/me | update_me | auth | Local | api/client.ts:943 → Profile · API takes display name in query string. Require log redaction or body contract |
+| POST /api/v1/auth/logout-all | logout_all | auth | Local | api/client.ts:987 → DeviceManagement |
+| POST /api/v1/auth/2fa/setup | setup_2fa | auth | Local | api/client.ts:954 → TwoFA |
+| POST /api/v1/auth/2fa/verify | verify_2fa_setup | auth | Local | api/client.ts:963 → TwoFA |
+| POST /api/v1/auth/2fa/disable | disable_2fa | auth | Local | api/client.ts:975 → SecuritySettings |
+| POST /api/v1/auth/sessions/revoke | revoke_session_by_id | auth | Refusal | api/client.ts:1000 → DeviceManagement |
 | GET /api/v1/analytics/overview | get_overview | analytics | Superseded | Use /api/analytics/overview for scoped filtering. Old proxy forwards Authorization only |
 | GET /api/v1/analytics/leaderboard | get_leaderboard | analytics | Blocked | Global analytics defaults to a shared account. No owner-specific publication contract |
 | GET /api/v1/analytics/calibration | get_calibration | analytics | Blocked | Global analytics defaults to a shared account. No owner-specific publication contract |
 | GET /api/v1/analytics/export | export_analytics | analytics | Fixture | api/client.ts exportAnalytics → Analytics · file routing only. Confirm cookie forwarding and contents in staging |
 | GET /api/v1/analytics/equity-curve | proxy_equity_curve | analytics | Refusal | api/reports.ts:290 → EquityCurve |
-| GET /api/v1/analytics/equity-latest | proxy_equity_latest | analytics | Fixture | api/client.ts:1559 → ReportExplorer |
+| GET /api/v1/analytics/equity-latest | proxy_equity_latest | analytics | Fixture | api/client.ts:1563 → ReportExplorer |
 | GET /api/v1/analytics/tax-report | get_tax_report | analytics | Superseded | ReportsAPI.getTaxReport uses the same execution-based service. The old bot filter is ignored downstream |
-| GET /api/analytics/overview | get_analytics_overview | analytics | Refusal | api/client.ts:1519 → AnalyticsOverview |
-| GET /api/analytics/trades | get_analytics_trades | analytics | Fixture | api/client.ts:1547 → TradesTable |
-| GET /api/analytics/equity-curve | get_equity_curve | analytics | Fixture | api/client.ts:1582 → ReportExplorer |
-| GET /api/analytics/drawdown | get_drawdown | analytics | Fixture | api/client.ts:1593 → ReportExplorer |
-| GET /api/analytics/benchmarks | get_benchmarks | analytics | Refusal | api/client.ts:1602 → Benchmarks |
+| GET /api/analytics/overview | get_analytics_overview | analytics | Refusal | api/client.ts:1523 → AnalyticsOverview |
+| GET /api/analytics/trades | get_analytics_trades | analytics | Fixture | api/client.ts:1551 → TradesTable |
+| GET /api/analytics/equity-curve | get_equity_curve | analytics | Fixture | api/client.ts:1586 → ReportExplorer |
+| GET /api/analytics/drawdown | get_drawdown | analytics | Fixture | api/client.ts:1597 → ReportExplorer |
+| GET /api/analytics/benchmarks | get_benchmarks | analytics | Refusal | api/client.ts:1606 → Benchmarks |
 | GET /api/analytics/export/pdf | export_analytics_pdf | analytics | Fixture | api/client.ts exportAnalytics → Analytics · file routing only. Confirm cookie forwarding and contents in staging |
-| GET /api/analytics/positions/history | get_positions_history | analytics | Refusal | api/client.ts:1936 → AdvancedDashboard, CompletedTrades, CumulativePnlChart |
-| GET /api/analytics/positions/history/export | export_positions_history_csv | analytics | Refusal | api/client.ts:1962 → CompletedTrades |
-| GET /api/analytics/reconciliation | get_reconciliation | analytics | Refusal | api/client.ts:1571 → AdvancedDashboard |
-| GET /api/v1/brokers/catalog | get_catalog | brokers | Fixture | api/client.ts:1275 → BrokerConnection |
-| GET /api/v1/brokers/accounts | get_accounts | brokers | Fixture | api/client.ts:1283 → AccountReports, AdvancedDashboard, AutoPilot |
-| POST /api/v1/brokers/connect | start_connection | brokers | Refusal | api/client.ts:1291 → BrokerConnection |
-| POST /api/v1/brokers/{account_id}/credentials | submit_credentials | brokers | Refusal | api/client.ts:1317 → BrokerConnection |
+| GET /api/analytics/positions/history | get_positions_history | analytics | Refusal | api/client.ts:1940 → AdvancedDashboard, CompletedTrades, CumulativePnlChart |
+| GET /api/analytics/positions/history/export | export_positions_history_csv | analytics | Refusal | api/client.ts:1966 → CompletedTrades |
+| GET /api/analytics/reconciliation | get_reconciliation | analytics | Refusal | api/client.ts:1575 → AdvancedDashboard |
+| GET /api/v1/brokers/catalog | get_catalog | brokers | Fixture | api/client.ts:1279 → BrokerConnection |
+| GET /api/v1/brokers/accounts | get_accounts | brokers | Fixture | api/client.ts:1287 → AccountReports, AdvancedDashboard, AutoPilot |
+| POST /api/v1/brokers/connect | start_connection | brokers | Refusal | api/client.ts:1295 → BrokerConnection |
+| POST /api/v1/brokers/{account_id}/credentials | submit_credentials | brokers | Refusal | api/client.ts:1321 → BrokerConnection |
 | POST /api/v1/brokers/{account_id}/test | test_broker_connection | brokers | Refusal | api/client.ts testSavedBridge → BrokerConnection. Saved bridge test only |
-| POST /api/v1/brokers/{account_id}/validate | validate_connection | brokers | Fixture | api/client.ts:1332 → BrokerConnection |
-| POST /api/v1/brokers/{account_id}/disconnect | disconnect_broker | brokers | Fixture | api/client.ts:1343 → BrokerConnection |
-| GET /api/v1/brokers/{account_id} | get_account_detail | brokers | Fixture | api/client.ts:1380 → MultiAssetPanel |
-| DELETE /api/v1/brokers/{account_id} | delete_broker | brokers | Fixture | api/client.ts:1354 → BrokerConnection |
-| GET /api/v1/brokers/{account_id}/summary | get_summary | brokers | Fixture | api/client.ts:1363 → BrokerConnection, Portfolio |
-| POST /api/v1/brokers/test-connection | test_connection_endpoint | brokers | Refusal | api/client.ts:1414 → BrokerConnection |
+| POST /api/v1/brokers/{account_id}/validate | validate_connection | brokers | Fixture | api/client.ts:1336 → BrokerConnection |
+| POST /api/v1/brokers/{account_id}/disconnect | disconnect_broker | brokers | Fixture | api/client.ts:1347 → BrokerConnection |
+| GET /api/v1/brokers/{account_id} | get_account_detail | brokers | Fixture | api/client.ts:1384 → MultiAssetPanel |
+| DELETE /api/v1/brokers/{account_id} | delete_broker | brokers | Fixture | api/client.ts:1358 → BrokerConnection |
+| GET /api/v1/brokers/{account_id}/summary | get_summary | brokers | Fixture | api/client.ts:1367 → BrokerConnection, Portfolio |
+| POST /api/v1/brokers/test-connection | test_connection_endpoint | brokers | Refusal | api/client.ts:1418 → BrokerConnection |
 | POST /api/v1/brokers/ibkr/link/start | start_ibkr_link | brokers | Refusal | api/client.ts dynamic brokerId link. Provider authorization untested |
 | POST /api/v1/brokers/ibkr/link/callback | ibkr_link_callback | brokers | Service | Administrator, provider, connector or infrastructure |
-| GET /api/v1/brokers/{account_id}/transfer-capabilities | transfer_capabilities | brokers | Fixture | api/client.ts:1378 → MultiAssetPanel |
-| GET /api/v1/brokers/{account_id}/wallets | broker_wallets | brokers | Fixture | api/client.ts:1395 → MultiAssetPanel |
-| GET /api/v1/brokers/{account_id}/transfer-settings | get_transfer_settings | brokers | Fixture | api/client.ts:1399 → MultiAssetPanel |
-| PUT /api/v1/brokers/{account_id}/transfer-settings | put_transfer_settings | brokers | Fixture | api/client.ts:1401 → MultiAssetPanel |
-| POST /api/v1/brokers/{account_id}/internal-transfers | create_internal_transfer | brokers | Fixture | api/client.ts:1409 → MultiAssetPanel |
-| GET /api/v1/brokers/{account_id}/internal-transfers | list_internal_transfers | brokers | Fixture | api/client.ts:1405 → MultiAssetPanel |
-| POST /api/v1/brokers/{account_id}/capital-transfer-plan | plan_capital_transfer | brokers | Fixture | api/client.ts:1403 → MultiAssetPanel |
-| GET /api/v1/brokers/{account_id}/internal-transfers/{transfer_id} | get_internal_transfer | brokers | Refusal | api/client.ts:1390 → MultiAssetPanel |
-| POST /api/v1/brokers/{account_id}/internal-transfers/reconcile | reconcile_internal_transfers | brokers | Fixture | api/client.ts:1397 → MultiAssetPanel |
+| GET /api/v1/brokers/{account_id}/transfer-capabilities | transfer_capabilities | brokers | Fixture | api/client.ts:1382 → MultiAssetPanel |
+| GET /api/v1/brokers/{account_id}/wallets | broker_wallets | brokers | Fixture | api/client.ts:1399 → MultiAssetPanel |
+| GET /api/v1/brokers/{account_id}/transfer-settings | get_transfer_settings | brokers | Fixture | api/client.ts:1403 → MultiAssetPanel |
+| PUT /api/v1/brokers/{account_id}/transfer-settings | put_transfer_settings | brokers | Fixture | api/client.ts:1405 → MultiAssetPanel |
+| POST /api/v1/brokers/{account_id}/internal-transfers | create_internal_transfer | brokers | Fixture | api/client.ts:1413 → MultiAssetPanel |
+| GET /api/v1/brokers/{account_id}/internal-transfers | list_internal_transfers | brokers | Fixture | api/client.ts:1409 → MultiAssetPanel |
+| POST /api/v1/brokers/{account_id}/capital-transfer-plan | plan_capital_transfer | brokers | Fixture | api/client.ts:1407 → MultiAssetPanel |
+| GET /api/v1/brokers/{account_id}/internal-transfers/{transfer_id} | get_internal_transfer | brokers | Refusal | api/client.ts:1394 → MultiAssetPanel |
+| POST /api/v1/brokers/{account_id}/internal-transfers/reconcile | reconcile_internal_transfers | brokers | Fixture | api/client.ts:1401 → MultiAssetPanel |
 | GET /api/v1/brokers/{account_id}/market-status | broker_market_status | brokers | Fixture | api/client.ts getMarketStatus → MultiAssetPanel |
-| POST /api/v1/brokers/{account_id}/market-discovery/sync | broker_market_discovery_sync | brokers | Fixture | api/client.ts:1376 → MultiAssetPanel |
+| POST /api/v1/brokers/{account_id}/market-discovery/sync | broker_market_discovery_sync | brokers | Fixture | api/client.ts:1380 → MultiAssetPanel |
 | GET /api/v1/reports/pnl/realized | proxy_realized_pnl | reports | Fixture | api/reports.ts:250 |
 | GET /api/v1/reports/pnl/unrealized | proxy_unrealized_pnl | reports | Fixture | api/reports.ts:254 |
 | GET /api/v1/reports/pnl/total | proxy_total_pnl | reports | Fixture | api/reports.ts:258 |
@@ -95,55 +95,55 @@ These categories describe evidence per operation and do not certify every busine
 | GET /api/v1/reports/drawdown/periods | proxy_drawdown_periods | reports | Fixture | api/reports.ts:302 |
 | GET /api/v1/reports/benchmark/available | proxy_benchmark_available | reports | Fixture | api/reports.ts:326 |
 | GET /api/v1/reports/benchmark/comparison | proxy_benchmark_comparison | reports | Fixture | api/reports.ts:330 |
-| GET /public/home | get_home_content_public_home_get | public | Refusal | api/client.ts:1009 → LandingPage |
-| GET /public/features | get_features_content_public_features_get | public | Refusal | api/client.ts:1015 → Features |
-| GET /public/how-it-works | get_how_it_works_content_public_how_it_wor | public | Refusal | api/client.ts:1021 → HowItWorks |
-| GET /public/pricing | get_pricing_data_public_pricing_get | public | Local | api/client.ts:1027 → Pricing, Register |
-| POST /public/session | create_marketing_session_public_session_po | public | Refusal | api/client.ts:1033 → MarketingProvider |
-| POST /public/track | track_event_public_track_post | public | Refusal | api/client.ts:1043 → MarketingProvider |
-| POST /public/pricing/intent | create_pricing_intent_public_pricing_inten | public | Refusal | api/client.ts:1051 → MarketingProvider |
-| GET /kyc/requirements | get_kyc_requirements_kyc_requirements_get | kyc | Local | api/client.ts:1088 → KYCIntro · api/client.ts:1089 → KYCIntro |
-| POST /kyc/start | start_kyc_case_kyc_start_post | kyc | Local | api/client.ts:1098 → KYCIntro |
-| GET /kyc/status | get_kyc_status_kyc_status_get | kyc | Local | api/client.ts:1107 → KYCIntro |
-| GET /kyc/checklist | get_kyc_checklist_kyc_checklist_get | kyc | Local | api/client.ts:1115 → KYCIDUpload, KYCIntro, KYCStatus |
-| GET /kyc/personal-info | get_personal_info_kyc_personal_info_get | kyc | Local | api/client.ts:1148 → KYCPersonalInfo |
-| POST /kyc/personal-info | submit_personal_info_kyc_personal_info_pos | kyc | Local | api/client.ts:1133 → KYCPersonalInfo |
-| POST /kyc/documents/upload-url | request_upload_url_kyc_documents_upload_ur | kyc | Local | api/client.ts:1161 → KYCIDUpload |
-| POST /kyc/documents/confirm | confirm_document_upload_kyc_documents_conf | kyc | Local | api/client.ts:1176 → KYCIDUpload |
-| GET /kyc/documents | list_documents_kyc_documents_get | kyc | Local | api/client.ts:1218 → KYCIDUpload |
-| DELETE /kyc/documents/{doc_id} | delete_document_kyc_documents__doc_id__del | kyc | Refusal | api/client.ts:1213 → KYCIDUpload |
+| GET /public/home | get_home_content_public_home_get | public | Local | api/client.ts:1013 → LandingPage |
+| GET /public/features | get_features_content_public_features_get | public | Local | api/client.ts:1019 → Features |
+| GET /public/how-it-works | get_how_it_works_content_public_how_it_wor | public | Local | api/client.ts:1025 → HowItWorks |
+| GET /public/pricing | get_pricing_data_public_pricing_get | public | Local | api/client.ts:1031 → Pricing, Register |
+| POST /public/session | create_marketing_session_public_session_po | public | Refusal | api/client.ts:1037 → MarketingProvider |
+| POST /public/track | track_event_public_track_post | public | Refusal | api/client.ts:1047 → MarketingProvider |
+| POST /public/pricing/intent | create_pricing_intent_public_pricing_inten | public | Refusal | api/client.ts:1055 → MarketingProvider |
+| GET /kyc/requirements | get_kyc_requirements_kyc_requirements_get | kyc | Local | api/client.ts:1092 → KYCIntro · api/client.ts:1093 → KYCIntro |
+| POST /kyc/start | start_kyc_case_kyc_start_post | kyc | Local | api/client.ts:1102 → KYCIntro |
+| GET /kyc/status | get_kyc_status_kyc_status_get | kyc | Local | api/client.ts:1111 → KYCIntro |
+| GET /kyc/checklist | get_kyc_checklist_kyc_checklist_get | kyc | Local | api/client.ts:1119 → KYCIDUpload, KYCIntro, KYCStatus |
+| GET /kyc/personal-info | get_personal_info_kyc_personal_info_get | kyc | Local | api/client.ts:1152 → KYCPersonalInfo |
+| POST /kyc/personal-info | submit_personal_info_kyc_personal_info_pos | kyc | Local | api/client.ts:1137 → KYCPersonalInfo |
+| POST /kyc/documents/upload-url | request_upload_url_kyc_documents_upload_ur | kyc | Local | api/client.ts:1165 → KYCIDUpload |
+| POST /kyc/documents/confirm | confirm_document_upload_kyc_documents_conf | kyc | Local | api/client.ts:1180 → KYCIDUpload |
+| GET /kyc/documents | list_documents_kyc_documents_get | kyc | Local | api/client.ts:1222 → KYCIDUpload |
+| DELETE /kyc/documents/{doc_id} | delete_document_kyc_documents__doc_id__del | kyc | Refusal | api/client.ts:1217 → KYCIDUpload |
 | PUT /kyc/documents/upload/{file_ref} | upload_document_file_kyc_documents_upload_ | kyc | Local | Server-issued signed upload URL → KYCIDUpload, KYCFaceVerification |
 | GET /kyc/documents/download/{file_ref} | download_document_file_kyc_documents_downl | kyc | Blocked | KYC list returns presence flags without a reusable file reference. Never infer it |
-| POST /kyc/face/start | start_face_verification_kyc_face_start_pos | kyc | Local | api/client.ts:1228 → KYCFaceVerification |
-| POST /kyc/face/complete | complete_face_verification_kyc_face_comple | kyc | Local | api/client.ts:1245 → KYCFaceVerification |
-| POST /kyc/submit | submit_kyc_for_review_kyc_submit_post | kyc | Local | api/client.ts:1260 → KYCStatus |
+| POST /kyc/face/start | start_face_verification_kyc_face_start_pos | kyc | Local | api/client.ts:1232 → KYCFaceVerification |
+| POST /kyc/face/complete | complete_face_verification_kyc_face_comple | kyc | Local | api/client.ts:1249 → KYCFaceVerification |
+| POST /kyc/submit | submit_kyc_for_review_kyc_submit_post | kyc | Local | api/client.ts:1264 → KYCStatus |
 | POST /kyc/review | submit_review_decision_kyc_review_post | kyc | Service | Administrator, provider, connector or infrastructure |
-| GET /api/billing/plans | get_plans | billing | Local | api/client.ts:1446 → Subscription |
-| POST /api/billing/checkout | create_checkout | billing | Fixture | api/client.ts:1453 → Subscription |
+| GET /api/billing/plans | get_plans | billing | Local | api/client.ts:1450 → Subscription |
+| POST /api/billing/checkout | create_checkout | billing | Fixture | api/client.ts:1457 → Subscription |
 | POST /api/billing/webhook | billing_webhook | billing | Service | Administrator, provider, connector or infrastructure |
-| GET /api/billing/checkout-status | get_checkout_status | billing | Fixture | api/client.ts:1470 → PaymentSuccess |
-| GET /api/billing/subscription | get_subscription | billing | Local | api/client.ts:1483 → Subscription |
-| GET /api/billing/history | get_billing_history | billing | Local | api/client.ts:1491 → Subscription |
-| POST /api/billing/subscription/manage | manage_subscription | billing | Fixture | api/client.ts:1499 → Subscription · api/billingPortal.ts:6 → Subscription |
+| GET /api/billing/checkout-status | get_checkout_status | billing | Fixture | api/client.ts:1474 → PaymentSuccess |
+| GET /api/billing/subscription | get_subscription | billing | Local | api/client.ts:1487 → Subscription |
+| GET /api/billing/history | get_billing_history | billing | Local | api/client.ts:1495 → Subscription |
+| POST /api/billing/subscription/manage | manage_subscription | billing | Fixture | api/client.ts:1503 → Subscription · api/billingPortal.ts:6 → Subscription |
 | GET /api/onboarding/state | get_state | onboarding | Local | api/onboarding.ts:46 → OnboardingWizard |
 | POST /api/onboarding/step | save_step | onboarding | Local | api/onboarding.ts:52 → OnboardingWizard |
 | POST /api/onboarding/complete | complete_onboarding | onboarding | Local | api/onboarding.ts:64 → OnboardingWizard |
 | GET /api/onboarding/strategies | get_strategies | onboarding | Local | api/onboarding.ts:58 → StrategyStep |
 | GET /api/onboarding/next-steps | get_next_steps | onboarding | Local | api/onboarding.ts:70 → SummaryStep |
-| POST /api/v1/auto-pilot/preview | preview_deployment | auto-pilot | Fixture | api/client.ts:1673 → CatiDeployment |
-| GET /api/v1/auto-pilot/bots | list_bots | auto-pilot | Refusal | api/client.ts:1703 → MyBots |
-| POST /api/v1/auto-pilot/deploy | deploy | auto-pilot | Refusal | api/client.ts:1652 → AutoPilot · api/client.ts:1689 → CatiDeployment |
-| GET /api/v1/markets/availability | market_availability | markets | Refusal | api/client.ts:1724 → CatiDeployment |
+| POST /api/v1/auto-pilot/preview | preview_deployment | auto-pilot | Fixture | api/client.ts:1677 → CatiDeployment |
+| GET /api/v1/auto-pilot/bots | list_bots | auto-pilot | Refusal | api/client.ts:1707 → MyBots |
+| POST /api/v1/auto-pilot/deploy | deploy | auto-pilot | Refusal | api/client.ts:1656 → AutoPilot · api/client.ts:1693 → CatiDeployment |
+| GET /api/v1/markets/availability | market_availability | markets | Refusal | api/client.ts:1728 → CatiDeployment |
 | GET /api/v1/public/track-record | track_record | public | Refusal | api/trackRecord.ts getTrackRecordIndex → TrackRecord |
 | GET /api/v1/events/stream | stream_events | events | Fixture | hooks/useAnalyticsStream.ts, hooks/useBotEventStream.ts |
-| GET /api/v1/cati/runtime/status | runtime_status | cati | Fixture | api/client.ts:1386 → MultiAssetPanel |
+| GET /api/v1/cati/runtime/status | runtime_status | cati | Fixture | api/client.ts:1390 → MultiAssetPanel |
 | GET /api/v1/cati/runtime/dashboard | runtime_dashboard | cati | Fixture | components/Dashboard/CatiTrading.tsx:576 → AccountEquity, AccountReports, AdvancedDashboard |
-| GET /api/v1/cati/bots/{bot_id}/status | bot_status | cati | Fixture | api/client.ts:1714 → CatiBotPanel |
-| GET /api/v1/cati/bots/{bot_id}/positions | bot_positions | cati | Fixture | api/client.ts:1716 → CatiBotPanel |
-| GET /api/v1/cati/bots/{bot_id}/trades | bot_trades | cati | Fixture | api/client.ts:1718 → CatiBotPanel |
-| GET /api/v1/cati/bots/{bot_id}/summary | bot_summary | cati | Fixture | api/client.ts:1719 → CatiBotPanel |
-| GET /api/v1/cati/bots/{bot_id}/equity | bot_equity | cati | Fixture | api/client.ts:1720 → AccountEquity |
-| GET /api/v1/cati/bots/{bot_id}/events | bot_events | cati | Fixture | api/client.ts:1722 → CatiBotPanel |
+| GET /api/v1/cati/bots/{bot_id}/status | bot_status | cati | Fixture | api/client.ts:1718 → CatiBotPanel |
+| GET /api/v1/cati/bots/{bot_id}/positions | bot_positions | cati | Fixture | api/client.ts:1720 → CatiBotPanel |
+| GET /api/v1/cati/bots/{bot_id}/trades | bot_trades | cati | Fixture | api/client.ts:1722 → CatiBotPanel |
+| GET /api/v1/cati/bots/{bot_id}/summary | bot_summary | cati | Fixture | api/client.ts:1723 → CatiBotPanel |
+| GET /api/v1/cati/bots/{bot_id}/equity | bot_equity | cati | Fixture | api/client.ts:1724 → AccountEquity |
+| GET /api/v1/cati/bots/{bot_id}/events | bot_events | cati | Fixture | api/client.ts:1726 → CatiBotPanel |
 | GET /api/legal/documents | get_current_documents | legal | Local | api/legal.ts getCurrentDocuments |
 | GET /api/legal/documents/{doc_id} | get_document_version | legal | Refusal | api/legal.ts getPublishedVersion → LegalDocumentView |
 | GET /api/legal/eligibility/{country_code} | get_country_eligibility | legal | Local | api/legal.ts:79 → KYCPersonalInfo |
@@ -155,12 +155,12 @@ These categories describe evidence per operation and do not certify every busine
 | POST /api/support/tickets | create_ticket | support | Local | api/support.ts:17 → Support |
 | GET /api/support/tickets/{ticket_id} | get_ticket | support | Local | api/support.ts:12 → Support |
 | POST /api/support/tickets/{ticket_id}/replies | reply | support | Local | api/support.ts:24 → Support |
-| GET /api/public/status | get_public_status | public | Refusal | api/status.ts:8 → Status |
+| GET /api/public/status | get_public_status | public | Local | api/status.ts:8 → Status |
 | GET /api/v1/risk-profiles/templates | get_risk_profile_templates | risk-profiles | Blocked | Legacy preset service has hardcoded fallbacks. CATI preview supplies enforced risk |
 | POST /api/v1/risk-profiles/calculate | calculate_position_size | risk-profiles | Blocked | RiskCheck handles rejection. The proxy sends risk_percentage but the engine requires risk_per_trade_pct |
-| POST /api/v1/risk-profiles/validate | validate_risk_parameters | risk-profiles | Fixture | api/client.ts:1638 → RiskCheck |
-| GET /api/portfolio/summary | get_portfolio | portfolio | Refusal | api/client.ts:1065 → AdvancedDashboard, Portfolio |
-| GET /api/portfolio/transactions | get_transactions | portfolio | Refusal | api/client.ts:1073 → Portfolio |
+| POST /api/v1/risk-profiles/validate | validate_risk_parameters | risk-profiles | Fixture | api/client.ts:1642 → RiskCheck |
+| GET /api/portfolio/summary | get_portfolio | portfolio | Fixture | api/client.ts:1069 → AdvancedDashboard, Portfolio |
+| GET /api/portfolio/transactions | get_transactions | portfolio | Fixture | api/client.ts:1077 → Portfolio |
 | GET /api/notifications/preferences | get_preferences | notifications | Local | pages/NotificationSettings.tsx:85 → NotificationSettings |
 | PUT /api/notifications/preferences | update_preferences | notifications | Local | pages/NotificationSettings.tsx:125 → NotificationSettings |
 | GET /api/notifications/endpoints | get_endpoints | notifications | Local | pages/NotificationSettings.tsx:86 → NotificationSettings |
@@ -194,24 +194,24 @@ These categories describe evidence per operation and do not certify every busine
 | GET /api/v1/backtests/{run_id}/fills | proxy_get_fills | backtests | Fixture | api/backtest.ts:108 → BacktestDetails |
 | POST /api/v1/backtests/{run_id}/cancel | proxy_cancel_backtest | backtests | Refusal | api/backtest.ts:113 → BacktestDetails |
 | GET /api/v1/backtests/{run_id}/export | proxy_export_backtest | backtests | Refusal | api/backtest.ts:124 → BacktestDetails |
-| GET /api/v1/bot-instances | get_bot_instances | bot-instances | Fixture | api/client.ts:1740 → MyBots, TradingModeBanner |
+| GET /api/v1/bot-instances | get_bot_instances | bot-instances | Fixture | api/client.ts:1744 → MyBots, TradingModeBanner |
 | POST /api/v1/bot-instances | create_bot_instance | bot-instances | Blocked | No matching generic create handler in bot-backend/app/api/bot_instances.py. Use Auto Pilot after risk review |
 | GET /api/v1/bot-instances/inventory | get_bot_inventory | bot-instances | Service | Administrator, provider, connector or infrastructure |
-| POST /api/v1/bot-instances/{instance_id}/start | start_bot_instance | bot-instances | Fixture | api/client.ts:1797 → BotDetails, MyBots |
-| POST /api/v1/bot-instances/{instance_id}/pause | pause_bot_instance | bot-instances | Fixture | api/client.ts:1809 → BotDetails, MyBots |
-| POST /api/v1/bot-instances/{instance_id}/stop | stop_bot_instance | bot-instances | Fixture | api/client.ts:1821 → BotDetails, MyBots |
-| DELETE /api/v1/bot-instances/{instance_id} | delete_bot_instance | bot-instances | Fixture | api/client.ts:1838 → BotDetails, MyBots |
-| GET /api/v1/bot-instances/{instance_id} | get_bot_instance | bot-instances | Fixture | api/client.ts:1753 → BotDetails, EditBot, MyBots |
-| PATCH /api/v1/bot-instances/{instance_id} | update_bot_instance | bot-instances | Refusal | api/client.ts:1780 → EditBot |
-| POST /api/v1/bot-instances/{instance_id}/archive | archive_bot_instance | bot-instances | Fixture | api/client.ts:1833 → MyBots |
-| GET /api/v1/bot-instances/{instance_id}/effective-policy | get_effective_policy | bot-instances | Refusal | api/client.ts:1769 → EditBot |
-| GET /api/v1/bot-instances/{instance_id}/engine-status | get_engine_status | bot-instances | Refusal | api/client.ts:1731 → BotInstanceRow |
-| GET /api/v1/forex/instruments | get_forex_instruments | forex | Fixture | api/client.ts:1436 → AutoPilot |
-| POST /api/v1/mt/pairing-sessions | create_pairing_session | mt | Fixture | api/client.ts:1859 → BrokerConnection |
+| POST /api/v1/bot-instances/{instance_id}/start | start_bot_instance | bot-instances | Fixture | api/client.ts:1801 → BotDetails, MyBots |
+| POST /api/v1/bot-instances/{instance_id}/pause | pause_bot_instance | bot-instances | Fixture | api/client.ts:1813 → BotDetails, MyBots |
+| POST /api/v1/bot-instances/{instance_id}/stop | stop_bot_instance | bot-instances | Fixture | api/client.ts:1825 → BotDetails, MyBots |
+| DELETE /api/v1/bot-instances/{instance_id} | delete_bot_instance | bot-instances | Fixture | api/client.ts:1842 → BotDetails, MyBots |
+| GET /api/v1/bot-instances/{instance_id} | get_bot_instance | bot-instances | Fixture | api/client.ts:1757 → BotDetails, EditBot, MyBots |
+| PATCH /api/v1/bot-instances/{instance_id} | update_bot_instance | bot-instances | Refusal | api/client.ts:1784 → EditBot |
+| POST /api/v1/bot-instances/{instance_id}/archive | archive_bot_instance | bot-instances | Fixture | api/client.ts:1837 → MyBots |
+| GET /api/v1/bot-instances/{instance_id}/effective-policy | get_effective_policy | bot-instances | Refusal | api/client.ts:1773 → EditBot |
+| GET /api/v1/bot-instances/{instance_id}/engine-status | get_engine_status | bot-instances | Refusal | api/client.ts:1735 → BotInstanceRow |
+| GET /api/v1/forex/instruments | get_forex_instruments | forex | Fixture | api/client.ts:1440 → AutoPilot |
+| POST /api/v1/mt/pairing-sessions | create_pairing_session | mt | Fixture | api/client.ts:1863 → BrokerConnection |
 | POST /api/v1/mt/connector/claim | claim_connector_token | mt | Service | Administrator, provider, connector or infrastructure |
 | POST /api/v1/mt/connect/finish | finish_pairing | mt | Fixture | api/client.ts finishPairing → BrokerConnection. Compatible installed connector required |
 | GET /api/v1/mt/pairing-sessions/{pairing_code} | get_pairing_status | mt | Superseded | Prefer connect/status by session ID. Browser never receives pairing code |
-| GET /api/v1/mt/connect/status | get_pairing_status_by_id | mt | Fixture | api/client.ts:1887 → BrokerConnection |
+| GET /api/v1/mt/connect/status | get_pairing_status_by_id | mt | Fixture | api/client.ts:1891 → BrokerConnection |
 | POST /api/v1/mt/pair | complete_pairing | mt | Service | Administrator, provider, connector or infrastructure |
 | GET / | root__get |  | Service | Administrator, provider, connector or infrastructure |
 | GET /health | health_health_get | health | Service | Administrator, provider, connector or infrastructure |

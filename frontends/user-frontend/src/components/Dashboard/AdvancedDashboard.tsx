@@ -76,7 +76,8 @@ export function AdvancedDashboard() {
         );
     }
 
-    const { summary, positions, recent_activity, allocation } = portfolioData || {};
+    const { summary, positions, recent_activity } = portfolioData || {};
+    const allocation = summary?.environment ? portfolioData?.allocation : undefined;
     // Check for connected vs draft accounts
     const accounts = brokerData?.accounts || [];
     const hasConnectedBrokers = accounts.some((a) => a.status === 'connected');
@@ -93,11 +94,11 @@ export function AdvancedDashboard() {
     const ctaButtonText = hasDraftBrokers ? "Resume Setup" : "Connect Broker";
 
     // Fallback for visual stability if data is partial
-    const totalEquity = summary?.total_portfolio_value;
+    const totalEquity = summary?.environment ? summary.total_portfolio_value : undefined;
     // Unrealized PnL of the open positions: it is not a day change and is not labelled as one.
-    const dayChange = summary?.total_unrealized_pnl;
+    const dayChange = summary?.environment ? summary.total_unrealized_pnl : undefined;
     const portfolioEnvironment = summary?.environment ?? null;
-    const dayChangePercent = summary?.total_day_pnl_percent;
+
     // Allocation field names differ across backend versions (Cash/Invested vs USDT/Positions).
     // Prefer current backend values (Cash/Invested), fallback to legacy labels if present.
     const investedAmount =
@@ -154,6 +155,8 @@ export function AdvancedDashboard() {
 
             {!showConnectBrokerCTA && (
                 <>
+                    {!portfolioEnvironment ? <p role="status">Account balances unavailable. No verified account reading.</p> : <p className="text-sm text-muted-foreground">{portfolioEnvironment} totals · settlement currency unspecified</p>}
+                    {!!portfolioData?.account_errors?.length && <p role="alert" className="text-caution">Some balances are unavailable. Totals exclude those accounts.</p>}
                     {/* Top Metrics Row */}
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                         {/* Main Balance Card */}
@@ -177,10 +180,7 @@ export function AdvancedDashboard() {
                                             )}
                                         </h3>
                                         <div className="text-4xl font-mono font-bold text-foreground tracking-tight flex items-baseline gap-2">
-                                            {usdOrDash(totalEquity)}
-                                            {dayChangePercent!=null&&<span className={`text-lg font-sans font-semibold px-2 py-0.5 rounded-full border ${(dayChangePercent??0) >= 0 ? 'bg-green-500/10 text-gain border-green-500/20' : 'bg-red-500/10 text-loss border-red-500/20'}`}>
-                                                {(dayChangePercent??0) >= 0 ? '+' : ''}{dayChangePercent}%
-                                            </span>}
+                                            {totalEquity?.toLocaleString(undefined,{maximumSignificantDigits:12})??"—"}
                                         </div>
                                     </div>
                                     <button
@@ -198,16 +198,16 @@ export function AdvancedDashboard() {
                                     <div>
                                         <div className="text-xs text-muted-foreground mb-1" title="Unrealized profit or loss of the positions open now">Open P&L (unrealized)</div>
                                         <div className={`font-mono font-semibold ${(dayChange??0) >= 0 ? 'text-gain' : 'text-loss'}`}>
-                                            {usdOrDash(dayChange,true)}
+                                            {dayChange?.toLocaleString(undefined,{maximumSignificantDigits:12})??"—"}
                                         </div>
                                     </div>
                                     <div>
                                         <div className="text-xs text-muted-foreground mb-1">Invested</div>
-                                        <div className="font-mono font-semibold text-foreground">{usdOrDash(investedAmount)}</div>
+                                        <div className="font-mono font-semibold text-foreground">{investedAmount?.toLocaleString(undefined,{maximumSignificantDigits:12})??"—"}</div>
                                     </div>
                                     <div>
                                         <div className="text-xs text-muted-foreground mb-1">Cash</div>
-                                        <div className="font-mono font-semibold text-foreground">{usdOrDash(cashAmount)}</div>
+                                        <div className="font-mono font-semibold text-foreground">{cashAmount?.toLocaleString(undefined,{maximumSignificantDigits:12})??"—"}</div>
                                     </div>
                                 </div>
                             </div>

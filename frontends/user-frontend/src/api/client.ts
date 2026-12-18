@@ -575,6 +575,8 @@ export interface AccountDetails {
 }
 
 export interface PortfolioSummaryResponse {
+    account_errors?: {account_id:string;broker_id:string}[];
+    by_environment?: Partial<Record<'DEMO'|'LIVE',{equity:number;wallet:number;available:number;unrealized_pnl:number;maint_margin:number;margin_used:number}>>;
     summary: PortfolioSummary;
     account_details?: AccountDetails;
     positions: PortfolioPosition[];
@@ -585,16 +587,18 @@ export interface PortfolioSummaryResponse {
 export interface PortfolioTransaction {
     account_id: string;
     broker: string;
-    type: 'DEPOSIT' | 'WITHDRAWAL';
+    type: 'DEPOSIT' | 'WITHDRAWAL' | 'INTERNAL_TRANSFER';
+    direction?: 'IN' | 'OUT';
     asset: string;
     amount: number;
     status: 'SUCCESS' | 'PENDING' | 'FAILED';
-    timestamp: string;
+    timestamp: number | string;
     tx_id?: string;
 }
 
 export interface PortfolioTransactionsResponse {
     transactions: PortfolioTransaction[];
+    errors?:Record<string,string>;
 }
 
 export interface BrokerAccount {
