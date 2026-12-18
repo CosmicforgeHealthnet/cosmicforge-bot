@@ -20,10 +20,10 @@ TEST_TIMEOUT = 5
 # Frontend expected endpoints (from user-frontend/src/api/client.ts)
 FRONTEND_EXPECTED_ROUTES = [
     # Authentication
-    {"method": "POST", "path": "/auth/register", "description": "User registration"},
-    {"method": "POST", "path": "/auth/login", "description": "User login"},
-    {"method": "POST", "path": "/auth/refresh", "description": "Refresh token"},
-    {"method": "GET", "path": "/auth/me", "description": "Get current user"},
+    {"method": "POST", "path": "/api/v1/auth/register", "description": "User registration"},
+    {"method": "POST", "path": "/api/v1/auth/login", "description": "User login"},
+    {"method": "POST", "path": "/api/v1/auth/refresh", "description": "Refresh token"},
+    {"method": "GET", "path": "/api/v1/auth/me", "description": "Get current user"},
     
     # Public routes (no auth required)
     {"method": "GET", "path": "/public/home", "description": "Home page content"},
@@ -31,17 +31,17 @@ FRONTEND_EXPECTED_ROUTES = [
     {"method": "GET", "path": "/public/pricing", "description": "Pricing plans"},
     
     # KYC
-    {"method": "POST", "path": "/kyc/cases", "description": "Create KYC case"},
-    {"method": "GET", "path": "/kyc/cases/{case_id}", "description": "Get KYC status"},
+    {"method": "POST", "path": "/kyc/start", "description": "Create KYC case"},
+    {"method": "GET", "path": "/kyc/status", "description": "Get KYC status"},
     
     # Brokers
-    {"method": "GET", "path": "/api/brokers/catalog", "description": "List brokers"},
-    {"method": "POST", "path": "/api/brokers/connections", "description": "Connect broker"},
-    {"method": "GET", "path": "/api/brokers/connections", "description": "List connections"},
+    {"method": "GET", "path": "/api/v1/brokers/catalog", "description": "List brokers"},
+    {"method": "POST", "path": "/api/v1/brokers/connect", "description": "Connect broker"},
+    {"method": "GET", "path": "/api/v1/brokers/accounts", "description": "List connections"},
     
     # Billing
     {"method": "GET", "path": "/api/billing/plans", "description": "List subscription plans"},
-    {"method": "POST", "path": "/api/billing/subscriptions", "description": "Create subscription"},
+    {"method": "POST", "path": "/api/billing/checkout", "description": "Create subscription"},
     
     # Onboarding
     {"method": "GET", "path": "/api/onboarding/state", "description": "Onboarding state"},
@@ -50,30 +50,30 @@ FRONTEND_EXPECTED_ROUTES = [
     
     # Bot Instances (proxied to bot-backend)
     {"method": "GET", "path": "/api/v1/bot-instances", "description": "List bot instances"},
-    {"method": "POST", "path": "/api/v1/bot-instances/apply-official-strategy", "description": "Deploy strategy"},
+    {"method": "POST", "path": "/api/v1/auto-pilot/deploy", "description": "Deploy strategy"},
     {"method": "GET", "path": "/api/v1/bot-instances/{instance_id}", "description": "Get bot instance"},
-    {"method": "PUT", "path": "/api/v1/bot-instances/{instance_id}", "description": "Update bot instance"},
+    {"method": "PATCH", "path": "/api/v1/bot-instances/{instance_id}", "description": "Update bot instance"},
     {"method": "POST", "path": "/api/v1/bot-instances/{instance_id}/start", "description": "Start bot"},
     {"method": "POST", "path": "/api/v1/bot-instances/{instance_id}/pause", "description": "Pause bot"},
     {"method": "POST", "path": "/api/v1/bot-instances/{instance_id}/stop", "description": "Stop bot"},
     {"method": "DELETE", "path": "/api/v1/bot-instances/{instance_id}", "description": "Delete bot"},
     
-    # Strategy Marketplace (proxied to bot-backend)
-    {"method": "GET", "path": "/api/v1/strategies/marketplace", "description": "List strategies"},
-    {"method": "GET", "path": "/api/v1/strategies/marketplace/{strategy_id}", "description": "Get strategy details"},
-    
+    # Supervised runtime and customer deployment
+    {"method": "GET", "path": "/api/v1/cati/runtime/dashboard", "description": "Runtime dashboard"},
+    {"method": "GET", "path": "/api/v1/auto-pilot/bots", "description": "Customer bots"},
+
     # Analytics (proxied to bot-backend)
     {"method": "GET", "path": "/api/v1/analytics/overview", "description": "Analytics overview"},
     {"method": "GET", "path": "/api/v1/analytics/leaderboard", "description": "Strategy leaderboard"},
     {"method": "GET", "path": "/api/v1/analytics/calibration", "description": "Confidence calibration"},
     
-    # Strategy Configs (proxied to bot-backend)
-    {"method": "GET", "path": "/api/v1/strategy-configs", "description": "List strategy configs"},
-    {"method": "POST", "path": "/api/v1/strategy-configs", "description": "Create config"},
-    {"method": "GET", "path": "/api/v1/strategy-configs/{config_id}", "description": "Get config"},
-    {"method": "PUT", "path": "/api/v1/strategy-configs/{config_id}", "description": "Update config"},
-    {"method": "POST", "path": "/api/v1/strategy-configs/{config_id}/activate", "description": "Activate config"},
-    
+    # Browser session endpoints
+    {"method": "GET", "path": "/api/v1/auth/csrf", "description": "User CSRF"},
+    {"method": "GET", "path": "/api/v1/admin-auth/csrf", "description": "Admin CSRF"},
+    {"method": "GET", "path": "/api/v1/admin-auth/me", "description": "Admin session"},
+    {"method": "POST", "path": "/api/v1/admin-auth/refresh", "description": "Admin refresh"},
+    {"method": "GET", "path": "/api/v1/events/stream", "description": "Event stream"},
+
     # Risk Profiles (proxied to bot-backend)
     {"method": "GET", "path": "/api/v1/risk-profiles/templates", "description": "Risk profile templates"},
     {"method": "POST", "path": "/api/v1/risk-profiles/calculate", "description": "Calculate position size"},
@@ -121,6 +121,8 @@ class TestFrontendContract:
                 response = requests.get(url, timeout=TEST_TIMEOUT)
             elif method == "POST":
                 response = requests.post(url, json={}, timeout=TEST_TIMEOUT)
+            elif method == "PATCH":
+                response = requests.patch(url, json={}, timeout=TEST_TIMEOUT)
             elif method == "PUT":
                 response = requests.put(url, json={}, timeout=TEST_TIMEOUT)
             elif method == "DELETE":
@@ -148,12 +150,18 @@ class TestFrontendContract:
 class TestNoUnexpectedRoutes:
     """Test that we haven't left old deprecated routes active."""
     
-    def test_old_analytics_route_not_active(self):
-        """Old /api/analytics should return 404."""
+    def test_reporting_overview_requires_authentication(self):
+        # The portal uses this separate reporting endpoint alongside /api/v1/analytics.
         response = requests.get(f"{USER_BACKEND_URL}/api/analytics/overview", timeout=TEST_TIMEOUT)
-        assert response.status_code == 404, \
-            "Old /api/analytics route still active! Should be /api/v1/analytics"
-    
+        assert response.status_code == 401
+
+    @pytest.mark.parametrize("path", [
+        "/api/v1/strategies/marketplace", "/api/v1/strategies/marketplace/test-id",
+        "/api/v1/strategy-configs", "/api/v1/strategy-configs/test-id",
+    ])
+    def test_retired_strategy_routes_are_not_exposed(self, path):
+        assert requests.get(USER_BACKEND_URL + path, timeout=TEST_TIMEOUT).status_code == 404
+
     def test_old_admin_monitoring_route_not_active(self):
         """Old /admin/monitoring should return 404."""
         response = requests.get(f"{USER_BACKEND_URL}/admin/monitoring/system-health", timeout=TEST_TIMEOUT)

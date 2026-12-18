@@ -1,6 +1,10 @@
 include /etc/nginx/cosmicforge-trading/common.inc;
+# Allow non-browser clients and same-origin requests. Reject other browser origins
+# before the shared authentication server can reflect a sibling portal's origin.
+if ($cosmicforge_user_origin_denied) { return 403; }
 
-location ~ ^/api/(admin[^/]*|v1/admin[^/]*)(/|$) { return 404; }
+location ~ ^/kyc/review(/|$) { return 404; }
+location ~ ^/api/(admin[^/]*|v1/admin[^/]*|v1/monitoring)(/|$) { return 404; }
 
 location ^~ /api/v1/events/ {
     proxy_pass http://127.0.0.1:18000;

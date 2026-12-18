@@ -361,7 +361,15 @@ jobs:
         C="docker compose -f docker-compose.staging.yml -f $DEPLOY_COMPOSE_OVERRIDE"
         IMAGE_TAG=ci-good $C config --services > services-default.txt
         if grep -qx bot-trading-assigned services-default.txt; then echo "optional worker enabled by default"; exit 1; fi
-        COMPOSE_PROFILES=multi-worker IMAGE_TAG=ci-good $C config --services | grep -qx bot-trading-assigned
+        # Read the complete Compose output before matching. With pipefail, grep -q
+        # can close the pipe early and make Compose exit 255 before the drill.
+        COMPOSE_PROFILES=multi-worker IMAGE_TAG=ci-good $C config --services > services-multi-worker.txt
+        grep -qx bot-trading-assigned services-multi-worker.txt || {
+          echo "optional worker missing from multi-worker profile"
+          cat services-multi-worker.txt
+          exit 1
+        }
+        echo "Both Compose profiles verified. Starting rollback drill."
         docker tag cosmicforge/bot-backend:$IMAGE_TAG cosmicforge/bot-backend:ci-good
         docker build -f drill/unready-release.Dockerfile --build-arg BASE_IMAGE=cosmicforge/bot-backend:$IMAGE_TAG \
           -t cosmicforge/bot-backend:ci-bad drill
@@ -413,10 +421,11 @@ jobs:
     - frontend-user
     - frontend-admin
     - containers
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true'
+    if: github.ref_protected && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    permissions: {}
+    permissions:
+      contents: read
     environment: vps-production
     concurrency:
       group: vps-production
@@ -440,3 +449,17 @@ jobs:
           -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keydir/known_hosts" \
           -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 \
           "cfdeploy@$VPS_HOST" "deploy $GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT"
+    - uses: actions/checkout@v4
+      if: vars.CFTRADEX_PUBLISH_PORTALS == 'true'
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+    - name: Publish both portals after gateway cutover and VPS acceptance
+      if: vars.CFTRADEX_PUBLISH_PORTALS == 'true'
+      env:
+        VERCEL_TOKEN: ${{ secrets.CFTRADEX_VERCEL_TOKEN }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        : "${VERCEL_TOKEN:?}"
+        python3 -I deploy/vps/publish_portals.py

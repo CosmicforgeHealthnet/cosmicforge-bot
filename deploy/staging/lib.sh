@@ -55,6 +55,18 @@ vps_accepted() {
   grep -Fxq -- "$1" "$STATE/vps-accepted-tags" 2>/dev/null
 }
 
+require_venue_review() {
+  local proof="$STATE/venue-review" from to outcome checked extra now
+  [ -f "$proof" ] && [ ! -L "$proof" ] && [ "$(stat -c '%u:%a' "$proof")" = 0:600 ] ||
+    { echo "Missing root-only venue review for first acceptance"; return 1; }
+  read -r from to outcome checked extra < "$proof" || return 1
+  now="$(date -u +%s)"
+  [[ "$from" = "$1" && "$to" = "$2" && -z "$extra" &&
+      "$outcome" =~ ^(NO_EXPOSURE|VENUE_PROTECTED)$ && "$checked" =~ ^[1-9][0-9]{9}$ ]] &&
+    (( checked <= now && now - checked <= 3600 )) ||
+    { echo "Stale or mismatched venue review. Verify independent protection again."; return 1; }
+}
+
 stop_vps_release() {
   local tag="$1" rc=0
   stop_trading_service "$tag" bot-trading "$tag" || rc=1

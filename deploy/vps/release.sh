@@ -52,6 +52,11 @@ anchor="$(compose_at "$previous" ps -aq bot-trading)"
 
 assert_main_tip
 "$PY" "$VPS_LIB/vps/verify-ci.py" "$@"
+# Only the host operator can attest to the venue state for the first handover.
+# A later deployment from a supervised, sealed baseline keeps the lock in place.
+if ! vps_accepted "$previous"; then
+  require_venue_review "$previous" "$revision"
+fi
 high_water="$(cat "$STATE/vps-last-requested-revision" 2>/dev/null || echo 8a68d9869c7a90b4bddb84a6f7fe12504f190a3b)"
 git_read merge-base --is-ancestor "$high_water" "$revision" ||
   { echo "Refused: revision predates or diverges from $high_water"; exit 2; }
@@ -83,7 +88,12 @@ for service in bot-backend user-backend admin-backend; do
 done
 for service in bot-trading user-backend admin-backend; do
   compose_at "$revision" run --rm --no-deps -T "$service" python -c \
-    'from app.core.config import settings; settings.assert_production_secrets(); assert settings.production and settings.BROKER_MUTATIONS_DISABLED'
+    'from app.core.config import settings
+from shared_lib.core.security.broker_security import assert_broker_encryption_configured
+settings.assert_production_secrets()
+assert_broker_encryption_configured()
+if not settings.production or not settings.BROKER_MUTATIONS_DISABLED or settings.LIVE_ORDER_SUBMISSION_ENABLED or settings.DEMO_ORDER_SUBMISSION_ENABLED:
+    raise SystemExit("Unsafe acceptance profile")'
 done
 compose_at "$revision" run --rm --no-deps -T migrate python -c '
 import os

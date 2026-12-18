@@ -88,17 +88,11 @@ class TestProxyRoutes:
             f"Analytics leaderboard proxy failed: {response.status_code}"
         assert response.status_code != 404, "Route not found - proxy broken!"
     
-    def test_strategy_configs_proxy(self, auth_token):
-        """Test /api/v1/strategy-configs proxy."""
-        response = requests.get(
-            f"{USER_BACKEND_URL}/api/v1/strategy-configs",
-            headers={"Authorization": f"Bearer {auth_token}"},
-            timeout=TEST_TIMEOUT
-        )
-        assert response.status_code in [200, 401, 503], \
-            f"Strategy configs proxy failed: {response.status_code}"
-        assert response.status_code != 404, "Route not found - proxy broken!"
-    
+    def test_retired_strategy_configs_proxy(self, auth_token):
+        response = requests.get(f"{USER_BACKEND_URL}/api/v1/strategy-configs",
+                                headers={"Authorization": f"Bearer {auth_token}"}, timeout=TEST_TIMEOUT)
+        assert response.status_code == 404
+
     def test_risk_profiles_templates_proxy(self, auth_token):
         """Test /api/v1/risk-profiles/templates proxy."""
         response = requests.get(
@@ -158,7 +152,7 @@ class TestBotBackendHealth:
         """Test monitoring health endpoint."""
         try:
             response = requests.get(
-                f"{BOT_BACKEND_URL}/api/v1/monitoring/system-health",
+                f"{BOT_BACKEND_URL}/api/v1/monitoring/system/health",
                 timeout=TEST_TIMEOUT
             )
             # May require auth, so 401 is acceptable
@@ -170,17 +164,11 @@ class TestBotBackendHealth:
 class TestOldRoutesRemoved:
     """Ensure old non-v1 routes return 404."""
     
-    def test_old_analytics_route_removed(self, auth_token):
-        """Old /api/analytics route should not exist."""
-        response = requests.get(
-            f"{USER_BACKEND_URL}/api/analytics/overview",
-            headers={"Authorization": f"Bearer {auth_token}"},
-            timeout=TEST_TIMEOUT
-        )
-        # Should be 404 since we standardized to /api/v1/analytics
-        assert response.status_code == 404, \
-            "Old /api/analytics route still exists! Should be /api/v1/analytics"
-    
+    def test_reporting_rejects_invalid_authentication(self, auth_token):
+        response = requests.get(f"{USER_BACKEND_URL}/api/analytics/overview",
+                                headers={"Authorization": f"Bearer {auth_token}"}, timeout=TEST_TIMEOUT)
+        assert response.status_code == 401
+
     def test_old_strategy_configs_route_removed(self, auth_token):
         """Old /api/strategy-configs route should not exist."""
         response = requests.get(

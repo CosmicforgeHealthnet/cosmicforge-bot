@@ -29,6 +29,11 @@ for service in ("bot-trading", "bot-api", "user-backend", "admin-backend", "ops-
 assert services["user-backend"]["environment"]["BOT_BACKEND_URL"] == "http://bot-trading:8000"
 assert services["admin-backend"]["environment"]["BOT_BACKEND_URL"] == "http://bot-api:8000"
 assert services["admin-backend"]["environment"]["USER_BACKEND_URL"] == "http://user-backend:8000"
+user = services["user-backend"]["environment"]
+assert user["AUTH_COOKIE_SAMESITE"] == "strict" and user["AUTH_COOKIE_SECURE"] == "true"
+assert not user["AUTH_COOKIE_DOMAIN"]
+assert user["CORS_ALLOWED_ORIGINS"] == "https://app.cftradex.com,https://admin.cftradex.com"
+assert services["admin-backend"]["environment"]["ADMIN_CORS_ORIGINS"] == "https://admin.cftradex.com"
 probe = services["healthcheck"]["healthcheck"]
 assert not probe.get("disable") and "http://bot-trading:8000" in probe["test"][1]
 assert set(config["volumes"]) == {"pg-data", "runtime-state", "golive-anchor"}
@@ -38,8 +43,9 @@ if [ "${1:-}" = --validate-images ]; then
   for service in bot-trading user-backend admin-backend; do
     "${compose[@]}" run --rm --no-deps -T \
       -e SECRET_KEY=synthetic-ci-95mcFY48HYuxgeSaPCQYZp16 \
+      -e BROKER_SECRET_KEY=synthetic-ci-C7gBGYSAmrFWxi2hNFca9tGD \
       -e CREDENTIAL_KEY=synthetic-ci-WuYuCukiD37DA7NT8gnVzq32 \
       "$service" python -c \
-      'from app.core.config import settings; settings.assert_production_secrets(); assert settings.production and settings.BROKER_MUTATIONS_DISABLED'
+      'from app.core.config import settings; from shared_lib.core.security.broker_security import assert_broker_encryption_configured; assert_broker_encryption_configured(); settings.assert_production_secrets(); assert settings.production and settings.BROKER_MUTATIONS_DISABLED'
   done
 fi

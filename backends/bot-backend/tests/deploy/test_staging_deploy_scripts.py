@@ -621,3 +621,49 @@ def test_release_gate_cli_reads_stdin_and_exits_with_the_verdict():
     r = subprocess.run([sys.executable, str(STAGING / "release_gate.py"), "--http-status", "0"], input="",
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 10 and json.loads(r.stdout)["reason"] == "NO_ANSWER"
+
+
+def test_vps_acceptance_needs_authenticated_emergency_route_and_explicit_account_counts():
+    gate = _gate()
+    body = dict(process_role="trading", runtime={"state": "HEALTHY"}, components={"runtime_owns_lease": True},
+                discovered_accounts=0, synced_accounts=0, live_system_gate=False, demo_system_gate=False,
+                broker_mutations_disabled=True, runtime_revision="a" * 40)
+
+    def verdict(status, **changes):
+        return gate.evaluate(200, {**body, **changes}, emergency_status=status, acceptance=True,
+                             expect_revision="a" * 40)["verdict"]
+
+    assert verdict(401) == verdict(403) == "READY"
+    assert verdict(200) == "UNSAFE"
+    assert verdict(401, discovered_accounts=None) == "NOT_READY"
+    assert verdict(401, synced_accounts=1) == "NOT_READY"
+    assert verdict(401, synced_accounts=False) == "NOT_READY"
+    assert verdict(401, discovered_accounts=1) == "DEGRADED"
+    assert verdict(401, broker_mutations_disabled=False) == "UNSAFE"
+    assert verdict(401, runtime_revision="b" * 40) == "NOT_READY"
+
+
+@needs_bash
+def test_venue_review_tied_to_transition_and_expires(tmp_path):
+    env = dict(os.environ, DEPLOY_STATE_DIR=str(tmp_path), DEPLOY_BACKUP_DIR=str(tmp_path / "backups"))
+    script = """
+        set -eu
+        source "$1"
+        # Model the root-only review file under an unprivileged test runner.
+        stat() { echo "${REVIEW_MODE:-0:600}"; }
+        date() { echo 1800000000; }
+        require_venue_review old new
+    """
+
+    def allowed(record, mode="0:600"):
+        (tmp_path / "venue-review").write_text(record + "\n")
+        return subprocess.run([BASH, "-c", script, "_", _posix(STAGING / "lib.sh")],
+                              env={**env, "REVIEW_MODE": mode}, timeout=20).returncode == 0
+
+    assert allowed("old new NO_EXPOSURE 1800000000")
+    assert allowed("old new VENUE_PROTECTED 1799999900")
+    assert not allowed("old new NO_EXPOSURE 1800000000", "1000:600")
+    assert not allowed("old other NO_EXPOSURE 1800000000")
+    assert not allowed("old new UNKNOWN 1800000000")
+    assert not allowed("old new VENUE_PROTECTED 1800000001")
+    assert not allowed("old new VENUE_PROTECTED 1799996399")

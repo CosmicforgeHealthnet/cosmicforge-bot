@@ -70,6 +70,8 @@ def evaluate(http_status: Optional[int], body: Any, *, emergency_status: Optiona
         return _verdict(NOT_READY, "RUNTIME_REVISION_MISMATCH", http_status=http_status)
     if acceptance and emergency_status is None:
         return _verdict(NOT_READY, "EMERGENCY_STATUS_UNVERIFIED", http_status=http_status)
+    if acceptance and emergency_status == 200:
+        return _verdict(UNSAFE, "EMERGENCY_STATUS_WITHOUT_AUTH", http_status=http_status)
     if emergency_status is not None and emergency_status not in EMERGENCY_SERVED:
         return _verdict(NOT_READY, f"EMERGENCY_ROUTES_NOT_SERVED_HTTP_{emergency_status}", http_status=http_status)
     if not isinstance(runtime, dict):
@@ -81,6 +83,10 @@ def evaluate(http_status: Optional[int], body: Any, *, emergency_status: Optiona
         return _verdict(NOT_READY, f"RUNTIME_{state}", http_status=http_status, faults=runtime.get("faults"))
     if not lease_optional and not (body.get("components") or {}).get("runtime_owns_lease"):
         return _verdict(NOT_READY, "RUNTIME_LEASE_NOT_HELD", http_status=http_status)
+    if acceptance:
+        counts = (body.get("discovered_accounts"), body.get("synced_accounts"))
+        if any(type(n) is not int or n < 0 for n in counts) or counts[1] > counts[0]:
+            return _verdict(NOT_READY, "ACCOUNT_COUNTS_UNVERIFIED", http_status=http_status)
     accounts = int(body.get("discovered_accounts") or 0)
     synced = int(body.get("synced_accounts") or 0)
     if accounts and (body.get("reconciliation_health") != "SYNCED" or synced != accounts):
