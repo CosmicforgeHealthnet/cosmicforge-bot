@@ -32,7 +32,6 @@ export interface Strategy {
     name: string;
     description: string;
     tags: string[];
-    performance_chart_url?: string; // Placeholder for sparkline data or image URL
     // Add other strategy fields as needed
 }
 

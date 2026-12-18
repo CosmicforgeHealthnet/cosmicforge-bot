@@ -27,6 +27,9 @@ def respond(route):
     if not url.path.startswith("/review-api/"):return route.continue_()
     if req.method!="GET":
         writes.append(url.path)
+        if url.path.endswith("/alerts/acknowledge-all"):
+            data["/notifications/alerts"]["alerts"][0]["acknowledged"]=True
+            return route.fulfill(json={})
         if url.path.endswith("/billing/checkout"):return route.fulfill(json=dict(checkout_url="http://example.invalid/blocked"))
         return route.fulfill(status=403,json={})
     if "/tax/report/" in url.path:
@@ -52,7 +55,15 @@ with sync_playwright() as pw:
         def capture(name):
             page.evaluate("document.fonts.ready")
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),name
+            label = page.evaluate_handle("""() => {
+                const label = document.createElement('div')
+                label.textContent = 'TEST FIXTURE · Synthetic data'
+                label.style.cssText = 'position:fixed;top:0;right:0;z-index:2147483647;font:600 12px sans-serif;background:#142340;color:white;padding:5px 10px'
+                document.body.append(label)
+                return label
+            }""")
             page.screenshot(path=out/f"{name}-{theme}.png",full_page=True)
+            label.evaluate("element => element.remove()")
         n=len(writes)
         goto("backtests/new")
         with page.expect_download() as save:
@@ -80,6 +91,30 @@ with sync_playwright() as pw:
             assert save.value.suggested_filename.endswith("."+ext)
         assert len(writes)==n
         print(theme,"tax year, account scope, CSV, PDF and JSON download routing passed",flush=True)
+        data["/analytics/trades"]=dict(trades=[dict(id="f1",timestamp_utc=ts,symbol="TEST",quote_currency="USDT",action="CLOSE",side="SELL",qty=2,price=10,realized_pnl=-3,fee=0)],pagination=dict(total_pages=1))
+        goto("analytics?tab=trades&sub=fills")
+        with page.expect_download() as save:button("Export page CSV").click()
+        text=save.value.path().read_text()
+        assert '"TEST"' in text and ',-3,' in text and 'broker_account' not in text
+        button("View").click()
+        expect(page.get_by_role("dialog",name="Fill details")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(button("View")).to_be_focused()
+        data["/brokers/accounts"]["accounts"][0].update(market_type="forex",broker_id="oanda",status="connected")
+        data["/forex/instruments"]=dict(source="fallback",instruments=[dict(symbol="TESTPAIR")])
+        goto("auto-pilot")
+        page.get_by_text("Forex",exact=True).click()
+        expect(page.get_by_text("No verified broker instruments available.")).to_be_visible()
+        expect(button("Start Paper Trading")).to_be_disabled()
+        data["/forex/instruments"]["source"]="broker"
+        page.reload()
+        page.get_by_text("Forex",exact=True).click()
+        button("TESTPAIR").click()
+        page.get_by_label("Trade amount in USDT").fill("20")
+        button("Start Paper Trading").click()
+        expect(page.get_by_text("The minimum fixed amount",exact=False)).to_be_visible()
+        assert len(writes)==n
+        print(theme,"fill CSV, keyboard focus restoration, FX fallback and minimum gate passed",flush=True)
         goto("subscription")
         button("Choose Fixture").click()
         button("Cancel").click()
@@ -88,6 +123,16 @@ with sync_playwright() as pw:
         button("Continue").click()
         expect(page.get_by_text("Invalid checkout address",exact=False)).to_be_visible()
         assert page.url==base+"/dashboard/subscription"
+        data["/notifications/alerts"]=dict(alerts=[dict(id=12,ts=ts,severity="info",message="Test notice",acknowledged=False)])
+        page.reload()
+        bell=button("Notifications").first
+        bell.click()
+        expect(page.get_by_text("Test notice")).to_be_visible()
+        button("Mark all read").click()
+        expect(button("Mark all read")).to_have_count(0)
+        assert writes[-1].endswith("/alerts/acknowledge-all")
+        page.keyboard.press("Escape")
+        expect(bell).to_be_focused()
         assert not errors,errors
         print(theme,"checkout cancellation and HTTP redirect refusal passed",flush=True)
         page.close()

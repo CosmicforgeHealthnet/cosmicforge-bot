@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { onboardingApi, Strategy } from '../../api/onboarding';
-import { Layers, Activity, Check } from 'lucide-react';
+import { Layers, Check } from 'lucide-react';
 
 interface StrategyStepProps {
     onNext: (data: { strategy_preference: string }) => void;
@@ -10,7 +10,7 @@ interface StrategyStepProps {
 }
 
 export function StrategyStep({ onNext, isLoading, defaultValue }: StrategyStepProps) {
-    const { data, isLoading: isStrategiesLoading, isError } = useQuery({
+    const { data, isLoading: isStrategiesLoading, isError,refetch } = useQuery({
         queryKey: ['strategies'],
         queryFn: onboardingApi.getStrategies,
     });
@@ -27,10 +27,11 @@ export function StrategyStep({ onNext, isLoading, defaultValue }: StrategyStepPr
     }
 
     if (isError) {
-        return <div className="text-center text-loss py-10">Failed to load strategies. Please try again.</div>;
+        return <div className="text-center text-loss py-10">Failed to load strategies. <button className="underline" onClick={()=>refetch()}>Retry</button></div>;
     }
 
     const strategies = data?.strategies || [];
+    if(!strategies.length)return <p role="status">No eligible strategies are available. <button className="underline" onClick={()=>refetch()}>Check again</button></p>;
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
@@ -89,12 +90,6 @@ function StrategyCard({ strategy, isSelected, onSelect, isLoading }: { strategy:
                 ))}
             </div>
 
-            {/* Placeholder for performance chart if available */}
-            {strategy.performance_chart_url && (
-                <div className="mt-4 w-full h-16 bg-secondary rounded-lg flex items-center justify-center text-xs text-muted-foreground">
-                    <Activity className="w-4 h-4 mr-1" /> Performance Chart
-                </div>
-            )}
         </button>
     );
 }

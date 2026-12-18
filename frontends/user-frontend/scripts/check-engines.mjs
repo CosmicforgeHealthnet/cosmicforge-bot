@@ -89,13 +89,16 @@ try {
       );
       for (const path of routes) {
         await browser.navigate(base + path);
+        const expected = path.startsWith("/dashboard/strategies")
+          ? "/dashboard/auto-pilot"
+          : path.split("?")[0];
         let result;
         for (let i = 0; i < 20; i++) {
           await delay(i === 0 ? 500 : 200);
           result = await browser.execute(
             `[location.pathname,innerWidth,document.documentElement.scrollWidth,document.documentElement.classList.contains('dark'),document.getElementById('root').innerText.trim().length, /something went wrong|unexpected application error/i.test(document.body.innerText)]`,
           );
-          if (result[4] > 30) break;
+          if (result[4] > 30 && result[0] === expected) break;
         }
         console.log(JSON.stringify([theme, width, path, ...result]));
         if (
@@ -103,7 +106,7 @@ try {
           result[3] !== (theme === "dark") ||
           result[4] < 12 ||
           result[5] ||
-          (path.startsWith("/dashboard") && !result[0].startsWith("/dashboard"))
+          result[0] !== expected
         )
           process.exitCode = 1;
       }

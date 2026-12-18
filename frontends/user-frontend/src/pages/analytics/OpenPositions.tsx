@@ -1,5 +1,6 @@
+import {DetailDrawer} from "@/components/analytics/DetailDrawer";
 import React, { useState } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api, type PositionRecord } from '@/api/client';
 import {
     ChevronLeft, ChevronRight, Search, X, RefreshCw,
@@ -87,15 +88,13 @@ function OpenPositionDrawer({ position, onClose }: {
     if (!position) return null;
 
     return (
-        <>
-            <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-            <div className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-md bg-card border-l border-border shadow-2xl flex flex-col overflow-hidden">
+        <DetailDrawer title="Open position details" onClose={onClose}>
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border flex-shrink-0">
                     <div>
                         <h2 className="text-lg font-bold">{position.symbol}</h2>
                         <p className="text-sm text-link flex items-center gap-1"><Clock className="w-3 h-3" /> Open Position</p>
                     </div>
-                    <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
+                    <button aria-label="Close details" onClick={onClose} className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
                         <X className="w-4 h-4" />
                     </button>
                 </div>
@@ -171,8 +170,7 @@ function OpenPositionDrawer({ position, onClose }: {
                         </div>
                     </div>
                 </div>
-            </div>
-        </>
+        </DetailDrawer>
     );
 }
 
@@ -193,7 +191,6 @@ export function OpenPositions({ timeframe }: { timeframe: string }) {
             20,
             symbolFilter || undefined,
         ),
-        placeholderData: keepPreviousData,
         staleTime: 15_000,
         refetchInterval: 60_000,
     });
@@ -248,14 +245,14 @@ export function OpenPositions({ timeframe }: { timeframe: string }) {
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                     <input
                         type="text"
-                        value={symbolInput}
+                        aria-label="Filter by symbol" value={symbolInput}
                         onChange={e => setSymbolInput(e.target.value.toUpperCase())}
                         onKeyDown={e => e.key === 'Enter' && handleSymbolSearch()}
                         placeholder="Symbol..."
                         className="pl-8 pr-8 py-1.5 text-sm bg-muted border border-border rounded-lg w-36 focus:outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
                     />
                     {symbolInput && (
-                        <button onClick={handleClearSymbol} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                        <button aria-label="Clear symbol" onClick={handleClearSymbol} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                             <X className="w-3.5 h-3.5" />
                         </button>
                     )}
@@ -333,7 +330,7 @@ export function OpenPositions({ timeframe }: { timeframe: string }) {
                                             <td className="px-4 py-3 text-right font-mono text-loss whitespace-nowrap">-{fmt$(pos.total_fees)}</td>
                                             <td className="px-4 py-3 text-center whitespace-nowrap">
                                                 <button
-                                                    onClick={e => { e.stopPropagation(); setSelectedPosition(pos); }}
+                                                    aria-label={`View ${pos.symbol} details`} onClick={e => { e.stopPropagation(); setSelectedPosition(pos); }}
                                                     className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                                                 >
                                                     <Eye className="w-4 h-4" />

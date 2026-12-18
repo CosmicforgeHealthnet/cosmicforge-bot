@@ -889,6 +889,7 @@ export const api = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email }),
         });
+        if (!res.ok) throw new Error("Unable to request a code. Please try again later.");
         return res.json();
     },
 
@@ -898,6 +899,7 @@ export const api = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email }),
         });
+        if (!res.ok) throw new Error("Unable to request a code. Please try again later.");
         return res.json();
     },
 
@@ -1041,7 +1043,7 @@ export const api = {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data),
-        }).then(res => res.json()).catch(() => ({ status: "error" }));
+        }).then(res => res.ok ? res.json() : {status:"error"}).catch(() => ({ status: "error" }));
     },
 
     createPricingIntent: async (data: Record<string,unknown>): Promise<{ intent_id: string }> => {
@@ -1305,8 +1307,7 @@ export const api = {
             body: config ? JSON.stringify(config) : undefined
         });
         if (!res.ok) {
-            const text = await res.text();
-            throw new Error(`Failed to start link flow: ${res.status} ${res.statusText} - ${text.substring(0, 100)}`);
+            throw new Error(`Broker authorization unavailable (HTTP ${res.status}).`);
         }
         return res.json();
     },

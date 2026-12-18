@@ -78,7 +78,15 @@ with sync_playwright() as pw:
         def capture(name):
             page.evaluate("document.fonts.ready")
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),name
+            label = page.evaluate_handle("""() => {
+                const label = document.createElement('div')
+                label.textContent = 'TEST FIXTURE · Synthetic data'
+                label.style.cssText = 'position:fixed;top:0;right:0;z-index:2147483647;font:600 12px sans-serif;background:#142340;color:white;padding:5px 10px'
+                document.body.append(label)
+                return label
+            }""")
             page.screenshot(path=out/f"{name}-{theme}.png",full_page=True)
+            label.evaluate("element => element.remove()")
         goto("analytics?tab=reports")
         table=page.get_by_role("region",name="Report values")
         for key,text in dict(drawdown="Peak equity",equity="Unrealized",latest="82",current="11",periods="12",realized="15",open="2",total="16",summary="6",win="75",extremes="TEST",sharpe="1.5",benchmark="9",breakdown="TEST").items():

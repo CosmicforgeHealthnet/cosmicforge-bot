@@ -89,7 +89,6 @@ export default function MyBots() {
     // Stats Calculation
     const activeBots = bots.filter(b => b.status === 'active').length;
     // PnL calculation would need real data field in BotInstance (e.g. realized_pnl). 
-    // The interface has total_trades but not PnL. I'll omit PnL or mock it if not available.
     // The interface I defined didn't have PnL. I'll stick to what I have.
 
     // Mutations. networkMode "always": an action clicked while offline fails

@@ -1,3 +1,5 @@
+import {DetailDrawer} from "@/components/analytics/DetailDrawer";
+import {fillCsv} from "@/lib/fillExport";
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type AnalyticsTrade, type TradesTableResponse } from '@/api/client';
@@ -198,12 +200,7 @@ function TradeDetailDrawer({ trade, onClose }: { trade: AnalyticsTrade | null; o
     ];
 
     return (
-        <>
-            <div
-                className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40"
-                onClick={onClose}
-            />
-            <div className="fixed right-0 top-0 h-full w-full max-w-[420px] bg-card border-l border-border z-50 flex flex-col shadow-2xl">
+        <DetailDrawer title="Fill details" onClose={onClose}>
                 {/* Header */}
                 <div className="flex items-start justify-between px-6 py-5 border-b border-border">
                     <div>
@@ -211,7 +208,7 @@ function TradeDetailDrawer({ trade, onClose }: { trade: AnalyticsTrade | null; o
                         <p className="text-xs text-muted-foreground mt-0.5">{formatTradeDate(trade.timestamp)}</p>
                     </div>
                     <button
-                        onClick={onClose}
+                        aria-label="Close details" onClick={onClose}
                         className="p-1.5 hover:bg-muted rounded-lg transition-colors"
                     >
                         <X className="w-4 h-4" />
@@ -272,8 +269,7 @@ function TradeDetailDrawer({ trade, onClose }: { trade: AnalyticsTrade | null; o
                         Data sourced from broker execution records.
                     </p>
                 </div>
-            </div>
-        </>
+        </DetailDrawer>
     );
 }
 
@@ -379,12 +375,19 @@ export function TradesTable({ timeframe }: TradesTableProps) {
                             Refresh
                         </button>
                         <button
-                            disabled
-                            title="CSV export not yet available"
-                            className="flex items-center gap-1.5 px-3 py-2 text-sm bg-card border border-border rounded-lg opacity-40 cursor-not-allowed"
+                            disabled={!trades.length||query.isFetching}
+                            onClick={()=>{
+                                const link=document.createElement("a");
+                                const url=URL.createObjectURL(new Blob([fillCsv(trades)],{type:"text/csv;charset=utf-8"}));
+                                link.href=url;
+                                link.download="fills-page-"+page+".csv";
+                                link.click();
+                                window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+                            }}
+                            className="flex items-center gap-1.5 px-3 py-2 text-sm bg-card border border-border rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                             <Download className="w-3.5 h-3.5" />
-                            Export CSV
+                            Export page CSV
                         </button>
                     </div>
                 </div>
@@ -474,14 +477,14 @@ export function TradesTable({ timeframe }: TradesTableProps) {
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
                         <input
                             type="text"
-                            placeholder="Search symbol…"
+                            aria-label="Filter fills by symbol" placeholder="Search symbol…"
                             value={symbolFilter}
                             onChange={e => { setSymbolFilter(e.target.value); setPage(1); }}
                             className="w-full pl-8 pr-8 py-2 bg-background border border-border rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-primary"
                         />
                         {symbolFilter && (
                             <button
-                                onClick={() => { setSymbolFilter(''); setPage(1); }}
+                                aria-label="Clear symbol" onClick={() => { setSymbolFilter(''); setPage(1); }}
                                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                             >
                                 <X className="w-3 h-3" />

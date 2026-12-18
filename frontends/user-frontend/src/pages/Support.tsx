@@ -143,7 +143,7 @@ function TicketDetail({ ticketId, onBack }: { ticketId: string; onBack: () => vo
                         <div className="space-y-2">
                             <textarea className="w-full bg-background border border-border rounded-lg p-2 min-h-[100px]"
                                 maxLength={MAX_MESSAGE} value={reply} onChange={(e) => setReply(e.target.value)}
-                                placeholder="Write a reply (never include keys or passwords)" />
+                                aria-label="Reply to ticket" placeholder="Write a reply (never include keys or passwords)" />
                             {warning && <div className="text-sm text-loss">{warning}</div>}
                             <button onClick={send} disabled={sending || Boolean(warning) || !reply.trim()}
                                 className="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-semibold disabled:opacity-50">

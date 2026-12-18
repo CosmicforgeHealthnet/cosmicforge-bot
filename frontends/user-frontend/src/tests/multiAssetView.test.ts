@@ -132,3 +132,9 @@ describe("cross-user data", () => {
         assert.deepEqual(permissionRows(undefined).map((r) => r.state).slice(0, 5), ["UNVERIFIED", "UNVERIFIED", "UNVERIFIED", "UNVERIFIED", "UNVERIFIED"]);
     });
 });
+
+it("never labels an incomplete market response as available",()=>{
+    for(const market of [{},{execution:{status:"ACTIVE"}},{markets_api_tradable:2,execution:{status:"UNKNOWN"}}]){
+        assert.equal(familyRows({markets:{FX:market}})[0].availability,"UNAVAILABLE");
+    }
+});

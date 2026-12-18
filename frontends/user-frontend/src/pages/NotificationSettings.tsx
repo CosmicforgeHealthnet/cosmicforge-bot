@@ -1,3 +1,4 @@
+import {testNotification,telegramLink} from "@/api/alerts";
 import { notify, ask } from "@/components/UI/feedback";
 import React, { useState, useEffect } from "react";
 import {
@@ -61,13 +62,7 @@ const NotificationSettings: React.FC = () => {
       return;
     setTesting(true);
     try {
-      const { data } = await apiClient.post<{
-        sent_to_devices: number;
-        failed_devices: number;
-      }>("/api/notifications/test", {
-        title: "CF TradeX",
-        body: "This is a test notification.",
-      });
+      const { data } = await testNotification();
       notify(
         `Push service accepted ${data.sent_to_devices} and rejected ${data.failed_devices}. Delivery is not guaranteed.`,
       );
@@ -144,9 +139,7 @@ const NotificationSettings: React.FC = () => {
 
   const startTelegramLink = async () => {
     try {
-      const response = await apiClient.post(
-        "/api/notifications/telegram/link/start",
-      );
+      const response = await telegramLink();
       setTelegramLinkCode(response.data.code);
       setTelegramDeepLink(response.data.deep_link);
     } catch {

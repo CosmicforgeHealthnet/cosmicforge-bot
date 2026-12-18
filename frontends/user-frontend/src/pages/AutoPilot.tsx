@@ -73,12 +73,13 @@ export default function AutoPilot() {
         setForexAllowlist([]);
         setForexPairs([]);
         setForexPairsSource(null);
+        setForexPairsLoading(false);
         const account=brokers.find(b=>b.id===selectedBroker && b.status==="connected" && b.market_type==="forex");
         if(marketType!=="forex"||!account?.broker_id||!account.environment)return;
         setForexPairsLoading(true);
         api.getForexInstruments(account.broker_id,account.id,account.environment).then(data=>{
             if(cancelled)return;
-            if(data.source!=="broker")throw new Error();
+            if(data.source!=="broker"||!data.instruments.length)throw new Error();
             setForexPairs(data.instruments.map((inst:{symbol:string})=>inst.symbol));
             setForexPairsSource("broker");
         }).catch(()=>{
@@ -101,13 +102,14 @@ export default function AutoPilot() {
         dailyLossLimitPct.trim() === "" ? null : parseFloat(dailyLossLimitPct);
 
     const validateForm = (): string | null => {
-        if (!selectedBroker) return "Please select a broker account";
+        if (!selectedBroker||!filteredBrokers.some(b=>b.id===selectedBroker)) return "Please select a broker account";
         if (!allocationValue || isNaN(allocationValue) || allocationValue <= 0) {
             return "Please enter a valid allocation amount";
         }
         if (!totalCapitalBudget || isNaN(totalCapitalBudget) || totalCapitalBudget <= 0) {
             return "Please enter a valid total capital budget";
         }
+        if (allocationType === "fixed_amount" && allocationValue < 50) return "The minimum fixed amount is 50 USDT per position.";
         if (allocationType === "fixed_amount" && allocationValue > totalCapitalBudget) {
             return "Trade amount per position cannot exceed total capital budget";
         }
@@ -235,7 +237,7 @@ export default function AutoPilot() {
                     Auto Pilot
                 </h1>
                 <p className="text-muted-foreground max-w-2xl">
-                    Deploy CATI, the trading engine, on a connected exchange account. Choose a risk level and a budget; the engine sizes every position from them and places its own protective stop on the exchange.
+                    {marketType==="forex"?"Choose a connected forex account and review its eligible pairs, position limits and execution mode.":"Choose a connected exchange, a risk level and a budget. Review CATI’s position and loss limits before deploying to a demo account."}
                 </p>
             </div>
 
@@ -263,8 +265,7 @@ export default function AutoPilot() {
                 </div>
                 {marketType === "forex" && (
                     <p role="note" className="text-xs text-caution/80">
-                        This is the legacy forex deployment form. It is not the CATI engine: CATI trades crypto markets only, and
-                        traditional markets are not available on the CATI path.
+                        Forex uses a separate broker workflow. Only instruments confirmed by your broker appear here. Currently, traditional markets are not available on the CATI path.
                     </p>
                 )}
             </section>
@@ -326,7 +327,7 @@ export default function AutoPilot() {
                             </h2>
                             <p className="text-sm text-muted-foreground">Select the pairs you want the bot to trade. At least one required.</p>
 
-                            {forexPairsSource==="error"?<p role="alert">No verified broker instruments available.</p>:forexPairsLoading ? (
+                            {!selectedBroker?<p role="status">Connect a forex account to check instrument availability.</p>:!selectedBrokerAccount?.environment?<p role="alert">Account environment unavailable. Check your connection.</p>:forexPairsSource==="error"?<p role="alert">No verified broker instruments available.</p>:forexPairsLoading ? (
                                 <div className="text-center py-8 text-muted-foreground">
                                     <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full mx-auto mb-2"></div>
                                     Loading available pairs...
@@ -401,7 +402,7 @@ export default function AutoPilot() {
                                 <label className="text-sm text-muted-foreground mb-2 block">Total Capital Budget (USDT)</label>
                                 <input
                                     type="number"
-                                    min="1"
+                                    min="1" aria-label="Total capital budget in USDT"
                                     value={totalCapitalBudget}
                                     onChange={(e) => setTotalCapitalBudget(Number(e.target.value))}
                                     className="w-full bg-secondary border border-border rounded-lg px-4 py-2 text-foreground focus:border-primary focus:outline-none transition-colors font-mono"
@@ -415,7 +416,7 @@ export default function AutoPilot() {
                                         className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${allocationType === "fixed_amount" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-muted-foreground"
                                             }`}
                                     >
-                                        Fixed Amount ($)
+                                        Fixed Amount (USDT)
                                     </button>
                                     <button
                                         onClick={() => setAllocationType("percent_balance")}
@@ -439,7 +440,7 @@ export default function AutoPilot() {
                                 <div className="relative">
                                     <input
                                         type="number"
-                                        value={allocationValue}
+                                        aria-label={allocationType==="fixed_amount"?"Trade amount in USDT":"Position allocation percent"} value={allocationValue}
                                         onChange={(e) => {
                                             const val = parseFloat(e.target.value);
                                             if (!isNaN(val) && val > 0) {
@@ -465,7 +466,7 @@ export default function AutoPilot() {
                                     type="number"
                                     min="0"
                                     step="0.1"
-                                    value={dailyLossLimitPct}
+                                    aria-label="Daily loss limit percent" value={dailyLossLimitPct}
                                     placeholder="Use risk profile default"
                                     onChange={(e) => setDailyLossLimitPct(e.target.value)}
                                     className="w-full bg-secondary border border-border rounded-lg px-4 py-2 text-foreground focus:border-primary focus:outline-none transition-colors font-mono"
@@ -491,7 +492,7 @@ export default function AutoPilot() {
                                 <span className="text-muted-foreground text-sm">Strategy</span>
                                 <span className="text-foreground font-medium flex items-center gap-2">
                                     <Zap className="w-4 h-4 text-link" />
-                                    CATI
+                                    Legacy forex
                                 </span>
                             </div>
 
@@ -510,7 +511,7 @@ export default function AutoPilot() {
                             <div className="flex justify-between items-center py-2 border-b border-border">
                                 <span className="text-muted-foreground text-sm">Allocation</span>
                                 <span className="text-foreground font-medium">
-                                    {allocationType === 'fixed_amount' ? `$${allocationValue}` : `${allocationValue}%`}
+                                    {allocationType === 'fixed_amount' ? `${allocationValue} USDT` : `${allocationValue}%`}
                                 </span>
                             </div>
 
@@ -551,7 +552,7 @@ export default function AutoPilot() {
                             )}
                             <button
                                 onClick={handleDeployClick}
-                                disabled={loading || !selectedBroker}
+                                disabled={loading || !selectedBroker || forexPairsSource!=="broker" || !forexAllowlist.length}
                                 className={`w-full py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-2 transition-all shadow-lg hover:shadow-primary/25 disabled:opacity-50 disabled:cursor-not-allowed ${mode === 'live'
                                     ? "bg-gradient-to-r from-primary to-purple-600 text-white"
                                     : "bg-blue-500/10 text-link border border-blue-500/20 hover:bg-blue-500/20"

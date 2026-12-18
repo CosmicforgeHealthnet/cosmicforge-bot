@@ -74,7 +74,7 @@ export function CapitalAllocationStep({ onNext, isLoading, defaultValue, riskPro
                     <div className="relative">
                         <input
                             type="number"
-                            value={globalCapital}
+                            aria-label="Total capital budget" value={globalCapital}
                             onChange={(e) => {
                                 setGlobalCapital(e.target.value);
                                 if (error) setError(null);
@@ -120,7 +120,7 @@ export function CapitalAllocationStep({ onNext, isLoading, defaultValue, riskPro
                     <div className="relative">
                         <input
                             type="number"
-                            value={amount}
+                            aria-label="Trade amount per position" value={amount}
                             onChange={(e) => {
                                 setAmount(e.target.value);
                                 if (error) setError(null);

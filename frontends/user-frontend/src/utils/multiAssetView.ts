@@ -100,7 +100,7 @@ export function familyRows(status: MarketStatus | null | undefined): FamilyRow[]
     return Object.keys(FAMILY_LABEL).filter((f) => markets[f]).map((f) => {
         const m = markets[f];
         const reason = m.execution && m.execution.reason ? m.execution.reason : null;
-        const available = !reason;
+        const available = !reason && m.execution?.status==="ACTIVE" && Number(m.markets_api_tradable)>0;
         return {
             family: f, label: FAMILY_LABEL[f], availability: available ? "AVAILABLE" : "UNAVAILABLE",
             marketsAvailable: Number(m.markets_available || 0), apiTradable: Number(m.markets_api_tradable || 0),

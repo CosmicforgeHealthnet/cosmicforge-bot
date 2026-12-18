@@ -1,6 +1,7 @@
+import {DetailDrawer} from "@/components/analytics/DetailDrawer";
 import {notify} from "@/components/UI/feedback";
 import React, { useState } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api, type PositionRecord, type PositionSummary } from '@/api/client';
 import {
     ChevronLeft, ChevronRight, Search, X, RefreshCw,
@@ -290,9 +291,7 @@ function PositionDrawer({ position, onClose }: {
     ];
 
     return (
-        <>
-            <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-            <div className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-md bg-card border-l border-border shadow-2xl flex flex-col overflow-hidden">
+        <DetailDrawer title="Completed trade details" onClose={onClose}>
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border flex-shrink-0">
                     <div>
                         <h2 className="text-lg font-bold">{position.symbol}</h2>
@@ -305,7 +304,7 @@ function PositionDrawer({ position, onClose }: {
                             </span>
                         )}
                         {isClosed && <ResultBadge result={position.result} />}
-                        <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
+                        <button aria-label="Close details" onClick={onClose} className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
                             <X className="w-4 h-4" />
                         </button>
                     </div>
@@ -372,8 +371,7 @@ function PositionDrawer({ position, onClose }: {
                         </div>
                     </div>
                 </div>
-            </div>
-        </>
+        </DetailDrawer>
     );
 }
 
@@ -465,7 +463,6 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
             sort.sort_order,
             startDate,
         ),
-        placeholderData: keepPreviousData,
         staleTime: 30_000,
     });
 
@@ -619,14 +616,14 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                         <input
                             type="text"
-                            value={symbolInput}
+                            aria-label="Filter by symbol" value={symbolInput}
                             onChange={e => setSymbolInput(e.target.value.toUpperCase())}
                             onKeyDown={e => e.key === 'Enter' && handleSymbolSearch()}
                             placeholder="Symbol..."
                             className="pl-8 pr-8 py-1.5 text-xs bg-muted border border-border rounded-lg w-32 focus:outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
                         />
                         {symbolInput && (
-                            <button onClick={handleClearSymbol} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                            <button aria-label="Clear symbol" onClick={handleClearSymbol} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                                 <X className="w-3 h-3" />
                             </button>
                         )}
@@ -639,7 +636,7 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
 
                     {/* Sort */}
                     <select
-                        value={sortIdx}
+                        aria-label="Sort completed trades" value={sortIdx}
                         onChange={e => { setSortIdx(Number(e.target.value)); setPage(1); }}
                         className="px-2 py-1.5 text-xs bg-muted border border-border rounded-lg text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
                     >
@@ -760,7 +757,7 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
                                             </td>
                                             <td className="px-4 py-3 text-center whitespace-nowrap">
                                                 <button
-                                                    onClick={e => { e.stopPropagation(); setSelectedPosition(pos); }}
+                                                    aria-label={`View ${pos.symbol} details`} onClick={e => { e.stopPropagation(); setSelectedPosition(pos); }}
                                                     className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                                                 >
                                                     <Eye className="w-4 h-4" />
