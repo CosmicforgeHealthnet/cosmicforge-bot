@@ -4,7 +4,7 @@ const logo="/cx/CX-app-180.png";
 
 export default function Welcome() {
     return (
-        <div className="min-h-screen flex flex-col bg-card">
+        <main className="min-h-screen flex flex-col bg-card">
             {/* Main Content */}
             <div className="flex-1 flex flex-col items-center justify-center px-8 py-12">
                 {/* Illustration */}
@@ -41,6 +41,6 @@ export default function Welcome() {
             <div className="py-6 text-center text-muted-foreground text-sm">
                 <p>© 2026 CF TradeX. All rights reserved.</p>
             </div>
-        </div>
+        </main>
     );
 }

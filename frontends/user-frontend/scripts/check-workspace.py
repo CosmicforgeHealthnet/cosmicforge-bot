@@ -63,6 +63,9 @@ def run(width):
             page.on("pageerror",lambda e: failures.append(str(e)[:120]))
             for path in os.environ.get("CHECK_ROUTES"," ".join(routes)).split():
                 page.goto(base+path)
+                if path.startswith("/dashboard/strategies"):
+                    page.wait_for_url(base+"/dashboard/auto-pilot",timeout=12000)
+                page.wait_for_selector("main",timeout=12000)
                 page.wait_for_timeout(2000 if width in [390,1440] and path.startswith(("/dashboard","/onboarding")) else 450)
                 page.evaluate("document.fonts.ready")
                 overflow=page.evaluate("document.documentElement.scrollWidth-innerWidth")

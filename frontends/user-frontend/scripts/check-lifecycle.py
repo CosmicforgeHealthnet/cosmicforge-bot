@@ -54,6 +54,22 @@ with sync_playwright() as pw:
         bot.update(status="stopped",mode="paper")
         data["/bot-instances"]=[bot]
         page.goto(base+"/dashboard/bots")
+        page.evaluate("""Object.defineProperty(navigator,'clipboard',{value:{
+            writeText: async value => {
+                if (!window.allowCopy) throw Error('Denied')
+                window.copiedValue = value
+            }
+        }})""")
+        copy=button("Copy Bot ID review")
+        copy.focus()
+        page.keyboard.press("Enter")
+        expect(page.get_by_text("Clipboard unavailable.",exact=False)).to_be_visible()
+        expect(page.get_by_text("Copied",exact=True)).to_have_count(0)
+        page.evaluate("window.allowCopy=true")
+        copy.click()
+        expect(page.get_by_text("Copied",exact=True)).to_be_visible()
+        assert page.evaluate("window.copiedValue")=="review"
+        print(theme,"keyboard copy, denied permission and explicit retry passed",flush=True)
         action("Start")
         expect(page.get_by_title("Delete",exact=True)).to_be_disabled()
         suite["audit_state"](page,theme+" active bot")

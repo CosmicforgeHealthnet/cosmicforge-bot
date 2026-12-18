@@ -79,7 +79,7 @@ export const BotInstanceRow = ({ bot, onStart, onPause, onStop, onArchive, onDel
                                 {cati.stopped_reason ? ` · ${cati.stopped_reason}` : ""}
                             </div>
                         )}
-                        <div className="flex items-center gap-3 mt-1.5 mb-1">
+                        <div className="flex flex-wrap items-center gap-3 mt-1.5 mb-1">
                             <CopyableId id={bot.id} label="Bot ID" />
                             <CopyableId id={bot.broker_account_id} label="Broker ID" maxLength={8} />
                         </div>

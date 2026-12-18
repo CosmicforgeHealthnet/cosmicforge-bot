@@ -48,10 +48,10 @@ export function TradingModeBanner() {
 
     if (summary.kind === "live_running") {
         return (
-            <div role="status" className="flex flex-wrap items-center gap-2 px-6 py-1.5 text-xs font-bold bg-red-600 text-white border-b border-red-700">
+            <div role="status" className="flex flex-wrap items-center gap-2 px-6 py-1.5 text-xs font-bold bg-red-700 text-white border-b border-red-700">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 <span className="uppercase tracking-wider">LIVE — real money</span>
-                <span className="font-medium opacity-90">
+                <span className="font-medium">
                     {summary.liveCount} bot{plural} on a live (or unverified) exchange account, {summary.liveActiveCount} running.{accountsNote}
                 </span>
             </div>
@@ -60,10 +60,10 @@ export function TradingModeBanner() {
 
     if (summary.kind === "live_stopped") {
         return (
-            <div role="status" className="flex flex-wrap items-center gap-2 px-6 py-1.5 text-xs font-bold bg-red-500/15 text-loss border-b border-red-500/30">
+            <div role="status" className="flex flex-wrap items-center gap-2 px-6 py-1.5 text-xs font-bold bg-red-500/5 text-loss border-b border-red-500/30">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 <span className="uppercase tracking-wider">Real-money bot configured (stopped)</span>
-                <span className="font-medium opacity-90">
+                <span className="font-medium">
                     {summary.liveCount} bot{plural} on a live (or unverified) exchange account, none running. Starting one trades real money.{accountsNote}
                 </span>
             </div>
@@ -76,7 +76,7 @@ export function TradingModeBanner() {
             <div role="status" className="flex flex-wrap items-center gap-2 px-6 py-1.5 text-xs font-medium bg-blue-500/10 text-link border-b border-blue-500/20">
                 <Shield className="w-3.5 h-3.5 shrink-0" />
                 <span className="uppercase tracking-wider font-bold">DEMO exchange — no real money</span>
-                <span className="opacity-80">
+                <span>
                     {summary.demoCount} bot{demoPlural} trading on a demo exchange account, {summary.demoActiveCount} running. No bot can trade real money.
                 </span>
             </div>
@@ -88,7 +88,7 @@ export function TradingModeBanner() {
         <div role="status" className="flex items-center gap-2 px-6 py-1.5 text-xs font-medium bg-blue-500/10 text-link border-b border-blue-500/20">
             <Shield className="w-3.5 h-3.5 shrink-0" />
             <span className="uppercase tracking-wider font-bold">Demo/Paper only</span>
-            <span className="opacity-80">No bot trades on an exchange account.</span>
+            <span>No bot trades on an exchange account.</span>
         </div>
     );
 }

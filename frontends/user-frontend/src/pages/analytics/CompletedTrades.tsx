@@ -1,3 +1,4 @@
+import { CopyableId } from "@/components/UI/CopyableId";
 import {DetailDrawer} from "@/components/analytics/DetailDrawer";
 import {notify} from "@/components/UI/feedback";
 import React, { useState } from 'react';
@@ -6,7 +7,7 @@ import { api, type PositionRecord, type PositionSummary } from '@/api/client';
 import {
     ChevronLeft, ChevronRight, Search, X, RefreshCw,
     TrendingUp, TrendingDown, Trophy, Minus, Clock, Eye,
-    AlertTriangle, Info, Download, Copy, Check, ChevronDown, ChevronUp,
+    AlertTriangle, Info, Download, ChevronDown, ChevronUp,
 } from 'lucide-react';
 
 // --- Helpers ---
@@ -162,29 +163,6 @@ function SideBadge({ side }: { side: string }) {
     );
 }
 
-// --- Copy Button ---
-function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
-    const [copied, setCopied] = useState(false);
-
-    const handleCopy = () => {
-        navigator.clipboard.writeText(text).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-        });
-    };
-
-    return (
-        <button
-            onClick={handleCopy}
-            className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
-            title={`Copy ${label}`}
-        >
-            {copied ? <Check className="w-3 h-3 text-gain" /> : <Copy className="w-3 h-3" />}
-            {copied ? 'Copied' : label}
-        </button>
-    );
-}
-
 // --- Collapsible Fill IDs ---
 function FillIdList({ ids }: { ids: string[]; label: string }) {
     const [expanded, setExpanded] = useState(false);
@@ -198,8 +176,7 @@ function FillIdList({ ids }: { ids: string[]; label: string }) {
         <div className="space-y-1">
             {visible.map((id, i) => (
                 <div key={i} className="flex items-center gap-1">
-                    <span className="font-mono text-xs text-muted-foreground">{id}</span>
-                    <CopyButton text={id} />
+                    <CopyableId id={id} maxLength={id.length} />
                 </div>
             ))}
             {shouldCollapse && (
@@ -323,8 +300,7 @@ function PositionDrawer({ position, onClose }: {
                     <div>
                         <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Position ID</h3>
                         <div className="bg-background rounded-lg border border-border p-3 flex items-center justify-between gap-2">
-                            <span className="font-mono text-xs text-muted-foreground break-all">{position.position_id}</span>
-                            <CopyButton text={position.position_id} label="ID" />
+                            {position.position_id ? <CopyableId id={position.position_id} maxLength={position.position_id.length} /> : "Unavailable"}
                         </div>
                         {isUnlinkedCloseFill && (
                             <div className="mt-2 text-[11px] leading-snug text-muted-foreground flex items-start gap-2">
