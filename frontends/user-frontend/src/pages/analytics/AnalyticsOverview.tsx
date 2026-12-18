@@ -145,7 +145,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         <DollarSign className="w-4 h-4 text-gain" />
                     </div>
                     <div className={`text-xl font-bold font-mono ${(data.total_profit ?? 0) >= 0 ? 'text-gain' : 'text-loss'}`}>
-                        {(data.total_profit ?? 0) >= 0 ? '+' : ''}${(data.total_profit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        {data.total_profit!=null&&data.total_profit>=0?'+':''}{data.total_profit==null?"—":<>${(data.total_profit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</>}
                     </div>
                     <div className="flex items-center gap-1 text-xs mt-1 text-muted-foreground">
                         {data.profit_change_pct == null ? (
@@ -166,8 +166,8 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Win Rate</span>
                         <PieChart className="w-4 h-4 text-link" />
                     </div>
-                    <div className="text-xl font-bold">{(data.win_rate ?? 0).toFixed(1)}%</div>
-                    <div className="text-xs text-muted-foreground mt-1">{data.wins ?? 0}W / {data.losses ?? 0}L</div>
+                    <div className="text-xl font-bold">{data.win_rate==null?"—":<>{(data.win_rate ?? 0).toFixed(1)}%</>}</div>
+                    <div className="text-xs text-muted-foreground mt-1">{data.wins ?? "—"}W / {data.losses ?? "—"}L</div>
                 </div>
                 {/* Profit Factor */}
                 <div className="bg-card border border-border rounded-xl p-5">
@@ -175,7 +175,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Profit Factor</span>
                         <TrendingUp className="w-4 h-4 text-link" />
                     </div>
-                    <div className="text-xl font-bold">{(data.profit_factor ?? 0).toFixed(2)}</div>
+                    <div className="text-xl font-bold">{data.profit_factor==null?"—":<>{(data.profit_factor ?? 0).toFixed(2)}</>}</div>
                     <div className="text-xs text-muted-foreground mt-1">Gross profit / loss</div>
                 </div>
                 {/* Total Trades */}
@@ -184,7 +184,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Total Trades</span>
                         <Hash className="w-4 h-4 text-sky-500" />
                     </div>
-                    <div className="text-xl font-bold">{data.total_trades ?? 0}</div>
+                    <div className="text-xl font-bold">{data.total_trades ?? "—"}</div>
                     <div className="text-xs text-muted-foreground mt-1">Fills recorded</div>
                 </div>
                 {/* Fees */}
@@ -194,7 +194,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         <Wallet className="w-4 h-4 text-caution" />
                     </div>
                     <div className="text-xl font-bold font-mono text-foreground">
-                        ${(data.fees_total ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        {data.fees_total==null?"—":<>${(data.fees_total ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</>}
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">Trading costs</div>
                 </div>
@@ -205,7 +205,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         <Activity className="w-4 h-4 text-loss" />
                     </div>
                     <div className="text-xl font-bold text-loss">
-                        {(data.max_drawdown ?? 0).toFixed(2)}%
+                        {data.max_drawdown==null?"—":<>{(data.max_drawdown ?? 0).toFixed(2)}%</>}
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">Peak-to-trough</div>
                 </div>
@@ -254,7 +254,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         <div className="flex flex-col items-center">
                             <div className="relative w-48 h-48 mb-6">
                                 <svg viewBox="0 0 100 100" className="w-full h-full transform -rotate-90">
-                                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="#e2e8f0" strokeWidth="20" />
+                                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="var(--line)" strokeWidth="20" />
                                     {(data.asset_allocation ?? []).slice(0, 3).map((item: any, i: number, arr: any[]) => {
                                         const total = (data.asset_allocation ?? []).reduce((acc: number, curr: any) => acc + curr.value_usdt, 0);
                                         const val = item.value_usdt;

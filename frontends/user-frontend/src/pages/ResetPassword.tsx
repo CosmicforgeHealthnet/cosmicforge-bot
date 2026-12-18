@@ -143,7 +143,7 @@ export default function ResetPassword() {
                             <button
                                 type="button"
                                 aria-label={showPassword?"Hide password":"Show password"} onClick={() => setShowPassword(!showPassword)}
-                                className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
+                                className="absolute grid place-items-center w-10 h-10 right-1 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
                             >
                                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                             </button>
@@ -183,7 +183,7 @@ export default function ResetPassword() {
                             <button
                                 type="button"
                                 aria-label={showConfirmPassword?"Hide confirmation":"Show confirmation"} onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
+                                className="absolute grid place-items-center w-10 h-10 right-1 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
                             >
                                 {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                             </button>

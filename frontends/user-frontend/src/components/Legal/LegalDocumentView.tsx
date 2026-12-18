@@ -1,5 +1,6 @@
+import {useSearchParams} from "react-router-dom";
 import { useEffect, useState, type ReactNode } from "react";
-import { getCurrentDocuments } from "@/api/legal";
+import { getCurrentDocuments,getPublishedVersion } from "@/api/legal";
 import { draftBannerText, isDraft, parseLegalBody, type LegalDocument } from "@/utils/legalDocuments";
 
 /** Renders the stored body blocks of a legal document. */
@@ -39,12 +40,15 @@ export function DraftBanner({ doc }: { doc: LegalDocument }) {
  * when nothing is published (or the server cannot be reached).
  */
 export function LegalDocumentView({ category, fallback }: { category: string; fallback: ReactNode }) {
+    const [params]=useSearchParams();
+    const version=params.get("version");
     const [doc, setDoc] = useState<LegalDocument | null>(null);
     const [state, setState] = useState<"loading" | "ready" | "missing">("loading");
 
     useEffect(() => {
         let active = true;
-        getCurrentDocuments({ categories: [category] })
+        setState("loading");
+        (version?getPublishedVersion(version).then(doc=>({documents:[doc]})):getCurrentDocuments({ categories: [category] }))
             .then((res) => {
                 if (!active) return;
                 const found = res.documents.find((d) => d.category === category) ?? null;
@@ -57,11 +61,12 @@ export function LegalDocumentView({ category, fallback }: { category: string; fa
         return () => {
             active = false;
         };
-    }, [category]);
+    }, [category,version]);
 
     if (state === "loading") {
         return <article className="wrap blockSection min-h-[50vh]" aria-busy="true"><h1>{category==="TERMS_OF_SERVICE"?"Terms of service":category==="PRIVACY_POLICY"?"Privacy policy":"Risk disclosure"}</h1><p>Retrieving the current document and review status…</p></article>;
     }
+    if(version && (state==="missing"||!doc||doc.category!==category||doc.doc_id!==version))return <article className="wrap blockSection"><h1>Requested version unavailable</h1><p>Return to registration and reload the documents before accepting.</p></article>;
     if (state === "missing" || !doc) return <>{fallback}</>;
 
     return (
@@ -70,7 +75,7 @@ export function LegalDocumentView({ category, fallback }: { category: string; fa
                 <header className="space-y-3">
                     <h1 className="text-4xl font-bold text-foreground">{doc.title}</h1>
                     <p className="text-sm text-muted-foreground">
-                        Version {doc.version} · published {new Date(doc.published_at).toLocaleDateString()}
+                        {version?"Requested version ":"Version "}{doc.version} · published {new Date(doc.published_at).toLocaleDateString()}
                     </p>
                 </header>
                 <DraftBanner doc={doc} />

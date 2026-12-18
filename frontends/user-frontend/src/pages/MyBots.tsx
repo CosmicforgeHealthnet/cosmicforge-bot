@@ -36,7 +36,7 @@ export default function MyBots() {
     const [filterMode, setFilterMode] = useState("all"); // paper/live
 
     // Dialog State
-    const [confirmAction, setConfirmAction] = useState<{ type: 'stop' | 'delete', id: string } | null>(null);
+    const [confirmAction, setConfirmAction] = useState<{ type: 'stop' | 'delete' | 'archive', id: string } | null>(null);
     // A bot that is not positively paper/demo is only started after an explicit
     // confirmation. Held by id so a bot missing from the list still gets the dialog.
     const [liveStartId, setLiveStartId] = useState<string | null>(null);
@@ -130,6 +130,18 @@ export default function MyBots() {
             setConfirmAction(null);
             setActionError(`Could not stop bot: ${errorMessage(err, 'Failed to stop bot instance')}`);
         }
+    });
+
+    const archiveMutation=useMutation({
+        networkMode:"always",
+        mutationFn:async(id:string)=>{
+            const latest=await api.getBotDetails(id);
+            if(latest.status!=="stopped")throw new Error("Only a stopped bot can be archived.");
+            await api.archiveBotInstance(id);
+        },
+        onMutate:()=>setActionError(null),
+        onError:(err:Error)=>setActionError(err.message),
+        onSettled:()=>{setConfirmAction(null);queryClient.invalidateQueries({queryKey:["botInstances"]})}
     });
 
     const deleteMutation = useMutation({
@@ -346,9 +358,10 @@ export default function MyBots() {
                             onStart={handleStart}
                             onPause={(id) => pauseMutation.mutate(id)}
                             onStop={(id) => setConfirmAction({ type: 'stop', id })}
+                            onArchive={(id)=>setConfirmAction({type:"archive",id})}
                             onDelete={(id) => setConfirmAction({ type: 'delete', id })}
                             onViewLogs={(id) => navigate(`/dashboard/bots/${encodeURIComponent(id)}?tab=logs`)}
-                            isProcessing={startMutation.isPending || pauseMutation.isPending || stopAllRunning}
+                            isProcessing={archiveMutation.isPending || startMutation.isPending || pauseMutation.isPending || stopAllRunning}
                         />
                     ))
                 ) : (
@@ -421,12 +434,21 @@ export default function MyBots() {
             />
 
             <ConfirmationDialog
+                isOpen={confirmAction?.type==="archive"}
+                onClose={()=>setConfirmAction(null)}
+                onConfirm={()=>confirmAction && archiveMutation.mutate(confirmAction.id)}
+                title="Archive stopped bot?"
+                message={`Retire ${bots.find(b=>b.id===confirmAction?.id)?.name || confirmAction?.id} from this list and preserve the record. Exchange positions remain open. There is no restore action here.`}
+                confirmLabel="Archive"
+                isLoading={archiveMutation.isPending}
+            />
+            <ConfirmationDialog
                 isOpen={confirmAction?.type === 'delete'}
                 onClose={() => setConfirmAction(null)}
                 onConfirm={() => confirmAction && deleteMutation.mutate(confirmAction.id)}
                 title="Delete Bot Instance?"
-                message="Are you sure you want to remove this bot instance? All history and logs will be permanently deleted."
-                confirmLabel="Delete Forever"
+                message="Are you sure you want to remove this bot instance? This removes it from the list. You must still manage any open positions on the exchange."
+                confirmLabel="Remove bot"
                 isLoading={deleteMutation.isPending}
             />
         </div>

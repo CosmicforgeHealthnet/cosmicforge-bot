@@ -19,7 +19,7 @@ In a second terminal in the same directory run
 python3 scripts/audit-public.py http://127.0.0.1:5173
 ```
 
-Use a fresh production build with the intended API base before release. Never publish the local QA output. The checkout already contains Vercel and nginx targets. Public routes resolve to their own HTML, with the noindex account shell only for known account paths. Check the actual host's redirects and missing-page responses after staging. Keep hashed assets immutable, revalidate HTML and purge changed CX assets when necessary.
+Use a fresh production build with the intended API base before release. Never publish the local QA output. The checkout contains Vercel and nginx targets. The intended hosting contract resolves public routes to their own HTML, with the noindex account shell only for known account paths. Check the actual host's redirects and missing-page responses after staging. Keep hashed assets immutable, revalidate HTML and purge changed CX assets when necessary.
 
 ## Content and approval
 

@@ -1,6 +1,6 @@
 
 import { Link } from 'react-router-dom';
-import { Play, Pause, Square, Trash2, FileText, Settings } from 'lucide-react';
+import { Play, Pause, Square, Archive, Trash2, FileText, Settings } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
 import { BotHealthBadge } from './BotHealthBadge';
 import { api, BotInstance } from '@/api/client';
@@ -17,6 +17,7 @@ interface BotInstanceRowProps {
     onStart: (id: string) => void;
     onPause: (id: string) => void;
     onStop: (id: string) => void;
+    onArchive: (id:string)=>void;
     onDelete: (id: string) => void;
     onViewLogs: (id: string) => void;
     isProcessing?: boolean;
@@ -25,7 +26,7 @@ interface BotInstanceRowProps {
     cati?: CatiBot;
 }
 
-export const BotInstanceRow = ({ bot, onStart, onPause, onStop, onDelete, onViewLogs, isProcessing = false, brokers = [], cati }: BotInstanceRowProps) => {
+export const BotInstanceRow = ({ bot, onStart, onPause, onStop, onArchive, onDelete, onViewLogs, isProcessing = false, brokers = [], cati }: BotInstanceRowProps) => {
 
     const engineStatus = useQuery({
         queryKey: ['botEngineStatus', bot.id],
@@ -203,6 +204,7 @@ export const BotInstanceRow = ({ bot, onStart, onPause, onStop, onDelete, onView
 
                     <div className="h-4 w-px bg-border mx-1" />
 
+                    {bot.status==="stopped" && <button title="Archive stopped bot" aria-label="Archive stopped bot" className="p-2 text-muted-foreground hover:text-link" disabled={isProcessing} onClick={()=>onArchive(bot.id)}><Archive className="w-5 h-5"/></button>}
                     <button
                         onClick={() => onDelete(bot.id)}
                         disabled={bot.status === 'active' || isProcessing}

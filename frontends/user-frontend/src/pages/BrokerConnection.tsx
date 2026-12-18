@@ -1,3 +1,4 @@
+import {ask} from "@/components/UI/feedback";
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -103,11 +104,8 @@ export default function BrokerConnection() {
         : (credentials.bridge_mode === "gateway" ? "4002" : "7497");
 
     // MT Pairing State (Magic Link Flow)
-    const [setupLinkToken, setSetupLinkToken] = useState<string | null>(null);
     const [pairingSessionId, setPairingSessionId] = useState<string | null>(null);
     const [pairingExpiresAt, setPairingExpiresAt] = useState<string | null>(null);
-    const [pairingStatus, setPairingStatus] = useState<"pending" | "paired" | "expired">("pending");
-    const [connectorState, setConnectorState] = useState<"not_installed" | "waiting" | "connected">("not_installed");
 
     // UI State
     const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -208,12 +206,9 @@ export default function BrokerConnection() {
     // --- MT Pairing Logic (Magic Link) ---
     const createPairingMutation = useMutation({
         mutationFn: api.createMTPairingSession,
-        onSuccess: (data: { connector_link_token: string; setup_link: string; expires_at: string; session_id: string }) => {
-            setSetupLinkToken(data.connector_link_token);
+        onSuccess: (data: { expires_at: string; session_id: string }) => {
             setPairingSessionId(data.session_id);
             setPairingExpiresAt(data.expires_at);
-            setPairingStatus("pending");
-            setConnectorState("not_installed");
             setStep("pairing");
         },
         onError: (err: any) => {
@@ -225,34 +220,46 @@ export default function BrokerConnection() {
     const pairingQuery = useQuery({
         queryKey: ["mt-pairing", pairingSessionId],
         queryFn: () => api.getMTPairingStatus(pairingSessionId!),
-        enabled: !!pairingSessionId && pairingStatus === "pending" && step === "pairing",
-        refetchInterval: 2000,
+        enabled: !!pairingSessionId && step === "pairing",
+        refetchInterval: query => query.state.data?.status==="pending" || !query.state.data ? 2000 : false,
         retry: false
     });
 
 
 
-    const displayedPairingStatus = pairingQuery.data?.status || pairingStatus;
-    const displayedConnectorState = pairingQuery.data?.status === "paired" ? "connected" : connectorState;
+    const displayedPairingStatus = pairingQuery.data?.status || "pending";
 
-    useEffect(() => {
-        if (pairingQuery.data?.status !== "paired") return;
-        const timeout = setTimeout(() => {
+    const paired=pairingQuery.data;
+    const finish=useMutation({
+        mutationFn:api.finishPairing,
+        retry:false,
+        networkMode:"always",
+        onSuccess:(id)=>{
+            setAccountId(id);
+            setPairingSessionId(null);
             setStep("success");
-            queryClient.invalidateQueries({ queryKey: ["broker-accounts"] });
-        }, 2000);
-        return () => clearTimeout(timeout);
-    }, [pairingQuery.data?.status, queryClient]);
+            queryClient.invalidateQueries({queryKey:["broker-accounts"]});
+        },
+        onError:()=>showNotice("Account creation could not be confirmed. Refresh your accounts before trying again.")
+    });
+    const verifyPairing=async()=>{
+        if(!pairingSessionId||paired?.status!=="paired"||paired.broker_id!==selectedBrokerId||paired.environment!=="demo")return;
+        if(!await ask("Link this MetaTrader demo session? Check the actual account environment in your terminal before proceeding.","Link account"))return;
+        if(!(Date.parse(paired.expires_at)>Date.now()))return showNotice("Pairing expired. Start a new connection.");
+        finish.mutate(pairingSessionId);
+    };
 
     // Countdown effect
     const [timeLeft, setTimeLeft] = useState(0);
     useEffect(() => {
         if (step === "pairing" && pairingExpiresAt) {
-            const interval = setInterval(() => {
+            const tick = () => {
                 const now = new Date().getTime();
                 const exp = new Date(pairingExpiresAt).getTime();
                 setTimeLeft(Math.max(0, exp - now));
-            }, 1000);
+            };
+            tick();
+            const interval=setInterval(tick,1000);
             return () => clearInterval(interval);
         }
     }, [step, pairingExpiresAt]);
@@ -271,7 +278,8 @@ export default function BrokerConnection() {
         // MT Pairing Flow
         if (brokerId === "mt4" || brokerId === "mt5") {
             // Start pairing flow (Magic Link)
-            createPairingMutation.mutate({ brokerId });
+            finish.reset();
+            createPairingMutation.mutate({ brokerId, environment:"demo" });
             return;
         }
 
@@ -317,11 +325,18 @@ export default function BrokerConnection() {
         }
     };
 
-    const handleRevalidate = (id: string) => {
-        api.validateBrokerConnection(id).then(() => {
-            queryClient.invalidateQueries({ queryKey: ["broker-accounts"] });
-            showNotice("Re-validation triggered.");
-        });
+    const handleRevalidate = async (account:BrokerAccount) => {
+        const bridge=["mt4","mt5","ibkr"].includes(account.broker_id);
+        if(!bridge && !await ask("Revalidate this account? A successful check may activate pending credentials.","Revalidate"))return;
+        setAccountActionBusy(true);
+        try{
+            const result=bridge?await api.testSavedBridge(account.id):await api.validateBrokerConnection(account.id);
+            showNotice(result?.ok===true||result?.success===true||result?.status==="connected"?"Connection check passed. Confirm permissions separately.":"Connection could not be verified. Check account status.");
+        }catch{showNotice("Unable to check the connection. Please retry.")}
+        finally{
+            queryClient.invalidateQueries({queryKey:["broker-accounts"]});
+            setAccountActionBusy(false);
+        }
     };
 
     const resetFlow = () => {
@@ -375,10 +390,10 @@ export default function BrokerConnection() {
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-border/40">
                     <div>
                         <h1 className="text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-primary via-purple-500 to-blue-600">
-                            Exchange Connections
+                            Broker connections
                         </h1>
                         <p className="text-muted-foreground mt-2 text-lg max-w-2xl">
-                            Securely connect your exchange accounts to enable automated trading. Your API keys are encrypted at rest.
+                            Review account environments, permissions and connection status before deploying.
                         </p>
                     </div>
                     <button
@@ -544,7 +559,7 @@ export default function BrokerConnection() {
                                                         className="absolute right-0 mt-2 w-52 bg-card border border-border rounded-xl shadow-xl z-20 overflow-hidden"
                                                     >
                                                         <button
-                                                            onClick={() => handleRevalidate(account.id)}
+                                                            disabled={accountActionBusy} onClick={() => handleRevalidate(account)}
                                                             className="w-full text-left px-4 py-3 text-sm hover:bg-muted/50 transition-colors flex items-center gap-3 font-medium"
                                                         >
                                                             <RefreshCw className="w-4 h-4 text-link" /> Check Connection
@@ -624,7 +639,7 @@ export default function BrokerConnection() {
                                     : "border-border/30 bg-muted/20 opacity-70 cursor-not-allowed"
                                     }`}
                                 onClick={() => {
-                                    if (broker.is_available) {
+                                    if (broker.is_available && !createPairingMutation.isPending) {
                                         handleSelectBroker(broker.id);
                                     }
                                 }}
@@ -661,7 +676,7 @@ export default function BrokerConnection() {
                                     <div className="shrink-0 flex items-center">
                                         {broker.is_available ? (
                                             <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                                                <ChevronRight className="w-5 h-5" />
+                                                <button type="button" disabled={createPairingMutation.isPending} aria-label={`Connect ${broker.name}`} className="p-2"><ChevronRight className="w-5 h-5" /></button>
                                             </div>
                                         ) : (
                                             <Lock className="w-5 h-5 text-muted-foreground/30" />
@@ -697,11 +712,12 @@ export default function BrokerConnection() {
         if (step === "pairing" && selectedBroker) {
             const minutes = Math.floor(timeLeft / 60000);
             const seconds = Math.floor((timeLeft % 60000) / 1000);
-            const setupLink = `cosmicforge://mt-connect?token=${setupLinkToken}`;
-
-            const copySetupLink = () => {
-                navigator.clipboard.writeText(setupLink);
-                showNotice("Setup link copied! Paste it in the connector.");
+            const copySession=async()=>{
+                if(!pairingSessionId||timeLeft<=0||displayedPairingStatus!=="pending")return;
+                try{
+                    await navigator.clipboard.writeText(pairingSessionId);
+                    showNotice("Session ID copied. Paste it only in your trusted connector.");
+                }catch{showNotice("Clipboard unavailable. Allow clipboard access and retry.")}
             };
 
             return (
@@ -726,109 +742,32 @@ export default function BrokerConnection() {
                         </div>
                     </div>
 
+                    <p>Demo pairing only. Keep the one-time session ID private.</p>
+                    {pairingQuery.isError && <p role="alert">Connector status unavailable. Retrying…</p>}
+                    {displayedPairingStatus==="expired" && <p role="alert">Pairing expired. Cancel and start a new connection.</p>}
                     {/* 3-State Wizard */}
                     <div className="bg-card border border-border/50 rounded-xl p-8 space-y-6">
 
-                        {/* State 1: Not Installed */}
-                        {displayedConnectorState === "not_installed" && (
-                            <>
-                                <div className="text-center space-y-6">
-                                    <div className="w-20 h-20 mx-auto bg-blue-500/10 rounded-full flex items-center justify-center">
-                                        <Shield className="w-10 h-10 text-link" />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-2xl font-bold mb-2">Download Windows Connector</h3>
-                                        <p className="text-muted-foreground max-w-lg mx-auto">
-                                            Install the connector on the Windows machine that runs MetaTrader.
-                                        </p>
-                                    </div>
-                                    <a
-                                        href="/connector/mt-bridge-connector.zip"
-                                        onClick={() => setConnectorState("waiting")}
-                                        className="inline-flex items-center gap-3 px-8 py-4 bg-primary text-primary-foreground rounded-xl text-lg font-bold shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all"
-                                    >
-                                        <ExternalLink className="w-5 h-5" />
-                                        Download Connector
-                                    </a>
-                                </div>
-                            </>
-                        )}
-
-                        {/* State 2: Waiting for Connection */}
-                        {displayedConnectorState === "waiting" && (
-                            <>
-                                <div className="text-center space-y-6">
-                                    <div className="w-20 h-20 mx-auto bg-green-500/10 rounded-full flex items-center justify-center">
-                                        <RefreshCw className="w-10 h-10 text-gain animate-spin" />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-2xl font-bold mb-2">Run Connector & Paste Token</h3>
-                                        <p className="text-muted-foreground max-w-lg mx-auto mb-4">
-                                            Open the connector on your Windows machine and paste the token below when prompted.
-                                        </p>
-                                    </div>
-
-                                    {/* Setup Link Token Display */}
-                                    <div className="max-w-2xl mx-auto">
-                                        <div className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">Your Setup Token</div>
-                                        <div className="bg-muted/50 border-2 border-primary/20 rounded-xl p-4 flex items-center gap-3">
-                                            <code className="flex-1 text-sm font-mono text-left break-all">{setupLink}</code>
-                                            <button
-                                                onClick={copySetupLink}
-                                                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-bold hover:bg-primary/90 transition-colors shrink-0"
-                                            >
-                                                Copy
-                                            </button>
-                                        </div>
-                                        <div className="mt-3 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                                            <Clock className="w-4 h-4 text-caution" />
-                                            <span className={timeLeft < 60000 ? "text-caution animate-pulse font-bold" : ""}>
-                                                Expires in {minutes}:{seconds.toString().padStart(2, '0')}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <div className="pt-4 flex justify-center">
-                                        <div className="flex items-center gap-3 px-4 py-2 bg-green-500/5 text-gain rounded-full text-sm font-medium animate-pulse border border-green-500/20">
-                                            <RefreshCw className="w-4 h-4 animate-spin" />
-                                            Waiting for connector...
-                                        </div>
-                                    </div>
-
-                                    {/* Simplified Instructions */}
-                                    <details className="text-left max-w-2xl mx-auto">
-                                        <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground font-medium">Need help? Click for instructions</summary>
-                                        <div className="mt-4 space-y-2 text-sm text-muted-foreground pl-4 border-l-2 border-border">
-                                            <p>1. Extract the downloaded ZIP file</p>
-                                            <p>2. Double-click <code className="bg-muted px-1.5 py-0.5 rounded text-xs">pair.exe</code> (or run <code className="bg-muted px-1.5 py-0.5 rounded text-xs">python pair.py</code>)</p>
-                                            <p>3. Paste the token above when prompted</p>
-                                            <p>4. Wait for "Connected ✅" message</p>
-                                        </div>
-                                    </details>
-
-                                    {/* Advanced Section for Support */}
-                                    <details className="text-left max-w-2xl mx-auto">
-                                        <summary className="cursor-pointer text-xs text-muted-foreground/70 hover:text-muted-foreground font-medium">Advanced (Support Only)</summary>
-                                        <div className="mt-3 p-4 bg-muted/20 rounded-lg space-y-2 text-xs font-mono">
-                                            <div><span className="text-muted-foreground">Session ID:</span> {pairingSessionId}</div>
-                                            <div><span className="text-muted-foreground">Status:</span> {displayedPairingStatus}</div>
-                                            <div><span className="text-muted-foreground">Last Checked:</span> {new Date().toLocaleTimeString()}</div>
-                                        </div>
-                                    </details>
-                                </div>
-                            </>
-                        )}
-
-                        {/* State 3: Connected */}
-                        {displayedConnectorState === "connected" && (
+                        {displayedPairingStatus === "pending" && <div className="space-y-4">
+                            <h3 className="font-bold">Pair an installed Windows connector</h3>
+                            <p>Open the trusted connector on the machine running MetaTrader. Use a version that asks for a session ID. Older versions that require a pairing code are incompatible.</p>
+                            <p>Connector download unavailable. Contact support if you need the current installer.</p>
+                            <p className="flex items-center gap-2"><Clock size={16}/> {timeLeft>0?`Time remaining ${minutes}:${String(seconds).padStart(2,"0")}`:"Session expired or awaiting expiry check"}</p>
+                            <button className="cx-action" disabled={!pairingSessionId || !(timeLeft>0) || pairingQuery.isError} onClick={copySession}>Copy session ID</button>
+                            <p role="status">Waiting for the connector…</p>
+                        </div>}
+                        {displayedPairingStatus === "paired" && (
                             <div className="text-center space-y-6">
                                 <div className="w-20 h-20 mx-auto bg-green-500/10 rounded-full flex items-center justify-center">
                                     <CheckCircle2 className="w-10 h-10 text-gain" />
                                 </div>
                                 <div>
-                                    <h3 className="text-2xl font-bold mb-2 text-gain">✅ Connected!</h3>
+                                    <h3 className="text-2xl font-bold mb-2 text-gain">Connector paired</h3>
                                     <p className="text-muted-foreground">
-                                        Your MetaTrader account is now linked and ready for trading.
+                                        {paired?.broker_id.toUpperCase()} · {paired?.environment} · account ending {String(paired?.account?.login||"").slice(-4)||"unknown"}. Verify the account in your terminal.
+                                    </p>
+                                    <button className="cx-action mt-4" disabled={finish.isPending||finish.isError||paired?.broker_id!==selectedBrokerId||paired?.environment!=="demo"||timeLeft<=0} onClick={verifyPairing}>Verify and link account</button>
+                                    <p className="text-muted-foreground">Trading permissions require separate verification.
                                     </p>
                                 </div>
                             </div>
@@ -837,10 +776,9 @@ export default function BrokerConnection() {
 
                     <div className="flex justify-start pt-4">
                         <button
-                            onClick={() => {
+                            disabled={finish.isPending} onClick={() => {
                                 setStep("selection");
-                                setSetupLinkToken(null);
-                                setConnectorState("not_installed");
+                                setPairingSessionId(null);
                             }}
                             className="px-6 h-12 rounded-xl text-sm font-semibold hover:bg-destructive/10 hover:text-destructive transition-colors text-muted-foreground"
                         >
@@ -1294,9 +1232,9 @@ export default function BrokerConnection() {
                     </div>
 
                     <div>
-                        <h2 className="text-2xl font-bold">Connection Successful!</h2>
+                        <h2 className="text-2xl font-bold">Account saved</h2>
                         <p className="text-muted-foreground mt-2 max-w-sm mx-auto">
-                            Your <b>{selectedBroker?.name}</b> account is now linked. You can start deploying bots immediately.
+                            Your <b>{selectedBroker?.name}</b> account was saved. Check its connection, environment and trading permissions before deployment.
                         </p>
                     </div>
 
@@ -1305,7 +1243,7 @@ export default function BrokerConnection() {
                             onClick={resetFlow}
                             className="bg-card hover:bg-accent border border-border text-foreground px-8 py-3 rounded-xl font-medium transition-all"
                         >
-                            Return to Dashboard
+                            Return to brokers
                         </button>
                     </div>
                 </motion.div>

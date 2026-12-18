@@ -282,7 +282,7 @@ export const ReportsAPI = {
         const response = await apiClient.get<SymbolPerformance>("/api/v1/reports/stats/by-symbol", { params });
         return response.data;
     },
-    getTimeSeriesPerformance: async (params?: { interval?: string; days?: number }) => {
+    getTimeSeriesPerformance: async (params?: { interval?: string; days?: number; broker_account_id?:string }) => {
         const response = await apiClient.get<TimeSeriesPerformance>("/api/v1/reports/stats/time-series", { params });
         return response.data;
     },

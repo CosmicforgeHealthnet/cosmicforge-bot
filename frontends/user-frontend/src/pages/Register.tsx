@@ -1,6 +1,6 @@
 import {useQuery} from "@tanstack/react-query";
 import {api} from "@/api/client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {useMarketing} from "@/context/MarketingContext";
 import { useAuth } from "@/auth/AuthContext";
@@ -46,20 +46,16 @@ export default function Register() {
     // Section H Step 8.2: the published documents sign-up asks for. Each one
     // that exists must be ticked; the exact versions shown (doc id + content
     // hash) are sent so the server records what was actually accepted.
-    const [legalDocs, setLegalDocs] = useState<LegalDocument[]>([]);
     const [acceptedDocs, setAcceptedDocs] = useState<Record<string, boolean>>({});
-
-    useEffect(() => {
-        let active = true;
-        getCurrentDocuments({ purpose: "registration" })
-            .then((res) => { if (active) setLegalDocs(res.documents); })
-            .catch(() => { if (active) setLegalDocs([]); });
-        return () => { active = false; };
-    }, []);
+    const documents=useQuery({
+        queryKey:["registration-documents"],queryFn:()=>getCurrentDocuments({purpose:"registration"}),
+        retry:false,refetchOnWindowFocus:false,refetchOnReconnect:false,gcTime:0
+    });
+    const legalDocs:LegalDocument[]=documents.data?.documents??[];
 
     const riskDoc = legalDocs.find((doc) => doc.category === "TRADING_RISK_DISCLOSURE") ?? null;
     const otherDocs = legalDocs.filter((doc) => doc.category !== "TRADING_RISK_DISCLOSURE");
-    const legalComplete = acceptedRisk && allAccepted(otherDocs, acceptedDocs);
+    const legalComplete = documents.isSuccess && acceptedRisk && allAccepted(otherDocs, acceptedDocs);
 
     const handleRegister = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -72,6 +68,7 @@ export default function Register() {
             return;
         }
 
+        if (!documents.isSuccess){setIsLoading(false);setError("Wait for the required documents to load.");return;}
         if (!acceptedRisk) {
             setError("Please confirm that you have read and understood the Risk Disclosure.");
             setIsLoading(false);
@@ -223,17 +220,20 @@ export default function Register() {
                             </div>
                         </div>
 
+                        {documents.isPending&&<p role="status">Checking registration documents…</p>}
+                        {documents.isError&&<button type="button" className="text-link underline" onClick={()=>documents.refetch()}>Registration documents unavailable. Retry</button>}
                         <label className="flex items-start gap-3 text-sm cursor-pointer">
                             <input
                                 type="checkbox"
                                 required
+                                disabled={!documents.isSuccess}
                                 checked={acceptedRisk}
                                 onChange={e => setAcceptedRisk(e.target.checked)}
                                 className="mt-0.5 h-4 w-4 shrink-0"
                             />
                             <span>
                                 I have read and understood the{" "}
-                                <Link to="/risk-disclosure" target="_blank" rel="noopener noreferrer" className="text-link hover:underline font-semibold">Risk Disclosure</Link>
+                                <Link to={riskDoc?`/risk-disclosure?version=${encodeURIComponent(riskDoc.doc_id)}`:"/risk-disclosure"} target="_blank" rel="noopener noreferrer" className="text-link hover:underline font-semibold">Risk Disclosure</Link>
                                 {riskDoc && isDraft(riskDoc) ? " (draft, version " + riskDoc.version + ")" : ""}.
                             </span>
                         </label>
@@ -250,7 +250,7 @@ export default function Register() {
                                 <span>
                                     I accept the{" "}
                                     {LEGAL_ROUTES[doc.category] ? (
-                                        <Link to={LEGAL_ROUTES[doc.category]} target="_blank" rel="noopener noreferrer" className="text-link hover:underline font-semibold">{categoryLabel(doc.category)}</Link>
+                                        <Link to={LEGAL_ROUTES[doc.category]+"?version="+encodeURIComponent(doc.doc_id)} target="_blank" rel="noopener noreferrer" className="text-link hover:underline font-semibold">{categoryLabel(doc.category)}</Link>
                                     ) : (
                                         <span className="font-semibold">{categoryLabel(doc.category)}</span>
                                     )}

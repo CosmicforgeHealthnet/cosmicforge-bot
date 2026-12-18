@@ -21,7 +21,7 @@ export default function OnboardingWizard() {
     const [stepError, setStepError] = useState<string | null>(null);
 
     // Fetch initial state
-    const { data: onboardingState, isLoading: isStateLoading } = useQuery({
+    const { data: onboardingState,isError:stateFailed,refetch, isLoading: isStateLoading } = useQuery({
         queryKey: ['onboardingState'],
         queryFn: onboardingApi.getState,
         retry: false,
@@ -140,6 +140,7 @@ export default function OnboardingWizard() {
         }
     };
 
+    if(stateFailed)return <button className="p-5" onClick={()=>refetch()}>Setup progress unavailable. Retry</button>;
     return (
         <div className="min-h-screen w-full bg-card text-foreground flex flex-col font-sans selection:bg-blue-500/30">
             {/* Header / Progress */}

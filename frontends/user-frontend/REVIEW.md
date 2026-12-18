@@ -1,0 +1,49 @@
+# CF TradeX user frontend review
+
+**Decision — hold production.** This branch is review material. No production trading, deployment, migrations, admin changes or backend changes. Base main was 01b41ed2c265104c9f1d2ef61f1a9718e0551d90 at branch creation. Existing public-site work in the other checkout was carried forward selectively. Its hosting changes were excluded.
+
+## Audit and implementation
+
+See [initial inventory](BASELINE.md) and [operation matrix](COVERAGE.md). These are a route inventory, static source mapping and targeted handler review. In particular, a partial row may be an adapter without a reachable complete workflow. Do not treat counts as a completion percentage. The route sweep and server verification below differ in scope.
+
+|Spec|Changes and remaining review|
+|---|---|
+|A01–02|CX v2.0 logo assets, app icons, prepaint appearance bootstrap, cross-tab preference, semantic surfaces, text, controls and status colors. Legacy utilities and local styling remain. Check populated states and overlays manually.|
+|A03–04|Removed example locations, sample activity and unsupported timestamps. Account security reads MFA, supports recovery, device revocation and global sign-out. The service sets is_current false for every session in user-backend/app/api/auth.py. Current-device detection needs a server fix.|
+|A05|Grouped responsive navigation, page finder, child selection, closed mobile drawer, direct support, verification and notification paths. Search indexes destinations only.|
+|A06–09|Bot event drilldown, recent trades, account equity, scoped performance and history. No synthetic profit series. Distinguish unsupported signals, gated simulation, demo CATI and legacy forex. Added stale, identity, environment and consent checks to deployment. Account mode is authoritative. Stopped bot archival requires confirmation and a fresh status read. Server-side concurrent restart protection still needs verification.|
+|A10–11|Keep unavailable education and developer paths, versioned draft labels, consent and withdrawal controls. Registration waits for a successful documents response and links specific policy versions. Native modal confirmations and accessible notifications replace disparate prompts.|
+|A12–13|One overview hierarchy, shared workspace navigation, private balance visibility, broker permission and wallet reads, transfer dry runs and approval checks, history and reconciliation. Reporting has account and interval selection. Large broker and dashboard components still need decomposition and state coverage.|
+|A14–15|Cookie session and single-flight CSRF handling retained. Removed profile persistence, clear query cache across identity changes. Common appearance, focus, form and chart styles. Verify account switching across concurrent tabs, MFA, KYC camera and keyboard workflows on devices.|
+
+Additional changes include server categories for support, push registration and self-test, country eligibility without granting trading permission, document replacement for editable cases, bot edit diffs, demo pairing finalization and broker diagnostics. Only a signed-in user may finish pairing. Session ID stays within the connector workflow. The connector handles the pairing code. Verify that demo identity survives account creation in the service before enabling this in production.
+
+Removed the Vite badge, unused notification hook, jwt-decode dependency, decorative financial sample, inert simulation submission path, fake security data, ineffective bot name edit and obsolete browser connector claim. The former public connector ZIP prompted for a secret pairing code. The current connector source in backends/mt-bridge/connector/pair.py expects a session ID. No replacement binary was built or distributed. A compatible trusted installation is required. Existing legacy strategy links redirect into deployment. No admin or infrastructure cleanup is included.
+
+## Visual system and public delivery
+
+The four on-white and on-navy logo and symbol SVGs plus favicon.svg under public/cx match the CX kit Original folder byte for byte. Public assets include app icons at 180, 192 and 512 px, favicon.ico, sharing card, Inter regular/bold and Manrope bold WOFF2 with OFL notices. Keep full marks intact. Use src/site/tokens.css, src/index.css and components/Layout/workspace.css under src for implementation details.
+
+|Token|Light|Dark|
+|---|---|---|
+|Canvas|#FFFFFF|#080F20|
+|Surface|#F1F4F9|#111D33|
+|Text|#080F20|#FFFFFF|
+|Secondary text|#526179|#C4CBD5|
+|Link|#2563EB|#91B5FF|
+|Action with white text|#2563EB|#2563EB|
+|Rule|#D8E0ED|#2B3A54|
+
+System follows OS changes. Appearance uses cx-theme. Pair status colors with text. Keep account context and financial units visible. Product references included public package descriptions for TradingView Lightweight Charts, Freqtrade and Jesse. Separate research, simulation, risk review and execution. Recharts remains the supported visualization dependency. Lightweight Charts would add a canvas renderer, Apache 2.0 and attribution obligations, keyboard and text alternatives, data synchronization and lifecycle maintenance. There is no verified general historical OHLCV and quote stream in the mounted user contract. Candles, indicators and price-overlay markers are deferred until an authorized instrument feed, units and timestamps exist. No simulated price feed is shipped.
+
+See PUBLIC_SITE.md for static generation, canonicals, structured content and consent. The review host tests the expected routing contract. The production VPS may fall back to index.html, so verify direct URLs, private noindex, canonical and 404 responses on that host before release. Hosting configuration outside this frontend is unchanged. No promise of crawling, ranking or answer-engine inclusion.
+
+## Reproduction and limits
+
+Use Node 22 as in CI. Run npm ci, npm run lint, npm test and npm run build. A local isolated browser review can use a separate build with VITE_API_BASE=/review-api and python3 scripts/offline-review.py. This loopback server rejects API traffic. Do not use real identity or financial data. For browser tests install Python Playwright, Chromium and axe-core outside the production package. Set AXE_PATH to axe.min.js, REVIEW_DIR to an output directory, and CHROMIUM to the browser executable if needed. Run python3 scripts/check-workspace.py WIDTH for 320, 390, 768, 1024, 1440 and 1920. Run python3 scripts/check-interactions.py with system Chromium. For the recorded sweep a separate read-only review server also served selected public GETs from an isolated user service. It denied account access and writes. Private browser scenarios intercept requests with local fixtures. The static server reproduces offline states.
+
+Coverage includes registration through dashboard, sessions and logout-all against an isolated user API with local email capture. Other private screenshots use fixture identity, sparse account data and unavailable responses. These tests cannot establish correctness of every control or unrestricted WCAG conformance. Outstanding checks include other browser engines, assistive technology, 200% zoom, populated charts and large accounts, stale data and reconnect races, session isolation, step-up, approved legal text, KYC review, push, provider checkout and cancellation, strategy evidence, stop-all partial failures and provider-side transfer reconciliation. Do not infer funded readiness from mocks. Inspect cookie forwarding to upstream reporting proxies, some of which read only Authorization. The generic bot creation proxy has no matching POST in the inspected bot instance router. Use only supported deployment paths.
+
+## Promotion and recovery
+
+Keep the PR in draft. Require passing repository CI on the exact revision, owner review, approved documents, host checks, verified broker and payment sandboxes, security and accessibility sign-off and rollback rehearsal. Confirm the production API origin and avoid test builds or fallback localhost. Preserve immutable prior assets, HTML, headers and the previous release ID. If approved later, monitor sign-in failures, stale deployment refusals, JS errors, broken deep links, missing data and web vitals. On regression restore the previous frontend artifact through the established portal process, revalidate HTML and service-worker caches, and check authentication, consent, mode labels and read-only account state. A UI rollback cannot undo orders or transfers. Reconcile unknown outcomes with the authoritative service before retrying.

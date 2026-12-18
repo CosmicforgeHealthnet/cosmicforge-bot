@@ -35,14 +35,14 @@ export function Benchmarks({ timeframe }: BenchmarksProps) {
         );
     }
 
-    // Default values if data undefined
+    if(!data||[data.bot_return_pct,data.benchmark_return_pct,data.outperformance_pct,data.correlation,data.beta,data.alpha].some(v=>!Number.isFinite(v)))return <p role="status">{data?.warning||"Insufficient comparable benchmark observations."}</p>;
     const {
-        bot_return_pct = 0,
-        benchmark_return_pct = 0,
-        outperformance_pct = 0,
-        correlation = 0,
-        beta = 0,
-        alpha = 0,
+        bot_return_pct,
+        benchmark_return_pct,
+        outperformance_pct,
+        correlation,
+        beta,
+        alpha,
         warning
     } = data || {};
 
@@ -51,7 +51,7 @@ export function Benchmarks({ timeframe }: BenchmarksProps) {
             <div className="flex items-center justify-between">
                 <h2 className="text-xl font-bold">Strategy vs Market</h2>
                 <select
-                    value={benchmarkSymbol}
+                    aria-label="Benchmark" value={benchmarkSymbol}
                     onChange={(e) => setBenchmarkSymbol(e.target.value)}
                     className="bg-card border border-border rounded-lg px-3 py-1.5 text-sm"
                 >
@@ -114,7 +114,7 @@ export function Benchmarks({ timeframe }: BenchmarksProps) {
                         </div>
                         <p className="text-xs text-muted-foreground">
                             {correlation > 0.7 ? "Highly correlated (moves with market)" :
-                                correlation < 0.3 ? "Uncorrelated (independent performance)" :
+                                correlation < -0.7 ? "Strong inverse correlation" : Math.abs(correlation)<0.3 ? "Weak linear correlation" :
                                     "Moderately correlated"}
                         </p>
                     </div>
@@ -135,7 +135,7 @@ export function Benchmarks({ timeframe }: BenchmarksProps) {
                             <span className="text-xl font-bold">{beta.toFixed(2)}</span>
                         </div>
                         <p className="text-xs text-muted-foreground mt-2">
-                            Positive Alpha indicates value added by strategy logic. Beta {'>'} 1 means higher volatility than market.
+                            Alpha estimates excess return relative to the model. Beta measures sensitivity to benchmark returns.
                         </p>
                     </div>
                 </div>

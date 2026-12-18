@@ -1,7 +1,8 @@
+import {useQuery} from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Mail, ChevronDown, ChevronUp, LifeBuoy, ShieldAlert, Send, ArrowLeft } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { createTicket, getTicket, listTickets, replyToTicket } from "@/api/support";
+import { createTicket, getTicket, listCategories, listTickets, replyToTicket } from "@/api/support";
 import {
     MAX_MESSAGE, MAX_SUBJECT, STATUS_LABELS, TICKET_CATEGORIES, canReply, categoryLabel, secretWarning,
     supportErrorMessage, validateReply, validateTicketForm,
@@ -33,10 +34,12 @@ function NewTicket({ onCreated }: { onCreated: (t: Ticket) => void }) {
     const [problems, setProblems] = useState<string[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [sending, setSending] = useState(false);
+    const categories=useQuery({queryKey:["ticket-categories"],queryFn:listCategories,retry:false});
     const warning = secretWarning(form.subject, form.message);
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if(!categories.data?.includes(form.category))return;
         const found = validateTicketForm(form);
         setProblems(found);
         setError(null);
@@ -61,11 +64,12 @@ function NewTicket({ onCreated }: { onCreated: (t: Ticket) => void }) {
                 <span>Never include API keys, secrets, passwords or 2FA codes. Support will never ask for them.
                     Describe the problem and which bot or exchange account it concerns.</span>
             </div>
+            {categories.isError && <button type="button" className="text-link underline" onClick={()=>categories.refetch()}>Categories unavailable. Retry</button>}
             <label className="block text-sm font-medium">Category
                 <select className="mt-1 w-full bg-background border border-border rounded-lg p-2"
                     value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
                     <option value="">Choose a category</option>
-                    {TICKET_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                    {TICKET_CATEGORIES.filter(c=>categories.data?.includes(c.value)).map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
             </label>
             <label className="block text-sm font-medium">Subject
@@ -80,7 +84,7 @@ function NewTicket({ onCreated }: { onCreated: (t: Ticket) => void }) {
             {warning && <div className="text-sm text-loss border border-red-500/30 rounded-lg p-3">{warning}</div>}
             {problems.filter((p) => p !== warning).map((p) => <div key={p} className="text-sm text-loss">{p}</div>)}
             {error && <div className="text-sm text-loss">{error}</div>}
-            <button type="submit" disabled={sending || Boolean(warning)}
+            <button type="submit" disabled={sending || Boolean(warning) || !categories.data?.includes(form.category)}
                 className="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-semibold disabled:opacity-50 flex items-center gap-2">
                 <Send className="w-4 h-4" /> {sending ? "Sending..." : "Send ticket"}
             </button>

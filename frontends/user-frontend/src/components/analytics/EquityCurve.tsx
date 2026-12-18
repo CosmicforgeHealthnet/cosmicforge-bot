@@ -48,7 +48,7 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
         );
     }
 
-    if (!data || data.data.length === 0) {
+    if (!data?.data?.length) {
         return (
             <div className="bg-secondary border border-border rounded-lg p-8 text-center">
                 <TrendingUp className="mx-auto h-12 w-12 text-muted-foreground mb-3" />
@@ -58,6 +58,7 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
         );
     }
 
+    if(new Set(data.data.map(p=>p.broker_account_id)).size>1)return <a className="underline" href="/dashboard/analytics?tab=reports">Select one broker account to view equity</a>;
     // Calculate stats
     const firstPoint = data.data.length > 0 ? data.data[0] : null;
     const lastPoint = data.data.length > 0 ? data.data[data.data.length - 1] : null;
@@ -66,7 +67,7 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
     if (!firstPoint || !lastPoint) return null;
 
     const equityChange = lastPoint.equity - firstPoint.equity;
-    const equityChangePercent = firstPoint.equity !== 0 ? ((equityChange / firstPoint.equity) * 100).toFixed(2) : "0.00";
+    const equityChangePercent = firstPoint.equity !== 0 ? ((equityChange / firstPoint.equity) * 100).toFixed(2) : "—";
     const isPositive = equityChange >= 0;
 
     // Format data for recharts
@@ -97,7 +98,7 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
                             key={period}
                             onClick={() => setDays(period)}
                             className={`px-3 py-1 text-sm rounded-md transition-colors ${days === period
-                                ? 'bg-blue-500 text-white'
+                                ? 'bg-primary text-white'
                                 : 'bg-secondary text-foreground hover:bg-secondary'
                                 }`}
                         >
@@ -112,7 +113,7 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
                 <div className="bg-card border border-border rounded-lg p-4">
                     <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
                         <DollarSign className="h-4 w-4" />
-                        <span>Current Equity</span>
+                        <span>Last equity · {data.currency}</span>
                     </div>
                     <p className="text-2xl font-bold text-foreground">
                         ${lastPoint.equity.toFixed(2)}
@@ -154,23 +155,23 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
             <div className="bg-card border border-border rounded-lg p-4">
                 <ResponsiveContainer width="100%" height={400}>
                     <LineChart data={chartData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
                         <XAxis
                             dataKey="time"
-                            stroke="#6b7280"
+                            stroke="var(--muted)"
                             fontSize={12}
                             tickMargin={10}
                         />
                         <YAxis
-                            stroke="#6b7280"
+                            stroke="var(--muted)"
                             fontSize={12}
                             tickFormatter={(value) => `$${value}`}
                             domain={['auto', 'auto']}
                         />
                         <Tooltip
                             contentStyle={{
-                                backgroundColor: 'white',
-                                border: '1px solid #e5e7eb',
+                                backgroundColor: 'var(--panel)',
+                                border: '1px solid var(--line)',
                                 borderRadius: '8px',
                                 padding: '12px'
                             }}
@@ -184,7 +185,7 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
                         <Line
                             type="monotone"
                             dataKey="equity"
-                            stroke="#3b82f6"
+                            stroke="var(--cf-link)"
                             strokeWidth={2}
                             dot={false}
                             name="Equity"
@@ -193,7 +194,7 @@ export const EquityCurve: React.FC<EquityCurveProps> = ({
                         <Line
                             type="monotone"
                             dataKey="unrealized"
-                            stroke="#10b981"
+                            stroke="var(--positive)"
                             strokeWidth={1.5}
                             strokeDasharray="5 5"
                             dot={false}

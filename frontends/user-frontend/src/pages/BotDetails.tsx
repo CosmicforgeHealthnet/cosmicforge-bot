@@ -162,7 +162,7 @@ export default function BotDetails() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                     <button
-                        onClick={() => navigate('/dashboard/bots')}
+                        aria-label="Back to bots" onClick={() => navigate('/dashboard/bots')}
                         className="p-2 hover:bg-secondary rounded-lg text-muted-foreground hover:text-foreground transition-colors"
                     >
                         <ArrowLeft className="w-5 h-5" />
@@ -292,7 +292,7 @@ export default function BotDetails() {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                             <div>
                                 <h3 className="text-lg font-semibold text-foreground mb-4">Bot Health</h3>
-                                <div className="space-y-3 bg-black/20 p-4 rounded-xl border border-border mb-8">
+                                <div className="space-y-3 bg-secondary p-4 rounded-xl border border-border mb-8">
                                     <div className="flex items-center justify-between">
                                         <span className="text-muted-foreground">Status</span>
                                         <BotHealthBadge status={bot.bot_health_status} />
@@ -347,7 +347,7 @@ export default function BotDetails() {
                                 </div>
 
                                 <h3 className="text-lg font-semibold text-foreground mt-8 mb-4">Support & Debug</h3>
-                                <div className="space-y-4 bg-black/20 p-4 rounded-xl border border-border">
+                                <div className="space-y-4 bg-secondary p-4 rounded-xl border border-border">
                                     <ConfigItem label="Bot Instance ID" value={<CopyableId id={bot.id} maxLength={32} className="bg-transparent border-none p-0 text-muted-foreground hover:text-foreground" />} />
                                     <ConfigItem label="Broker Account ID" value={<CopyableId id={bot.broker_account_id} maxLength={32} className="bg-transparent border-none p-0 text-muted-foreground hover:text-foreground" />} />
                                     <ConfigItem label="Status" value={<StatusBadge status={bot.status} />} />

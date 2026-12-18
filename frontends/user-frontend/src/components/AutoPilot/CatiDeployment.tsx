@@ -118,7 +118,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
     // Select the only / first account once accounts are known.
     useEffect(() => {
         if (accounts.length === 0) return;
-        if (!accounts.some((a) => a.id === form.brokerAccountId)) setForm((f) => ({ ...f, brokerAccountId: accounts[0].id }));
+        if (!accounts.some((a) => a.id === form.brokerAccountId)) setForm((f) => ({ ...f, brokerAccountId: accounts.find(a=>["demo","paper","testnet","practice"].includes(a.environment?.toLowerCase()??""))?.id??accounts[0].id }));
     }, [accounts, form.brokerAccountId]);
 
     useEffect(() => {
@@ -138,10 +138,14 @@ export function CatiDeployment({ accounts, initial }: Props) {
             return;
         }
         const controller = new AbortController();
+        setForm(f=>f.riskAcknowledged?{...f,riskAcknowledged:false}:f);
         setPreviewLoading(true);
         const timer = window.setTimeout(async () => {
             try {
                 const result = await api.previewDeployment(buildDeploymentRequest(form, intent.current.requestId), controller.signal);
+                if(controller.signal.aborted) return;
+                if(result.request_id!==intent.current.requestId || result.broker_account_id!==form.brokerAccountId)
+                    throw new Error("Account or request mismatch. Refresh to try again.");
                 setPreview(result);
                 setPreviewFor(fingerprint);
                 setPreviewError(null);
@@ -174,12 +178,17 @@ export function CatiDeployment({ accounts, initial }: Props) {
         const seen = new Set(fromPreview.map((b) => b.code));
         return [...fromPreview, ...deployBlockers.filter((b) => !seen.has(b.code))];
     }, [previewCurrent, preview, deployBlockers]);
-    const balanceStale = previewCurrent && preview.account ? isStale(preview.account.observed_at, now) : false;
-    const canDeploy = previewCurrent && preview.can_deploy && deployBlockers.length === 0 && form.riskAcknowledged
+    const balanceStale = previewCurrent && preview.can_deploy && isStale(preview.account?.observed_at, now);
+    const canDeploy = previewCurrent && preview.can_deploy && preview.environment==="DEMO" && preview.consent?.text
+        && accounts.some(a=>a.id===preview.broker_account_id) && blockers.length === 0 && form.riskAcknowledged
         && !previewLoading && !deploying && !balanceStale;
 
     const handleDeploy = async () => {
         if (!canDeploy) return;
+        if(isStale(preview.account?.observed_at,Date.now())){
+            setNow(Date.now());
+            return;
+        }
         setDeploying(true);
         setDeployError(null);
         setDeployBlockers([]);
@@ -188,6 +197,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
             navigate(`/dashboard/bots/${result.bot.id}`);
         } catch (error) {
             if (error instanceof DeploymentRefusedError) {
+                setForm(f=>({...f,riskAcknowledged:false}));
                 setDeployBlockers(error.blockers);
                 if (error.preview) {
                     setPreview(error.preview);
@@ -214,7 +224,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
             <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-caution text-sm flex items-center gap-3">
                 <AlertTriangle className="w-5 h-5 flex-shrink-0" />
                 <div>
-                    No connected exchange account. Connect a Binance demo account first.
+                    No connected exchange account. Connect a supported demo account first.
                     <br />
                     <a href="/dashboard/brokers" className="underline font-bold mt-1 inline-block">Connect an exchange account</a>
                 </div>
@@ -493,12 +503,14 @@ export function CatiDeployment({ accounts, initial }: Props) {
                         </div>
                     )}
 
+                    {previewCurrent && preview.can_deploy && preview.environment!=="DEMO" && <p role="alert">Deployment requires a verified demo environment.</p>}
                     <BlockerList blockers={blockers} />
 
                     {previewCurrent && preview.consent && (
                         <label className="flex gap-3 items-start text-sm text-muted-foreground cursor-pointer">
                             <input
                                 type="checkbox"
+                                disabled={previewLoading || deploying || balanceStale || !preview.can_deploy}
                                 checked={form.riskAcknowledged}
                                 onChange={(e) => set("riskAcknowledged", e.target.checked)}
                                 className="mt-1 h-4 w-4"

@@ -463,7 +463,7 @@ export function AdvancedDashboard() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-border">
-                                        {tradesError?<p role="alert">Trade history unavailable</p>:isClosedTradesLoading ? (
+                                        {tradesError?<tr><td colSpan={8} role="alert">Trade history unavailable</td></tr>:isClosedTradesLoading ? (
                                             Array.from({ length: 3 }).map((_, i) => (
                                                 <tr key={i} className="animate-pulse">
                                                     <td className="px-6 py-4"><div className="h-3 bg-secondary rounded w-20" /></td>

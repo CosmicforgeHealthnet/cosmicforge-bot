@@ -14,7 +14,7 @@ routes = """
 /onboarding /dashboard /dashboard/bots /dashboard/bots/review /dashboard/bots/review/edit
 /dashboard/auto-pilot /dashboard/signals /dashboard/backtests /dashboard/backtests/new
 /dashboard/backtests/review /dashboard/strategies /dashboard/strategies/old /dashboard/brokers
-/dashboard/portfolio /dashboard/analytics /dashboard/academy /dashboard/subscription /dashboard/security
+/dashboard/portfolio /dashboard/analytics /dashboard/analytics?tab=reports /dashboard/academy /dashboard/subscription /dashboard/security
 /dashboard/developer /dashboard/support /dashboard/profile /dashboard/notifications /dashboard/kyc
 /dashboard/kyc/personal-info /dashboard/kyc/id-upload /dashboard/kyc/face-verification /dashboard/kyc/status /missing
 """.split()
@@ -50,9 +50,9 @@ def run(width):
             page.add_init_script('localStorage.setItem("cf_session","1")')
             page.route("**/*",mock)
             page.on("pageerror",lambda e: failures.append(str(e)[:120]))
-            for path in routes:
+            for path in os.environ.get("CHECK_ROUTES"," ".join(routes)).split():
                 page.goto(base+path)
-                page.wait_for_timeout(1350 if width in [390,1440] and path.startswith("/dashboard") else 450)
+                page.wait_for_timeout(2000 if width in [390,1440] and path.startswith(("/dashboard","/onboarding")) else 450)
                 page.evaluate("document.fonts.ready")
                 overflow=page.evaluate("document.documentElement.scrollWidth-innerWidth")
                 expected="/dashboard/auto-pilot" if path.startswith("/dashboard/strategies") else path
@@ -60,7 +60,7 @@ def run(width):
                 if overflow or page.url!=base+expected or "Something went wrong" in body or page.locator("html").get_attribute("data-theme")!=theme:
                     failures.append([theme,path,overflow,page.url])
                 if width in [390,1440]:
-                    page.screenshot(path=out/(theme+str(width)+path.replace("/","_")+".png"))
+                    page.screenshot(path=out/(theme+str(width)+path.replace("/","_").replace("?","_")+".png"))
                 issues=[]
                 if width==390:
                     page.add_script_tag(path=os.environ["AXE_PATH"])

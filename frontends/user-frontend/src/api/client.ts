@@ -1213,7 +1213,12 @@ export const api = {
         return res.json();
     },
 
-    kycGetDocuments: async (): Promise<{ documents: any[] }> => {
+    kycDeleteDocument: async (id:string):Promise<void> => {
+        const res=await apiFetch(`${API_BASE}/kyc/documents/${encodeURIComponent(id)}`,{method:"DELETE"});
+        if(!res.ok) throw new Error("Unable to remove the document. Check your verification status before trying again.");
+    },
+
+    kycGetDocuments: async (): Promise<{ documents: {id:string;doc_type:string;status:string;has_front:boolean;has_back:boolean}[] }> => {
         const res = await apiFetch(`${API_BASE}/kyc/documents`, {
             headers: {}
         });
@@ -1325,6 +1330,9 @@ export const api = {
         return res.json();
     },
 
+    testSavedBridge: async(id:string):Promise<{ok?:boolean;success?:boolean}> =>
+        brokerJson(`/api/v1/brokers/${encodeURIComponent(id)}/test`,{method:"POST"}),
+
     validateBrokerConnection: async (accountId: string): Promise<any> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/${accountId}/validate`, {
             method: 'POST',
@@ -1373,6 +1381,21 @@ export const api = {
         brokerJson(`/api/v1/brokers/${accountId}/market-discovery/sync`, { method: 'POST', body: '{}' }),
     getTransferCapabilities: async (accountId:string):Promise<{environment:string;internal_transfer:{usable:boolean;permission_reason?:string}}> =>
         brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/transfer-capabilities`),
+    brokerDetail:async(id:string)=>{
+        const {account}=await brokerJson(`/api/v1/brokers/${encodeURIComponent(id)}`);
+        if(account?.id!==id || !account.status) throw new Error("Unverified account");
+        return {status:String(account.status),environment:account.environment as string|undefined};
+    },
+    runtimeEvidence:async()=>{
+        type Snapshot={account_id:string;environment?:string;status?:string;execution_permission?:string;execution?:{reason?:string};reason?:string;protection_uncertain?:unknown[]};
+        const {data}=await apiClient.get<{accounts:Snapshot[]}>("/api/v1/cati/runtime/status");
+        return data.accounts.map(row=>({account_id:row.account_id,environment:row.environment,status:row.status,permission:row.execution_permission,reason:row.execution?.reason??row.reason,uncertain:row.protection_uncertain?.length}));
+    },
+    transferEvents:async(account:string,id:string)=>{
+        const response=await brokerJson(`/api/v1/brokers/${encodeURIComponent(account)}/internal-transfers/${encodeURIComponent(id)}`);
+        if(response.id!==id || response.broker_account_id!==account)throw new Error("Transfer mismatch");
+        return response.events.map(({event_type,created_at,to_status}:{event_type:string;created_at:string;to_status:string})=>({event_type,created_at,to_status})) as {event_type:string;created_at:string;to_status:string}[];
+    },
     getWallets: async (accountId:string):Promise<{wallets:{native_type:string;balances:Record<string,{transferable:string|null}>}[];reason_code?:string}> =>
         brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/wallets`),
     reconcileTransfers: async (accountId:string):Promise<unknown> =>
@@ -2070,6 +2093,11 @@ export const api = {
         }
     },
 
+    archiveBotInstance: async (id:string):Promise<void> => {
+        const res=await apiFetch(`${API_BASE}/api/v1/bot-instances/${encodeURIComponent(id)}/archive`,{method:"POST"});
+        if(!res.ok)throw new Error("Could not confirm archival. Refresh the bot list.");
+    },
+
     deleteBotInstance: async (instanceId: string): Promise<void> => {
         const response = await apiFetch(`${API_BASE}/api/v1/bot-instances/${instanceId}`, {
             method: 'DELETE',
@@ -2087,9 +2115,6 @@ export const api = {
         brokerId: string,
         environment?: "live" | "demo"
     }): Promise<{
-        pairing_code: string;
-        connector_link_token: string;
-        setup_link: string;
         expires_at: string;
         session_id: string;
         status: string;
@@ -2122,7 +2147,7 @@ export const api = {
 
     // Polls by SESSION ID. The pairing code is a connector credential and is never
     // sent to (or known by) the browser.
-    getMTPairingStatus: async (sessionId: string): Promise<any> => {
+    getMTPairingStatus: async (sessionId: string): Promise<{broker_id:string;environment:string;status:string;expires_at:string;account?:{login?:string;platform?:string}}> => {
         const res = await apiFetch(`${API_BASE}/api/v1/mt/connect/status?session_id=${encodeURIComponent(sessionId)}`, {
             headers: {}
         });
@@ -2131,6 +2156,12 @@ export const api = {
             throw new Error(errorDetail(err?.detail, "Failed to get pairing status"));
         }
         return res.json();
+    },
+
+    finishPairing:async(sessionId:string):Promise<string>=>{
+        const result=await brokerJson("/api/v1/mt/connect/finish",{method:"POST",body:JSON.stringify({session_id:sessionId})});
+        if(!result.account_id)throw new Error("No account returned");
+        return result.account_id;
     },
 
     getPositionHistory: async (
@@ -2201,28 +2232,4 @@ export const api = {
         }
         return res.blob();
     },
-
-    // Connector-side API (for testing purposes, actual connector uses direct HTTP).
-    // Deliberately a raw fetch: this endpoint is unauthenticated and must not
-    // receive the user's bearer token.
-    claimConnectorToken: async (token: string): Promise<{
-        pairing_code: string;
-        platform: string;
-        environment: string;
-        expires_at: string;
-    }> => {
-        const res = await fetch(`${API_BASE}/api/v1/mt/connector/claim`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token })
-        });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || "Failed to claim connector token");
-        }
-        return res.json();
-    },
-
-
 };
-

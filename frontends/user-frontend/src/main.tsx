@@ -10,5 +10,13 @@ const app = (
     <App />
   </StrictMode>
 );
-if (root.hasAttribute("data-rendered")) hydrateRoot(root, app);
+// An SPA fallback may serve the homepage HTML on a deep link.
+const canonical = document.querySelector<HTMLLinkElement>(
+  'link[rel="canonical"]',
+);
+if (
+  root.hasAttribute("data-rendered") &&
+  canonical && new URL(canonical.href).pathname === location.pathname
+)
+  hydrateRoot(root, app);
 else createRoot(root).render(app);

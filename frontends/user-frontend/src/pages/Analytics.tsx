@@ -11,12 +11,13 @@ import {
 } from 'lucide-react';
 
 // Sub-page components
+import {AccountReports} from "./analytics/AccountReports";
 import { AnalyticsOverview } from '@/pages/analytics/AnalyticsOverview';
 import { TradesView } from '@/pages/analytics/TradesView';
 import { Benchmarks } from '@/pages/analytics/Benchmarks';
 import { TaxReport } from '@/pages/analytics/TaxReport';
 
-const VALID_TABS = ['overview', 'trades', 'benchmarks', 'tax'] as const;
+const VALID_TABS = ['overview', 'trades', 'benchmarks', 'tax','reports'] as const;
 type AnalyticsTab = typeof VALID_TABS[number];
 
 export default function Analytics() {
@@ -70,7 +71,7 @@ export default function Analytics() {
                         <p>Comprehensive insights into your trading performance.</p>
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
+                {activeTab!=="reports"&&activeTab!=="tax"&&<div className="flex flex-wrap items-center gap-2">
                     <div className="flex bg-muted rounded-lg p-1">
                         {(['1M', '3M', 'YTD', 'ALL'] as const).map((tf) => (
                             <button
@@ -123,16 +124,17 @@ export default function Analytics() {
                             </>
                         )}
                     </div>
-                </div>
+                </div>}
             </div>
 
             {/* Navigation Tabs */}
             <div className="border-b border-border">
-                <div className="flex gap-8">
+                <div className="flex flex-wrap gap-4">
                     {[
                         { id: 'overview', label: 'Overview', icon: TrendingUp },
                         { id: 'trades', label: 'Trade History', icon: List },
                         { id: 'benchmarks', label: 'Benchmarks', icon: BarChart3 },
+                        { id:'reports',label:'Account reports',icon:FileText },
                         { id: 'tax', label: 'Tax Reporting', icon: Landmark },
                     ].map((tab) => (
                         <button
@@ -155,6 +157,7 @@ export default function Analytics() {
                 {activeTab === 'overview' && <AnalyticsOverview timeframe={timeframe} />}
                 {activeTab === 'trades' && <TradesView timeframe={timeframe} />}
                 {activeTab === 'benchmarks' && <Benchmarks timeframe={timeframe} />}
+                {activeTab==='reports'&&<AccountReports/>}
                 {activeTab === 'tax' && <TaxReport />}
             </div>
         </motion.div>
