@@ -1,0 +1,26 @@
+name: CF TradeX SSH reachability
+on:
+  push:
+    branches: [codex/cftradex-ssh-reachability]
+    paths: [.github/workflows/cftradex-reachability.yml]
+permissions: {}
+jobs:
+  connectivity:
+    name: Verify VPS SSH greeting without authentication
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the deployment endpoint without credentials or commands
+        shell: python
+        run: |
+          import socket
+          import sys
+          try:
+              with socket.create_connection(("77.216.185.254", 22), timeout=12) as sock:
+                  print("TCP connection established", flush=True)
+                  greeting = sock.makefile("rb").readline(256)
+                  if not greeting.startswith(b"SSH-2.0-"):
+                      sys.exit("No SSH-2.0 greeting received")
+                  print("SSH-2.0 greeting received. No authentication attempted.")
+          except OSError as error:
+              sys.exit(f"Connection check failed: {type(error).__name__} (errno {error.errno})")
