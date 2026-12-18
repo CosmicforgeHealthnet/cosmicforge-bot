@@ -337,7 +337,13 @@ if ($Probe.total_count -ne 1 -or $Probe.jobs[0].conclusion -ne 'success') { thro
 
 The manual workflow uses the same restricted identity and host pin as CI. It expects exactly `cfdeploy-restricted-v1` from the harmless handshake and exit 2 for an ordinary command. No deployment, sudo invocation, checkout or trading occurs. Do not retry a host mismatch with verification disabled.
 
-## 7. Verify venue protection before enabling the GitHub gate
+## 7. Automatic first deployment for an empty paper installation
+
+Skip the manual record below if the existing paper worker has no broker history. The host checks both order switches, legacy exchange settings, the running worker’s SQLite account, credential and audit tables and PostgreSQL account and order records. It repeats these read-only checks after building and just before stopping the worker. An empty installation requires no input, timestamp or per-commit confirmation. The check never writes a review file, connects to a broker or enables trading. Later releases from an accepted baseline continue automatically.
+
+### Only for a connected installation or inconclusive evidence
+
+An unavailable database or unexpected configuration cannot prove emptiness. Investigate the reported condition first. If accounts or exposure may exist, follow the independent verification procedure below.
 
 Use the venue's own read-only records for every account. Check open positions, pending orders and conditional orders. Verify independent venue-side coverage of existing and possible exposure. If the bot is needed to maintain protection, new unprotected exposure is possible, or the evidence is uncertain, stop here. The following record attests to that verification. It expires in one hour, is bound to the exact transition and is checked again before the swap. Recheck before recreating an expired record. Run in the VPS root shell after verification.
 
@@ -355,9 +361,9 @@ mv -T "$review" "$state/venue-review"
 
 ## 8. Start the first release from PowerShell
 
-Confirm the eight green checks, main-only environment, matched image controls, free disk for builds and backups, fresh venue evidence and healthy existing database. Keep main on the tested revision while the release is active. The VPS checks the record at startup, before database work and immediately before the swap.
+Confirm the eight green checks, main-only environment, matched image controls, free disk for builds and backups, and a healthy existing database. Prevent conflicting main pushes during this one-time transition. Only installations requiring the manual fallback need a current venue record.
 
-If the CI jobs already passed and only the deployment job failed, retain the exact main revision and rerun that job only. Use its job ID and `gh run rerun <run-id> --job <job-id>`. Recheck venue exposure immediately before recording a fresh decision for the actual serving revision and exact target. A different target requires a new venue review even if the old record is younger than an hour. If the record expires before the swap, let the release fail closed. Wait for the unit and lock to clear, repeat the venue review and retry the deployment job. Never retimestamp an earlier decision.
+If the CI jobs already passed and only the deployment job failed, retain the exact main revision and rerun that job only. Use its job ID and `gh run rerun <run-id> --job <job-id>`. Only for the manual fallback, recheck venue exposure immediately before recording a fresh decision for the actual serving revision and exact target. A different target requires a new venue review even if the old record is younger than an hour. If the record expires before the swap, let the release fail closed. Wait for the unit and lock to clear, repeat the venue review and retry the deployment job. Never retimestamp an earlier decision.
 
 ```powershell
 if ($Probe.total_count -ne 1 -or $Probe.jobs[0].conclusion -ne 'success' -or

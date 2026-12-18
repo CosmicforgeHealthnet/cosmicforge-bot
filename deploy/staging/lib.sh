@@ -69,7 +69,59 @@ venue_review_refused() {
   printf 'Venue review refused (%s). Verify independent venue protection again.\n' "$1"
 }
 
+# Only the first transition from an empty paper installation needs discovery.
+# Check the RUNNING service and its actual stores at every call, including the
+# one immediately before drain. Never create or refresh a venue attestation.
+empty_paper_installation() {
+  local runtime platform
+  [[ "${DEPLOY_VPS:-}" = 1 && "${VPS_ACCEPTANCE:-}" = true && "${VPS_DEMO_ENABLED:-}" = false ]] || return 1
+  runtime="$(compose_at "$1" exec -T bot-trading python -I - <<'PY'
+import os
+import sqlite3
+from urllib.parse import urlsplit
+
+env = os.environ
+if env.get("PROCESS_ROLE") != "trading" or env.get("EXECUTION_MODE", "").lower() != "paper":
+    raise SystemExit("Serving process is not a paper trading worker")
+if any(env.get(k, "").lower() != "false" for k in ("LIVE_ORDER_SUBMISSION_ENABLED", "DEMO_ORDER_SUBMISSION_ENABLED")):
+    raise SystemExit("Order submission settings require review")
+if any(env.get(venue + suffix) for venue in ("BINANCE", "BYBIT", "BINGX") for suffix in ("_API_KEY", "_API_SECRET")):
+    raise SystemExit("Legacy venue configuration requires review")
+pg = urlsplit(env.get("PLATFORM_DATABASE_URL", ""))
+if pg.scheme not in ("postgresql", "postgres") or pg.hostname != "postgres" or (pg.port or 5432) != 5432 or pg.path != "/cosmicforge" or pg.query or pg.fragment:
+    raise SystemExit("Unexpected platform database")
+path = "/var/lib/cosmicforge/cosmicforge.db"
+if env.get("DATABASE_URL") != "sqlite:///" + path:
+    raise SystemExit("Unexpected runtime database")
+# mode=ro fails on a missing database. Do not ignore WAL or enumerate credentials.
+with sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=5) as db:
+    db.execute("PRAGMA query_only=ON")
+    empty, = db.execute("""
+        SELECT NOT EXISTS (SELECT 1 FROM broker_accounts)
+           AND NOT EXISTS (SELECT 1 FROM broker_credentials)
+           AND NOT EXISTS (SELECT 1 FROM broker_audit_log)
+    """).fetchone()
+    print("EMPTY" if empty == 1 else "REVIEW")
+PY
+)" || return 1
+  [[ "$runtime" = EMPTY ]] || return 1
+  platform="$(compose_at "$1" exec -T postgres psql -XAtwq -v ON_ERROR_STOP=1 -U cosmicforge -d cosmicforge -c '
+    BEGIN READ ONLY;
+    SET LOCAL statement_timeout = 5000;
+    SET LOCAL row_security = off;
+    SELECT NOT EXISTS (SELECT 1 FROM public.platform_accounts)
+       AND NOT EXISTS (SELECT 1 FROM public.platform_order_intents)
+       AND NOT EXISTS (SELECT 1 FROM public.platform_order_slots);
+    ROLLBACK;')" || return 1
+  [[ "$platform" = t ]]
+}
+
 require_venue_review() {
+  if empty_paper_installation "$1"; then
+    echo "Verified empty paper installation for $1 -> $2. No manual venue review required."
+    return 0
+  fi
+  # Only an operator can attest to independent protection on other installations.
   local proof="$STATE/venue-review" from to outcome checked extra now
   if ! [[ -f "$proof" && ! -L "$proof" ]] || [ "$(stat -c '%u:%a' "$proof")" != 0:600 ]; then
     venue_review_refused VENUE_REVIEW_MISSING_OR_UNSAFE
