@@ -245,6 +245,10 @@ jobs:
       run: npm test 2>&1 | tee "$RUNNER_TEMP/test.log"
     - name: Build
       if: always()
+      env:
+        CF_PORTAL: '1'
+        VITE_API_BASE: https://api.cftradex.com
+        VITE_SITE_URL: https://cftradex.com
       shell: bash -o pipefail {0}
       run: npm run build 2>&1 | tee "$RUNNER_TEMP/build.log"
     - name: Build and verify public website

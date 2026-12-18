@@ -215,3 +215,34 @@ def test_website_bootstrap_and_domain_guards(monkeypatch, fault):
     else:
         website.website_domains(website.website_project())
         assert created == [website.WEBSITE, website.APEX, "www." + website.APEX]
+
+
+@pytest.mark.parametrize("fault", [None, "credentialed", "private", "wildcard", "no_plans"])
+def test_public_gateway_release_probe(monkeypatch, fault):
+    import io
+    from urllib.error import HTTPError
+
+    spec = importlib.util.spec_from_file_location("publish_portals", MODULE.with_name("publish_portals.py"))
+    website = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(website)
+
+    def serve(req, timeout):
+        origin = req.get_header("Origin")
+        if origin == "https://www.cftradex.com" or (req.selector.endswith("/csrf") and fault != "private"):
+            raise HTTPError(req.full_url, 403, "", {}, None)
+        assert req.get_method() in ("GET", "OPTIONS")
+        result = io.BytesIO(b"{}" if fault == "no_plans" else b'{"plans":[]}')
+        result.status = 200
+        result.url = req.full_url
+        result.headers = {"Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "POST",
+                          "Access-Control-Allow-Headers": "*" if fault == "wildcard" else "Content-Type"}
+        if fault == "credentialed":
+            result.headers["Access-Control-Allow-Credentials"] = "true"
+        return result
+
+    monkeypatch.setattr(website, "urlopen", serve)
+    if fault:
+        with pytest.raises(RuntimeError):
+            website.check_website_gateway()
+    else:
+        website.check_website_gateway()

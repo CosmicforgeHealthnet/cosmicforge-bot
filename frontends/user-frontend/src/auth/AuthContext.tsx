@@ -146,9 +146,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     return (
-        <SignedIn.Provider value={state.isAuthenticated}><AuthContext.Provider value={{ ...state, login, register, logout, refreshUser: refreshProfile }}>
-            {children}
-        </AuthContext.Provider></SignedIn.Provider>
+        <SignedIn.Provider value={state.isAuthenticated}>
+            <AuthContext.Provider value={{ ...state, login, register, logout, refreshUser: refreshProfile }}>
+                {children}
+            </AuthContext.Provider>
+        </SignedIn.Provider>
     );
 }
 

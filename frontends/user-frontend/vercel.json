@@ -48,11 +48,6 @@
   "buildCommand": "CF_PORTAL=1 VITE_SITE_URL=https://cftradex.com npm run build",
   "redirects": [
     {
-      "source": "/",
-      "destination": "/dashboard",
-      "permanent": false
-    },
-    {
       "source": "/:path(features|how-it-works|pricing|technology|markets|risk-management|track-record|resources|faq|about|status|terms|privacy|risk-disclosure)",
       "destination": "https://cftradex.com/:path",
       "permanent": true

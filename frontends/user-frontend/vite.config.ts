@@ -9,6 +9,9 @@ const target = website
   : process.env.CF_PORTAL === "1"
     ? "portal"
     : "combined";
+if (target === "portal" && process.env.VITE_API_BASE !== "https://api.cftradex.com") {
+  throw new Error("The production portal requires the approved user API origin");
+}
 export default defineConfig({
   define: { "import.meta.env.VITE_CF_TARGET": JSON.stringify(target) },
   publicDir: website ? false : "public",
