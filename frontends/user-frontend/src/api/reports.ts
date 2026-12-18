@@ -211,7 +211,7 @@ export interface TaxReport {
     disclaimer: string;
     summary: TaxReportSummary;
     trades: TaxReportTrade[];
-    by_symbol: {symbol:string;net_pnl:number}[]; // Simplified
+    by_symbol: {symbol:string;total_pnl:number;total_fees:number}[];
     currency: string;
     generated_at: string;
     method: string;

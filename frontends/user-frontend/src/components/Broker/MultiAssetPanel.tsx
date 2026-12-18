@@ -133,17 +133,6 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
 
   const [draft, setDraft] = useState<Record<string,unknown>>({});
   const [authorize, setAuthorize] = useState(false);
-  const saveSettings = useMutation({
-    mutationFn: (values: Record<string,unknown>) =>
-      api.updateTransferSettings(accountId, values),
-    onSuccess: () => {
-      setDraft({});
-      qc.invalidateQueries({
-        queryKey: ["broker-transfer-settings", accountId],
-      });
-    },
-  });
-
   const [planInput, setPlanInput] = useState({
     asset: "USDT",
     amount: "",
@@ -154,6 +143,20 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
     mutationFn: (body: Record<string,unknown>) =>
       api.planCapitalTransfer(accountId, body),
   });
+  const saveSettings = useMutation({
+    mutationFn: (values: Record<string,unknown>) =>
+      api.updateTransferSettings(accountId, values),
+    onSuccess: () => {
+      setDraft({});
+      setAuthorize(false);
+      plan.reset();
+      refresh();
+      qc.invalidateQueries({
+        queryKey: ["broker-transfer-settings", accountId],
+      });
+    },
+  });
+
   const execute = useMutation({
     // the user's explicit approval: THIS plan instance is the idempotency key, so repeated clicks on the same
     // displayed plan can never submit a second transfer (a later, fresh plan is a new intent)

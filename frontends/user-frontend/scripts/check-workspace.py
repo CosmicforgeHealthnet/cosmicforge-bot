@@ -14,7 +14,7 @@ routes = """
 /onboarding /dashboard /dashboard/bots /dashboard/bots/review /dashboard/bots/review/edit
 /dashboard/auto-pilot /dashboard/signals /dashboard/backtests /dashboard/backtests/new
 /dashboard/backtests/review /dashboard/strategies /dashboard/strategies/old /dashboard/brokers
-/dashboard/portfolio /dashboard/analytics /dashboard/analytics?tab=reports /dashboard/academy /dashboard/subscription /dashboard/security
+/dashboard/portfolio /dashboard/analytics /dashboard/analytics?tab=reports /dashboard/analytics?tab=tax /dashboard/analytics?tab=trades /dashboard/analytics?tab=benchmarks /dashboard/academy /dashboard/subscription /dashboard/security
 /dashboard/developer /dashboard/support /dashboard/profile /dashboard/notifications /dashboard/kyc
 /dashboard/kyc/personal-info /dashboard/kyc/id-upload /dashboard/kyc/face-verification /dashboard/kyc/status /missing
 """.split()

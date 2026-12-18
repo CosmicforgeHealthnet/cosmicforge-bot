@@ -395,9 +395,13 @@ export async function downloadAuthenticated(url: string, fallbackFilename: strin
     }
     const disposition = response.headers.get("Content-Disposition") || "";
     const match = /filename="?([^";]+)"?/i.exec(disposition);
-    const filename = match ? match[1] : fallbackFilename;
+    const extension = fallbackFilename.split(".").pop()?.toLowerCase();
+    const filename = match && /^[a-z0-9._-]+$/i.test(match[1]) && match[1].toLowerCase().endsWith("."+extension) ? match[1] : fallbackFilename;
+    const type = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+    if (type === "text/html" || (extension === "pdf" && type !== "application/pdf") || (extension==="csv" && type==="application/json")) throw new Error("Unexpected report format");
 
     const blob = await response.blob();
+    if (!blob.size) throw new Error("Empty report");
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = objectUrl;

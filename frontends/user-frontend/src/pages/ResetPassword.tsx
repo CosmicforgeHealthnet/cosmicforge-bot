@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { api } from "@/api/client";
 import { Loader2, ArrowLeft, Lock, KeyRound, Check, Eye, EyeOff } from "lucide-react";
 const logo="/cx/CX-app-180.png";
 
 export default function ResetPassword() {
-    const [searchParams] = useSearchParams();
+    const location = useLocation();
     const navigate = useNavigate();
 
-    const [email, setEmail] = useState(searchParams.get("email") || "");
+    const [email, setEmail] = useState((location.state as {email?:string}|null)?.email || "");
     const [code, setCode] = useState("");
     const [newPassword, setNewPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");

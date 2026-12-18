@@ -58,14 +58,14 @@ export default function BacktestDetails() {
     });
 
     // 2. Fetch Equity Curve (only if run exists)
-    const { data: equityData } = useQuery({
+    const { data: equityData,isError:equityError,refetch:retryEquity,isLoading:loadingEquity } = useQuery({
         queryKey: ['backtest-equity', id],
         queryFn: () => BacktestAPI.getEquityCurve(id!),
         enabled: !!id && !!run && run.status !== 'pending' && run.status !== 'failed',
     });
 
     // 3. Fetch Fills (paginated)
-    const { data: fillsData, isLoading: isLoadingFills } = useQuery({
+    const { data: fillsData, isLoading: isLoadingFills,isError:fillsError,refetch:retryFills } = useQuery({
         queryKey: ['backtest-fills', id, fillsPage],
         queryFn: () => BacktestAPI.getFills(id!, { page: fillsPage, size: 50 }),
         enabled: !!id && activeTab === 'trades'
@@ -138,35 +138,36 @@ export default function BacktestDetails() {
                 </div>
             )}
 
-            {/* KPI Cards */}
+            {run.status==="failed" && <p role="alert">This simulation failed. Check the configuration or contact support.</p>}
+            {run.status==="completed"&&<>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <KPICard
                     title="Net PnL"
-                    value={run.metrics.net_pnl.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+                    value={run.metrics.net_pnl.toLocaleString(undefined,{maximumFractionDigits:8})+' USDT'}
                     color={run.metrics.net_pnl >= 0 ? "text-gain" : "text-loss"}
                     subtext={`Gross: ${run.metrics.gross_pnl.toFixed(2)} | Fees: ${run.metrics.total_fees.toFixed(2)}`}
                 />
                 <KPICard
                     title="Win Rate"
-                    value={`${(run.metrics.win_rate * 100).toFixed(1)}%`}
+                    value={run.metrics.total_trades?`${run.metrics.win_rate.toFixed(1)}%`:"—"}
                     subtext={`${run.metrics.total_trades} total trades`}
                 />
                 <KPICard
                     title="Max Drawdown"
-                    value={`${(run.metrics.max_drawdown * 100).toFixed(2)}%`}
+                    value={`${run.metrics.max_drawdown.toFixed(2)}%`}
                     color="text-loss"
                 />
                 <KPICard
                     title="Capital"
-                    value={(run.initial_capital + run.metrics.net_pnl).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+                    value={(run.initial_capital + run.metrics.net_pnl).toLocaleString(undefined,{maximumFractionDigits:8})+' USDT'}
                     subtext={`Initial: ${run.initial_capital.toLocaleString()}`}
                 />
             </div>
 
-            {/* Custom Tabs */}
+            </>}
             <div className="space-y-4">
                 <div className="flex space-x-1 rounded-lg bg-muted p-1">
-                    {["overview", "trades", "logs"].map((tab) => (
+                    {["overview", "trades", "setup"].map((tab) => (
                         <button
                             key={tab}
                             onClick={() => setActiveTab(tab)}
@@ -182,7 +183,9 @@ export default function BacktestDetails() {
                 </div>
 
                 {/* Tab Content: Overview */}
-                {activeTab === "overview" && (
+                {activeTab==="overview"&&equityError&&<Button onClick={()=>retryEquity()}>Equity unavailable. Retry</Button>}
+                {activeTab==="overview"&&loadingEquity&&<p role="status">Loading equity…</p>}
+                {activeTab === "overview" && !equityError && !loadingEquity && (
                     <div className="space-y-6">
                         <Card>
                             <CardHeader>
@@ -207,7 +210,7 @@ export default function BacktestDetails() {
                                             <YAxis domain={['auto', 'auto']} />
                                             <Tooltip
                                                 labelFormatter={(val) => new Date(val).toLocaleString()}
-                                                formatter={(value) => [Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD' }), "Equity"]}
+                                                formatter={(value) => [Number(value).toLocaleString(undefined,{maximumFractionDigits:8})+' USDT', "Equity"]}
                                             />
                                             <Legend />
                                             <Area
@@ -284,7 +287,7 @@ export default function BacktestDetails() {
                                                                             {m.pct > 0 ? "+" : ""}{m.pct.toFixed(2)}%
                                                                         </span>
                                                                         <span className="text-[10px] text-muted-foreground">
-                                                                            {m.pnl > 0 ? "+" : ""}{m.pnl.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
+                                                                            {m.pnl > 0 ? "+" : ""}{m.pnl.toLocaleString(undefined,{maximumFractionDigits:4})+' USDT'}
                                                                         </span>
                                                                     </div>
                                                                 );
@@ -305,7 +308,7 @@ export default function BacktestDetails() {
                 {activeTab === "trades" && (
                     <Card>
                         <CardContent className="pt-6">
-                            {isLoadingFills ? (
+                            {fillsError?<Button onClick={()=>retryFills()}>Fills unavailable. Retry</Button>:isLoadingFills ? (
                                 <div>Loading trades...</div>
                             ) : !fillsData || fillsData.items.length === 0 ? (
                                 <div className="text-center py-8 text-muted-foreground">No trades executed.</div>
@@ -337,7 +340,7 @@ export default function BacktestDetails() {
                                                     <TableCell className="text-right">{fill.quantity.toFixed(4)}</TableCell>
                                                     <TableCell className="text-right">{fill.fee_usdt.toFixed(2)}</TableCell>
                                                     <TableCell className="text-right">
-                                                        {fill.pnl ? (
+                                                        {fill.pnl != null ? (
                                                             <span className={fill.pnl >= 0 ? "text-gain" : "text-loss"}>
                                                                 {fill.pnl.toFixed(2)}
                                                             </span>
@@ -375,15 +378,19 @@ export default function BacktestDetails() {
                 )}
 
                 {/* Tab Content: Logs */}
-                {activeTab === "logs" && (
+                {activeTab === "setup" && (
                     <Card>
                         <CardHeader>
                             <CardTitle>Run Configuration</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <pre className="bg-muted p-4 rounded-lg overflow-auto text-xs">
-                                {JSON.stringify(run, null, 2)}
-                            </pre>
+                            <dl className="space-y-2 break-words">
+                                <dt>Period</dt><dd>{run.start_date} – {run.end_date}</dd>
+                                <dt>Starting capital</dt><dd>{run.initial_capital.toLocaleString()} USDT</dd>
+                                <dt>Interval</dt><dd>{run.timeframe}</dd>
+                                <dt>Markets</dt><dd>{run.symbols.join(", ")}</dd>
+                                <dt>Created</dt><dd>{formatDate(run.created_at)}</dd>
+                            </dl>
                         </CardContent>
                     </Card>
                 )}

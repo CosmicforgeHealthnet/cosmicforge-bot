@@ -20,10 +20,14 @@ const TONE_NOTICE: Record<Tone, string> = {
     neutral: "border-border bg-muted/40",
 };
 
-// --- Components ---
+function checkout(url:string){
+    const target=new URL(url)
+    if(target.protocol!=="https:"||target.username||target.password)throw Error("Invalid checkout address")
+    window.location.assign(target.href)
+}
 
-const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: import("@/api/client").Plan, billingCycle: "monthly" | "yearly", onSelect: () => void, currentPlanId?: string }) => {
-    // Backend plans are monthly by default in this MVP
+
+const PricingCard = ({ plan, onSelect, currentPlanId,busy }: { plan: import("@/api/client").Plan, busy:boolean, onSelect: () => void, currentPlanId?: string }) => {
     const price = plan.price;
     const isCurrent = currentPlanId === plan.id;
 
@@ -40,7 +44,7 @@ const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: import("@/api/cl
 
             <div className="mb-6">
                 <h3 className="text-xl font-bold mb-2">{plan.name}</h3>
-                <p className="text-muted-foreground text-sm h-10">{plan.name} Plan</p>
+                <p className="text-muted-foreground text-sm">{plan.description}</p>
             </div>
 
             <div className="mb-6">
@@ -53,7 +57,7 @@ const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: import("@/api/cl
             <ul className="space-y-3 mb-8 flex-1">
                 {(plan.features??[]).map((feature, i: number) => (
                     <li key={i} className={`flex items-start gap-3 text-sm ${feature.included ? '' : 'text-muted-foreground line-through'}`}>
-                        <Check className="w-4 h-4 text-gain shrink-0 mt-0.5" />
+                        {feature.included?<Check className="w-4 h-4 text-gain shrink-0 mt-0.5" />:<span aria-label="Excluded">−</span>}
                         <span>{feature.name} {feature.limit ? `(${feature.limit})` : ''}</span>
                     </li>
                 ))}
@@ -61,7 +65,7 @@ const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: import("@/api/cl
 
             <button
                 onClick={onSelect}
-                disabled={isCurrent}
+                disabled={busy||isCurrent||(!currentPlanId&&plan.id==="plan_free")}
                 className={`w-full py-2.5 rounded-lg font-medium transition-all ${isCurrent
                     ? 'bg-green-500/20 text-gain cursor-default'
                     : plan.is_popular
@@ -69,7 +73,7 @@ const PricingCard = ({ plan, onSelect, currentPlanId }: { plan: import("@/api/cl
                         : 'bg-muted text-foreground hover:bg-muted/80'
                     }`}
             >
-                {isCurrent ? "Current Plan" : `Choose ${plan.name}`}
+                {isCurrent ? "Current Plan" : !currentPlanId&&plan.id==="plan_free"?"No subscription required":plan.id==="plan_free"?"Review cancellation":`Choose ${plan.name}`}
             </button>
         </motion.div>
     );
@@ -173,7 +177,7 @@ export default function Subscription() {
                 // a checkout when there is nothing to change).
                 const result = await api.manageSubscription('upgrade', planId);
                 if (result.checkout_url) {
-                    window.location.href = result.checkout_url;
+                    checkout(result.checkout_url);
                     return;
                 }
                 notify(result.message || "Your plan change is being processed.");
@@ -185,7 +189,7 @@ export default function Subscription() {
             // Price and return URLs are decided by the server; the plan is
             // activated only after the payment provider confirms the payment.
             const result = await api.createCheckoutSession(planId);
-            window.location.href = result.checkout_url;
+            checkout(result.checkout_url);
         } catch (err) {
             notify("Failed to start checkout: " + (err instanceof Error ? err.message : "Request failed"));
             setIsProcessing(false);
@@ -464,7 +468,7 @@ export default function Subscription() {
                         key={plan.id}
                         plan={plan}
                         currentPlanId={currentPlanId}
-                        billingCycle={billingCycle}
+                        busy={isProcessing}
                         onSelect={() => handleSubscribe(plan.id)}
                     />
                 ))}

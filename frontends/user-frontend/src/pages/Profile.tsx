@@ -1,5 +1,5 @@
 import {ConsentSettings} from "@/components/Legal/ConsentSettings";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {Appearance} from "@/site/Theme";
 import { useAuth } from "@/auth/AuthContext";
 import { api } from "@/api/client";
@@ -13,11 +13,6 @@ export default function Profile() {
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
 
-    // Update local state when context updates (e.g. on initial load)
-    useEffect(() => {
-        if (userName) setName(userName);
-    }, [userName]);
-
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsLoading(true);
@@ -25,7 +20,7 @@ export default function Profile() {
         setSuccess(null);
 
         try {
-            await api.updateProfile({ name });
+            await api.updateProfile({ name:name.trim() });
             await refreshUser(); // Update context
             setSuccess("Profile updated successfully");
             setIsEditing(false);
@@ -72,12 +67,12 @@ export default function Profile() {
                                             value={name}
                                             onChange={(e) => setName(e.target.value)}
                                             className="flex-1 p-2.5 rounded-lg border border-border focus:ring-2 focus:ring-[#2D3A8C] focus:border-transparent outline-none"
-                                            placeholder="Enter your name"
+                                            aria-label="Display name" placeholder="Enter your name"
                                         />
                                         <div className="flex gap-2">
                                             <button
                                                 type="submit"
-                                                disabled={isLoading}
+                                                disabled={isLoading||!name.trim()}
                                                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-blue-700 disabled:opacity-50"
                                             >
                                                 {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Save"}
@@ -95,7 +90,7 @@ export default function Profile() {
                                     <div className="flex items-center justify-between p-3 bg-card rounded-lg border border-border">
                                         <span className="font-medium text-foreground">{userName || "Not set"}</span>
                                         <button
-                                            onClick={() => setIsEditing(true)}
+                                            onClick={() => {setName(userName||"");setIsEditing(true)}}
                                             className="text-sm text-link font-medium hover:underline"
                                         >
                                             Edit

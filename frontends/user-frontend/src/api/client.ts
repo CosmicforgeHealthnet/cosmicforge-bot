@@ -323,7 +323,7 @@ export interface AnalyticsTrade {
     // Normalized fields — always present after normalization adapter
     trade_id: string;       // normalized from: id ?? trade_id
     timestamp: string;      // normalized from: timestamp_utc ?? timestamp
-    value: number;          // normalized from: value ?? qty * price
+    value: number|null;          // normalized from: value ?? qty * price
     // Raw backend fields preserved alongside normalized ones
     id?: string;
     timestamp_utc?: string;
@@ -334,10 +334,10 @@ export interface AnalyticsTrade {
     // Shared fields
     symbol: string;
     side: string;
-    qty: number;
-    price: number;
-    fee: number;
-    realized_pnl: number;
+    qty: number|null;
+    price: number|null;
+    fee: number|null;
+    realized_pnl: number|null;
     broker_id: string;
     broker_account_id: string;
     bot_instance_id?: string;
@@ -773,14 +773,14 @@ async function twoFAError(res: Response, fallback: string): Promise<TwoFAError> 
 function normalizeAnalyticsTrade(raw: AnalyticsTrade): AnalyticsTrade {
     const id = String(raw.id ?? raw.trade_id ?? '');
     const ts = String(raw.timestamp_utc ?? raw.timestamp ?? '');
-    const qty = typeof raw.qty === 'number' ? raw.qty : 0;
-    const price = typeof raw.price === 'number' ? raw.price : 0;
+    const qty = typeof raw.qty === 'number' ? raw.qty : null;
+    const price = typeof raw.price === 'number' ? raw.price : null;
     const value =
         typeof raw.value === 'number'
             ? raw.value
-            : qty > 0 && price > 0
+            : qty != null && price != null && qty > 0 && price > 0
             ? qty * price
-            : 0;
+            : null;
     return {
         ...raw,
         trade_id: id,
@@ -790,13 +790,13 @@ function normalizeAnalyticsTrade(raw: AnalyticsTrade): AnalyticsTrade {
         value,
         qty,
         price,
-        fee: typeof raw.fee === 'number' ? raw.fee : 0,
-        realized_pnl: typeof raw.realized_pnl === 'number' ? raw.realized_pnl : 0,
+        fee: typeof raw.fee === 'number' ? raw.fee : null,
+        realized_pnl: typeof raw.realized_pnl === 'number' ? raw.realized_pnl : null,
         broker_id: raw.broker_id ?? '',
         broker_account_id: raw.broker_account_id ?? '',
         symbol: raw.symbol ?? '',
         side: raw.side ?? '',
-    } as AnalyticsTrade;
+    };
 }
 
 /** An API error that preserves the backend's deterministic reason code (never a generic "failed"). */
@@ -1614,25 +1614,6 @@ export const api = {
         }
         return res.blob();
     },
-
-    getTaxReport: async (year: number, botInstanceId?: string, brokerAccountId?: string, format: 'json' | 'csv' = 'json'): Promise<unknown> => {
-        const params = new URLSearchParams({ year: year.toString(), format });
-        if (botInstanceId) params.append('bot_instance_id', botInstanceId);
-        if (brokerAccountId) params.append('broker_account_id', brokerAccountId);
-
-        const res = await apiFetch(`${API_BASE}/api/v1/analytics/tax-report?${params.toString()}`, {
-            headers: {}
-        });
-
-        if (!res.ok) {
-            const error = await res.json().catch(() => ({ detail: 'Failed to fetch tax report' }));
-            throw new Error(error.detail || 'Failed to fetch tax report');
-        }
-
-        if (format === 'csv') return res.blob();
-        return res.json();
-    },
-
 
     calculatePositionSize: async (data: {account_balance:number;risk_percentage:number;entry_price:number;stop_loss_price:number}):Promise<{quantity:number;risk_amount_usdt:number;stop_distance:number;leverage_implied:number}> => {
         const res = await apiFetch(`${API_BASE}/api/v1/risk-profiles/calculate`, {

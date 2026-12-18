@@ -20,6 +20,7 @@ def respond(route):
                 account=dict(equity="500",observed_at=now),consent=dict(version="1",text="Isolated consent"),
                 money=dict(risk_level=body["risk_level"],budget=dict(currency="USDT",amount="100"),max_positions=1,leverage_ceiling="1",
                     risk_per_trade="1",daily_loss_pause="1",drawdown_stop_threshold="5",max_open_risk="2",drawdown_reduce_threshold="2"))
+            if scenario=="incomplete":row.pop("money")
             if scenario=="stale":row["account"]["observed_at"]=now-3600000
             if scenario=="refuse":row.update(can_deploy=False,blockers=[dict(code="BLOCKED",message="Test refusal")])
             if scenario=="mismatch":row["broker_account_id"]="wrong"
@@ -78,6 +79,11 @@ with sync_playwright() as pw:
     expect(consent).not_to_be_checked()
     expect(deploy).to_be_disabled()
     print("Changing budget reset deployment acknowledgement.")
+    scenario="incomplete"
+    budget.fill("101.5")
+    expect(p.get_by_text("Risk limits are missing",exact=False)).to_be_visible()
+    expect(p.get_by_text("Deploy bot",exact=True)).to_be_disabled()
+    print("Incomplete risk preview blocked.")
     scenario="stale"
     budget.fill("102")
     expect(p.get_by_text("out of date",exact=False).first).to_be_visible()

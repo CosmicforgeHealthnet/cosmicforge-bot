@@ -31,7 +31,7 @@ const PnLText = ({ value }: { value: number }) => {
     const isPositive = value >= 0;
     return (
         <span className={isPositive ? "text-gain font-medium" : "text-loss font-medium"}>
-            {isPositive ? "+" : ""}{value.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+            {isPositive ? "+" : ""}{value.toLocaleString(undefined,{maximumFractionDigits:8})+' USDT'}
         </span>
     );
 };
@@ -145,7 +145,7 @@ export default function BacktestList() {
                                         </TableCell>
                                         <TableCell className="text-right">
                                             {run.status === 'completed' ? (
-                                                <span>{(run.metrics.win_rate * 100).toFixed(1)}%</span>
+                                                <span>{run.metrics.total_trades?run.metrics.win_rate.toFixed(1)+"%":"—"}</span>
                                             ) : '-'}
                                         </TableCell>
                                         <TableCell className="text-right">

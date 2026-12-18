@@ -146,15 +146,22 @@ export function CatiDeployment({ accounts, initial }: Props) {
                 const input = previewInput();
                 const result = await api.previewDeployment(input, controller.signal);
                 if(controller.signal.aborted) return;
-                if(result.request_id!==intent.current.requestId || result.broker_account_id!==input.broker_account_id)
+                if(result.schema_version!==input.schema_version || result.request_id!==intent.current.requestId || result.broker_account_id!==input.broker_account_id)
                     throw new Error("Account or request mismatch. Refresh to try again.");
+                if(result.can_deploy){
+                    const risk=result.money;
+                    if(!risk || risk.risk_level!==input.risk_level || risk.budget?.currency!=="USDT" ||
+                        Number(risk.budget.amount)!==Number(result.effective_budget) ||
+                        ![risk.budget.amount,risk.risk_per_trade,risk.max_open_risk,risk.daily_loss_pause,risk.drawdown_stop_threshold,risk.max_positions,risk.leverage_ceiling].every(n=>Number.isFinite(Number(n))&&Number(n)>0))
+                        throw Error("Risk limits are missing or inconsistent. Refresh the preview.");
+                }
                 setPreview(result);
                 setPreviewFor(fingerprint);
                 setPreviewError(null);
             } catch (error) {
                 if (controller.signal.aborted) return;
                 if (error instanceof DeploymentRefusedError && error.preview) {
-                    setPreview(error.preview);
+                    setPreview({...error.preview,can_deploy:false});
                     setPreviewFor(fingerprint);
                     setPreviewError(null);
                 } else {
@@ -180,7 +187,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
         return [...fromPreview, ...deployBlockers.filter((b) => !seen.has(b.code))];
     }, [previewCurrent, preview, deployBlockers]);
     const balanceStale = previewCurrent && preview.can_deploy && isStale(preview.account?.observed_at, now);
-    const canDeploy = previewCurrent && preview.can_deploy && preview.environment==="DEMO" && preview.consent?.text
+    const canDeploy = previewCurrent && preview.can_deploy === true && preview.money && preview.environment==="DEMO" && preview.consent?.text
         && accounts.some(a=>a.id===preview.broker_account_id) && blockers.length === 0 && form.riskAcknowledged
         && !previewLoading && !deploying && !balanceStale;
 
@@ -201,7 +208,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                 setForm(f=>({...f,riskAcknowledged:false}));
                 setDeployBlockers(error.blockers);
                 if (error.preview) {
-                    setPreview(error.preview);
+                    setPreview({...error.preview,can_deploy:false});
                     setPreviewFor(fingerprint);
                 }
                 if (error.blockers.length === 0) setDeployError(error.message);

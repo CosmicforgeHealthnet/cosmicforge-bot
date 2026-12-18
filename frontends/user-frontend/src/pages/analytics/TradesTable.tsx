@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api, type AnalyticsTrade, type TradesTableResponse } from '@/api/client';
 import {
     ChevronLeft, ChevronRight, Search, X, RefreshCw,
@@ -16,9 +16,9 @@ function formatTradeDate(value: string | undefined | null): string {
 }
 
 function formatMoney(value: number, decimals = 2): string {
-    return '$' + value.toLocaleString(undefined, {
+    return value.toLocaleString(undefined, {
         minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
+        maximumFractionDigits: Math.max(decimals, 8),
     });
 }
 
@@ -207,7 +207,7 @@ function TradeDetailDrawer({ trade, onClose }: { trade: AnalyticsTrade | null; o
                 {/* Header */}
                 <div className="flex items-start justify-between px-6 py-5 border-b border-border">
                     <div>
-                        <h2 className="text-base font-bold tracking-tight">{trade.symbol} Trade Details</h2>
+                        <h2 className="text-base font-bold tracking-tight">{trade.symbol} {trade.quote_currency} Trade Details</h2>
                         <p className="text-xs text-muted-foreground mt-0.5">{formatTradeDate(trade.timestamp)}</p>
                     </div>
                     <button
@@ -301,7 +301,7 @@ export function TradesTable({ timeframe }: TradesTableProps) {
             symbolFilter || undefined,
             action, result,
         ),
-        placeholderData: keepPreviousData,
+
     });
 
     // Client-side side filter on the loaded page
@@ -316,11 +316,14 @@ export function TradesTable({ timeframe }: TradesTableProps) {
 
     // Page-level aggregates (current page only)
     const closedTrades = trades.filter(t => t.action === 'CLOSE');
+    const complete=closedTrades.length>0&&closedTrades.every(t=>t.realized_pnl!=null);
+    const unit=trades[0]?.quote_currency;
+    const sameUnit=!!unit&&trades.every(t=>t.quote_currency===unit);
     const winners     = closedTrades.filter(t => (t.realized_pnl ?? 0) > 0);
     const losers      = closedTrades.filter(t => (t.realized_pnl ?? 0) < 0);
     const realizedPnl = closedTrades.reduce((sum, t) => sum + (t.realized_pnl ?? 0), 0);
     const totalFees   = trades.reduce((sum, t) => sum + (t.fee ?? 0), 0);
-    const pageWinRate = closedTrades.length > 0 ? (winners.length / closedTrades.length) * 100 : null;
+    const pageWinRate = complete ? (winners.length / closedTrades.length) * 100 : null;
 
     const hasActiveFilters = filterPreset !== 'all' || symbolFilter !== '' || sideFilter !== 'all';
 
@@ -362,7 +365,7 @@ export function TradesTable({ timeframe }: TradesTableProps) {
                     <div>
                         <h2 className="text-xl font-bold tracking-tight">Trade History</h2>
                         <p className="text-sm text-muted-foreground mt-0.5">
-                            All opened and closed trades — realized PnL, fees, and broker execution records.
+                            Amounts use the quote currency. {sameUnit ? "Page totals in "+unit : "Monetary totals require a single known currency."}
                         </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -399,20 +402,20 @@ export function TradesTable({ timeframe }: TradesTableProps) {
                         <>
                             <SummaryCard
                                 label="Realized PnL"
-                                value={closedTrades.length > 0 ? realizedPnl : null}
+                                value={complete&&sameUnit ? realizedPnl : null}
                                 format="money_signed"
                                 color={closedTrades.length > 0 ? (realizedPnl >= 0 ? 'green' : 'red') : 'neutral'}
                             />
                             <SummaryCard label="Closed Trades" value={closedTrades.length} format="count" />
                             <SummaryCard
                                 label="Winners"
-                                value={winners.length}
+                                value={complete?winners.length:null}
                                 format="count"
                                 color={winners.length > 0 ? 'green' : 'neutral'}
                             />
                             <SummaryCard
                                 label="Losers"
-                                value={losers.length}
+                                value={complete?losers.length:null}
                                 format="count"
                                 color={losers.length > 0 ? 'red' : 'neutral'}
                             />
@@ -422,7 +425,7 @@ export function TradesTable({ timeframe }: TradesTableProps) {
                                 format="percent"
                                 color={pageWinRate == null ? 'neutral' : pageWinRate >= 50 ? 'green' : 'red'}
                             />
-                            <SummaryCard label="Total Fees" value={totalFees} format="money" />
+                            <SummaryCard label="Total Fees" value={sameUnit&&trades.every(t=>t.fee!=null)?totalFees:null} format="money" />
                         </>
                     )}
                 </div>
@@ -547,7 +550,7 @@ export function TradesTable({ timeframe }: TradesTableProps) {
                                                     </td>
                                                     <td className="px-4 py-3.5">
                                                         <span className="font-semibold text-foreground tracking-wide">
-                                                            {trade.symbol || '—'}
+                                                            {trade.symbol || '—'} {trade.quote_currency}
                                                         </span>
                                                     </td>
                                                     <td className="px-4 py-3.5">

@@ -4,7 +4,6 @@ import { api, TwoFASetupResponse } from "@/api/client";
 import { Loader2, Copy, Check, Shield } from "lucide-react";
 
 export function TwoFASetup({ onComplete }: { onComplete: () => void }) {
-    const [, setStep] =useState<"init" | "verify">("init");
     const [setupData, setSetupData] = useState<TwoFASetupResponse | null>(null);
     const [verifyCode, setVerifyCode] = useState("");
     const [loading, setLoading] = useState(false);
@@ -12,27 +11,35 @@ export function TwoFASetup({ onComplete }: { onComplete: () => void }) {
     const [copied, setCopied] = useState(false);
 
     useEffect(() => {
-        initSetup();
+        let active = true;
+        const timer=window.setTimeout(async()=>{
+            setLoading(true);
+            try {
+                const data = await api.setup2FA();
+                if(active)setSetupData(data);
+            } catch {
+                if(active)setError("Setup unavailable. Cancel and restart setup to try again.");
+            } finally {
+                if(active)setLoading(false);
+            }
+        },0);
+        return ()=>{active=false;window.clearTimeout(timer)};
     }, []);
 
-    const initSetup = async () => {
-        setLoading(true);
-        try {
-            const data = await api.setup2FA();
-            setSetupData(data);
-            setStep("verify");
-        } catch (err) {
-            setError((err instanceof Error && err.message) || "Failed to initialize 2FA setup");
-        } finally {
-            setLoading(false);
-        }
-    };
+    useEffect(()=>{
+        if(!copied)return;
+        const timer=window.setTimeout(()=>setCopied(false),2000);
+        return ()=>window.clearTimeout(timer);
+    },[copied]);
 
-    const handleCopy = () => {
-        if (setupData) {
-            navigator.clipboard.writeText(setupData.items);
+    const handleCopy = async () => {
+        if (!setupData) return;
+        try {
+            await navigator.clipboard.writeText(setupData.items);
             setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
+            setError(null);
+        } catch {
+            setError("Clipboard unavailable. Enter the key manually in your authenticator.");
         }
     };
 
@@ -83,12 +90,12 @@ export function TwoFASetup({ onComplete }: { onComplete: () => void }) {
                     </div>
 
                     <div>
-                        <details><summary>Reveal manual setup key</summary>
+                        <details className="min-w-0 break-all"><summary>Reveal manual setup key</summary>
                         <button type="button" aria-label="Copy setup key"
                             onClick={handleCopy}
-                            className="bg-secondary p-3 rounded-lg flex items-center justify-between cursor-pointer hover:bg-secondary transition-colors group"
+                            className="max-w-full bg-secondary p-3 rounded-lg flex items-center justify-between cursor-pointer hover:bg-secondary transition-colors group"
                         >
-                            <code className="text-foreground font-mono text-sm">{setupData.items}</code>
+                            <code className="min-w-0 break-all text-foreground font-mono text-sm">{setupData.items}</code>
                             {copied ? <Check className="w-4 h-4 text-gain" /> : <Copy className="w-4 h-4 text-muted-foreground group-hover:text-muted-foreground" />}
                         </button></details>
                     </div>

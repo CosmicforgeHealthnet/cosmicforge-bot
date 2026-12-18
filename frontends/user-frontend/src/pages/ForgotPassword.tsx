@@ -38,7 +38,7 @@ export default function ForgotPassword() {
                         If an account exists for <span className="font-semibold text-foreground">{email}</span>, we've sent a reset code to your email.
                     </p>
                     <Link
-                        to={`/reset-password?email=${encodeURIComponent(email)}`}
+                        to="/reset-password" state={{ email }}
                         className="inline-block w-full py-3 rounded-xl bg-primary text-white font-semibold hover:bg-blue-700 transition-all mb-4"
                     >
                         Enter Reset Code
