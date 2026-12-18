@@ -97,7 +97,7 @@ export function NotificationBell() {
                 <button
                   disabled={mark.isPending}
                   onClick={() => acknowledge("all")}
-                  className="text-xs text-link hover:text-link transition-colors"
+                  className="text-xs text-link hover:underline transition-colors"
                 >
                   Mark all read
                 </button>
@@ -154,7 +154,7 @@ export function NotificationBell() {
                           e.stopPropagation();
                           acknowledge(alert.id);
                         }}
-                        className="text-xs text-link/80 hover:text-link"
+                        className="text-xs text-link hover:underline"
                       >
                         Mark read
                       </button>

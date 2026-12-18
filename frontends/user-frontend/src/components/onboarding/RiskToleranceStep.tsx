@@ -59,7 +59,7 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                 />
             </div>
 
-            <div className="flex items-center gap-3 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-sm text-caution/80">
+            <div className="flex items-center gap-3 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-sm text-caution">
                 <AlertTriangle className="w-5 h-5 flex-shrink-0 text-caution" />
                 <p>
                     Regardless of your choice, the bot will never exceed the absolute Hard Check limits defined by your exchange account.

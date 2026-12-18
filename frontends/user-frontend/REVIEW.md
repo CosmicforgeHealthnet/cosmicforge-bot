@@ -74,3 +74,9 @@ The optional command `python3 scripts/fixture-server.py --workspace` serves the 
 Run `python scripts/check-broker-policy.py` and `python scripts/check-lifecycle.py` against the local public review. These cover connection checks, policy changes, balance asset selection, a simulated offline sync failure, reconciliation, account removal, bot state transitions, stale archive confirmation and billing renewal. All write responses originate in the test. Supplying AXE_PATH runs additional accessibility checks with dialogs, a populated policy, active bots, billing, reports and export views open.
 
 Financial mutations are never queued for replay after reconnect. The policy editor sends only changed values. Untouched null restrictions stay untouched. An explicitly cleared list sends an empty array, which blocks every entry in that list. The service excludes null updates, so it cannot clear an existing numeric limit or restore an unrestricted null list through this endpoint. The UI offers discard and never substitutes zero for a cleared numeric field. Recheck balances and permission status following a provider outage or manual intervention.
+
+### Dependency and accessibility follow-up
+
+The lockfile incorporates compatible security fixes including React Router DOM 7.18.8, Vite 7.3.8, typescript-eslint 8.76.0 and websocket-driver 0.8.3. No new runtime library was introduced. Recheck both `npm audit` and `npm audit --omit=dev` on the release candidate because the public advisory database changes over time.
+
+Both 390 and 1440 px workspace sweeps run the configured WCAG 2.x A and AA axe rules. Additional checks exercise populated views, menus and dialogs. Registration uses high-contrast text on the permanent navy panel. Dashboard and checkout transitions follow the operating system's reduced-motion preference, including JavaScript-driven entry animations.

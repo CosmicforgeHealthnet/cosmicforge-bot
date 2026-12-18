@@ -352,7 +352,7 @@ export default function EditBot() {
               onClick={() =>
                 setValue("daily_loss_limit_pct", "", { shouldDirty: true })
               }
-              className="text-xs text-link hover:text-link"
+              className="text-xs text-link hover:underline"
             >
               Remove custom limit (use risk profile default)
             </button>

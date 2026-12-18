@@ -335,7 +335,7 @@ export function AdvancedDashboard() {
                         <div className="lg:col-span-2 bg-secondary border border-border rounded-2xl overflow-hidden shadow-xl">
                             <div className="p-6 border-b border-border flex justify-between items-center">
                                 <h2 className="text-lg font-bold text-foreground">Open Positions</h2>
-                                <Link to="/dashboard/portfolio" className="text-xs text-link hover:text-link/80 transition-colors">View all</Link>
+                                <Link to="/dashboard/portfolio" className="text-xs text-link hover:underline transition-colors">View all</Link>
                             </div>
                             <div className="overflow-x-auto">
                                 <table className="w-full">
@@ -445,7 +445,7 @@ export function AdvancedDashboard() {
                                 </div>
                                 <button
                                     onClick={() => navigate('/dashboard/analytics?tab=trades&sub=completed')}
-                                    className="flex items-center gap-1 text-xs text-link hover:text-link/80 transition-colors"
+                                    className="flex items-center gap-1 text-xs text-link hover:underline transition-colors"
                                 >
                                     View Full History <ArrowUpRight className="w-3 h-3" />
                                 </button>
@@ -526,7 +526,7 @@ export function AdvancedDashboard() {
                                                     <div className="flex flex-col items-center gap-2">
                                                         <CheckCircle2 className="w-8 h-8 text-muted-foreground/30" />
                                                         <p className="text-sm text-muted-foreground">No closed trades yet</p>
-                                                        <p className="text-xs text-muted-foreground/70">Completed positions will appear here once your bot closes trades.</p>
+                                                        <p className="text-xs text-muted-foreground">Completed positions will appear here once your bot closes trades.</p>
                                                         <button
                                                             onClick={() => navigate('/dashboard/analytics?tab=trades&sub=completed')}
                                                             className="mt-2 px-4 py-1.5 text-xs text-link border border-primary/20 rounded-lg hover:bg-primary/10 transition-colors"
@@ -649,7 +649,7 @@ export function AdvancedDashboard() {
                                             {(reconciliation.metadata?.warnings?.length ?? 0) > 0 && (
                                                 <div className="pt-2 border-t border-border/60 space-y-1">
                                                     {reconciliation.metadata.warnings.map((w, i) => (
-                                                        <div key={i} className="text-xs text-caution/90 flex items-start gap-2">
+                                                        <div key={i} className="text-xs text-caution flex items-start gap-2">
                                                             <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
                                                             <span>{w}</span>
                                                         </div>

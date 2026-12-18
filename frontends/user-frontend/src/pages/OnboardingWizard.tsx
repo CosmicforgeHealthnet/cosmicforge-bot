@@ -2,7 +2,7 @@ import {isAxiosError} from "axios";
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useReducedMotion, motion, AnimatePresence } from 'framer-motion';
 import { onboardingApi } from '../api/onboarding';
 import { deploymentPrefillPath } from '../lib/deployment';
 
@@ -15,6 +15,7 @@ import { CapitalAllocationStep } from '../components/onboarding/CapitalAllocatio
 import { SummaryStep } from '../components/onboarding/SummaryStep';
 
 export default function OnboardingWizard() {
+    const reduceMotion = useReducedMotion();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [completing,setCompleting]=useState(false);
@@ -159,9 +160,9 @@ export default function OnboardingWizard() {
                     <AnimatePresence mode="wait">
                         <motion.div
                             key={currentStep}
-                            initial={{ opacity: 0, x: 20, filter: 'blur(10px)' }}
+                            initial={reduceMotion ? false : { opacity: 0, x: 20, filter: 'blur(10px)' }}
                             animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                            exit={{ opacity: 0, x: -20, filter: 'blur(10px)' }}
+                            exit={reduceMotion ? undefined : { opacity: 0, x: -20, filter: 'blur(10px)' }}
                             transition={{ duration: 0.4, ease: "easeOut" }}
                         >
                             {renderStep()}

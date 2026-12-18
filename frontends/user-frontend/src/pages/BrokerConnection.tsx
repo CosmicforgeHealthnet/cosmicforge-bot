@@ -3,7 +3,7 @@ import type {BrokerAccount} from "@/api/client";
 import {ask} from "@/components/UI/feedback";
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { useReducedMotion, motion, AnimatePresence } from "framer-motion";
 import {
     Shield, Zap, Search, ChevronRight, Check, AlertTriangle, RefreshCw,
     Trash2, Globe, Clock, Lock, X, Building2, ShieldCheck,
@@ -55,6 +55,7 @@ function CapitalSummary({ accountId }: { accountId: string }) {
 
 // --- Types ---
 export default function BrokerConnection() {
+    const reduceMotion = useReducedMotion();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
 
@@ -438,7 +439,7 @@ export default function BrokerConnection() {
                         <div className="grid grid-cols-1 gap-4">
                             {accountsQuery.data?.accounts.map((account: BrokerAccount) => (
                                 <motion.div
-                                    initial={{ opacity: 0, y: 10 }}
+                                    initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     key={account.id}
                                     className="group bg-card hover:bg-accent/5 border border-border/50 rounded-2xl p-5 flex flex-col md:flex-row md:flex-wrap items-center justify-between gap-6 hover:shadow-lg hover:border-primary/20 transition-all cursor-default"
@@ -532,9 +533,9 @@ export default function BrokerConnection() {
                                             <AnimatePresence>
                                                 {activeMenuId === account.id && (
                                                     <motion.div
-                                                        initial={{ opacity: 0, scale: 0.95, y: 5 }}
+                                                        initial={reduceMotion ? false : { opacity: 0, scale: 0.95, y: 5 }}
                                                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                                                        exit={{ opacity: 0, scale: 0.95, y: 5 }}
+                                                        exit={reduceMotion ? undefined : { opacity: 0, scale: 0.95, y: 5 }}
                                                         className="absolute right-0 mt-2 w-52 bg-card border border-border rounded-xl shadow-xl z-20 overflow-hidden"
                                                     >
                                                         <button
@@ -583,9 +584,9 @@ export default function BrokerConnection() {
             return (
                 <motion.div
                     key="selection"
-                    initial={{ opacity: 0, x: 20 }}
+                    initial={reduceMotion ? false : { opacity: 0, x: 20 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -20 }}
+                    exit={reduceMotion ? undefined : { opacity: 0, x: -20 }}
                     className="space-y-6"
                 >
                     {/* Market Toggle */}
@@ -702,9 +703,9 @@ export default function BrokerConnection() {
             return (
                 <motion.div
                     key="pairing"
-                    initial={{ opacity: 0, x: 20 }}
+                    initial={reduceMotion ? false : { opacity: 0, x: 20 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -20 }}
+                    exit={reduceMotion ? undefined : { opacity: 0, x: -20 }}
                     className="space-y-6"
                 >
                     <div className="flex items-center gap-4 pb-6 border-b border-border/40">
@@ -826,9 +827,9 @@ export default function BrokerConnection() {
                 return (
                     <motion.div
                         key="ibkr-connect"
-                        initial={{ opacity: 0, x: 20 }}
+                        initial={reduceMotion ? false : { opacity: 0, x: 20 }}
                         animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -20 }}
+                        exit={reduceMotion ? undefined : { opacity: 0, x: -20 }}
                         className="space-y-6"
                     >
                         <div className="flex items-center gap-4 pb-6 border-b border-border/40">
@@ -975,9 +976,9 @@ export default function BrokerConnection() {
             return (
                 <motion.div
                     key="input"
-                    initial={{ opacity: 0, x: 20 }}
+                    initial={reduceMotion ? false : { opacity: 0, x: 20 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -20 }}
+                    exit={reduceMotion ? undefined : { opacity: 0, x: -20 }}
                     className="space-y-6"
                 >
                     <div className="flex items-center gap-4 pb-6 border-b border-border/40">
@@ -1002,7 +1003,7 @@ export default function BrokerConnection() {
                     {selectedBroker.signup_url && (
                         <div className="bg-blue-500/5 border border-blue-500/10 rounded-xl p-4 flex gap-3 text-sm">
                             <AlertCircle className="w-5 h-5 text-link shrink-0" />
-                            <div className="text-link/80">
+                            <div className="text-link">
                                 Don't have a <b>{selectedBroker.name}</b> account yet?{' '}
                                 <a href={selectedBroker.signup_url} target="_blank" rel="noopener noreferrer" className="font-bold hover:underline">
                                     Sign up here &rarr;
@@ -1156,9 +1157,9 @@ export default function BrokerConnection() {
             return (
                 <motion.div
                     key="permissions"
-                    initial={{ opacity: 0, x: 20 }}
+                    initial={reduceMotion ? false : { opacity: 0, x: 20 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -20 }}
+                    exit={reduceMotion ? undefined : { opacity: 0, x: -20 }}
                     className="space-y-8"
                 >
                     <div className="text-center space-y-2">
@@ -1202,7 +1203,7 @@ export default function BrokerConnection() {
             return (
                 <motion.div
                     key="success"
-                    initial={{ opacity: 0, scale: 0.95 }}
+                    initial={reduceMotion ? false : { opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     className="text-center py-8 space-y-6"
                 >
@@ -1236,7 +1237,7 @@ export default function BrokerConnection() {
         <div className="min-h-[80vh] flex flex-col items-center justify-center p-6">
             {overlays}
             <motion.div
-                initial={{ opacity: 0, y: 20 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="w-full max-w-2xl"
             >
@@ -1263,7 +1264,7 @@ export default function BrokerConnection() {
                     <div className="h-1 bg-muted w-full absolute top-0 left-0">
                         <motion.div
                             className="h-full bg-gradient-to-r from-primary to-blue-500"
-                            initial={{ width: "25%" }}
+                            initial={reduceMotion ? false : { width: "25%" }}
                             animate={{ width: step === 'selection' ? "33%" : step === 'input' ? "66%" : step === 'permissions' ? "90%" : "100%" }}
                         />
                     </div>

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { useReducedMotion, motion } from "framer-motion";
 import { Shield, ShieldCheck, ArrowRight } from "lucide-react";
 import { TwoFASetup } from "@/components/Auth/TwoFA";
 
 export default function Setup2FA() {
+    const reduceMotion = useReducedMotion();
     const navigate = useNavigate();
     // "setup" hands over to TwoFASetup, which asks the backend for a real
     // secret (POST /auth/2fa/setup) and only completes once the backend has
@@ -29,7 +30,7 @@ export default function Setup2FA() {
 
                         {step === "intro" && (
                             <motion.div
-                                initial={{ opacity: 0, y: 10 }}
+                                initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 className="space-y-6"
                             >
@@ -51,7 +52,7 @@ export default function Setup2FA() {
 
                         {step === "setup" && (
                             <motion.div
-                                initial={{ opacity: 0, x: 20 }}
+                                initial={reduceMotion ? false : { opacity: 0, x: 20 }}
                                 animate={{ opacity: 1, x: 0 }}
                                 className="space-y-6"
                             >

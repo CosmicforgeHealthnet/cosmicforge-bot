@@ -1,7 +1,7 @@
 
 import {notify} from "@/components/UI/feedback";
 import React, { useState } from 'react';
-import { motion } from 'framer-motion'; // Assuming framer-motion is used
+import { useReducedMotion, motion } from 'framer-motion'; // Assuming framer-motion is used
 import { useSearchParams } from 'react-router-dom';
 import { useAnalyticsStream } from '@/hooks/useAnalyticsStream'; // Keep streaming hook
 import { api } from '@/api/client';
@@ -21,6 +21,7 @@ const VALID_TABS = ['overview', 'trades', 'benchmarks', 'tax','reports'] as cons
 type AnalyticsTab = typeof VALID_TABS[number];
 
 export default function Analytics() {
+    const reduceMotion = useReducedMotion();
     const [searchParams,setParams] = useSearchParams();
     const tabParam = searchParams.get('tab');
     const initialTab: AnalyticsTab = VALID_TABS.includes(tabParam as AnalyticsTab)
@@ -60,7 +61,7 @@ export default function Analytics() {
 
     return (
         <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={reduceMotion ? false : { opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
             className="max-w-[1600px] mx-auto space-y-8"

@@ -73,7 +73,7 @@ def run(width):
                 if width in [390,1440]:
                     page.screenshot(path=out/(theme+str(width)+path.replace("/","_").replace("?","_")+".png"))
                 issues=[]
-                if width==390:
+                if width in [390,1440]:
                     issues=violations(page)
                     if issues:
                         failures.append([theme,path,issues])

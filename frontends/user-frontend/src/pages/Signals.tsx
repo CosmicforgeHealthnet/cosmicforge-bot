@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { motion } from "framer-motion";
+import { useReducedMotion, motion } from "framer-motion";
 import { AlertTriangle, BarChart3, Clock3, LockKeyhole, RadioTower, ShieldCheck, Sparkles, Trophy } from "lucide-react";
 import {
   getActiveSignals,
@@ -117,6 +117,7 @@ function renderSignals(
 }
 
 export default function Signals() {
+    const reduceMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<SignalTab>("active");
   const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -256,7 +257,7 @@ export default function Signals() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45 }}
       className="mx-auto max-w-[1600px] space-y-8"

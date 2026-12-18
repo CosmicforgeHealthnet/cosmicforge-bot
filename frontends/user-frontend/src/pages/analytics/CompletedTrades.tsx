@@ -205,7 +205,7 @@ function FillIdList({ ids }: { ids: string[]; label: string }) {
             {shouldCollapse && (
                 <button
                     onClick={() => setExpanded(!expanded)}
-                    className="flex items-center gap-1 text-xs text-link hover:text-link/80 transition-colors mt-0.5"
+                    className="flex items-center gap-1 text-xs text-link hover:underline transition-colors mt-0.5"
                 >
                     {expanded
                         ? <><ChevronUp className="w-3 h-3" /> Show less</>
@@ -299,7 +299,7 @@ function PositionDrawer({ position, onClose }: {
                     </div>
                     <div className="flex items-center gap-2">
                         {isUnlinkedCloseFill && (
-                            <span className="text-[11px] px-2 py-1 rounded-full border border-yellow-500/30 bg-yellow-500/10 text-caution/90 font-medium">
+                            <span className="text-[11px] px-2 py-1 rounded-full border border-yellow-500/30 bg-yellow-500/10 text-caution font-medium">
                                 Unlinked close fill
                             </span>
                         )}
@@ -721,11 +721,11 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
                                             <div className="flex flex-col items-center justify-center py-16 gap-3">
                                                 <TrendingUp className="w-10 h-10 text-muted-foreground/30" />
                                                 <p className="font-medium text-muted-foreground">No completed trades found</p>
-                                                <p className="text-sm text-muted-foreground/70">
+                                                <p className="text-sm text-muted-foreground">
                                                     {activeFilterCount > 0 ? 'Try adjusting your filters.' : 'Closed positions will appear here once trades complete.'}
                                                 </p>
                                                 {activeFilterCount > 0 && (
-                                                    <button onClick={handleReset} className="text-sm text-link hover:text-link/80 transition-colors">
+                                                    <button onClick={handleReset} className="text-sm text-link hover:underline transition-colors">
                                                         Clear all filters
                                                     </button>
                                                 )}
@@ -802,7 +802,7 @@ export function CompletedTrades({ timeframe }: { timeframe: string }) {
                     if (!noPos || noPos <= 0) return null;
                     return (
                         <div className="flex items-start gap-2 px-4 py-2 border-t border-border bg-muted/10 text-xs text-muted-foreground">
-                            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-caution/90" />
+                            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-caution" />
                             <div className="leading-snug">
                                 <div className="font-medium text-foreground/90">Unlinked close fills detected</div>
                                 <div>

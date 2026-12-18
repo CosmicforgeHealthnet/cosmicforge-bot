@@ -147,12 +147,12 @@ export function CapitalAllocationStep({ onNext, isLoading, defaultValue, riskPro
                             }
                         </p>
                         {type === 'percent_balance' && globalCapital && (
-                            <p className="text-link/70 text-xs">
+                            <p className="text-link text-xs">
                                 Based on your budget of ${globalCapital}, initial trades would be ~<span className="text-foreground font-mono font-bold">${((parseFloat(amount) / 100) * parseFloat(globalCapital)).toFixed(2)}</span>.
                             </p>
                         )}
                         {type === 'fixed_amount' && globalCapital && (
-                            <p className="text-link/70 text-xs">
+                            <p className="text-link text-xs">
                                 With a budget of ${globalCapital}, you can open approx <span className="text-foreground font-mono font-bold">{Math.floor(parseFloat(globalCapital) / (parseFloat(amount) || 1))}</span> concurrent trades.
                             </p>
                         )}

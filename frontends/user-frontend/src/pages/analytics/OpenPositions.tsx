@@ -305,7 +305,7 @@ export function OpenPositions({ timeframe }: { timeframe: string }) {
                                             <div className="flex flex-col items-center justify-center py-16 gap-3">
                                                 <Clock className="w-10 h-10 text-muted-foreground/30" />
                                                 <p className="font-medium text-muted-foreground">No open positions</p>
-                                                <p className="text-sm text-muted-foreground/70">Active positions will appear here.</p>
+                                                <p className="text-sm text-muted-foreground">Active positions will appear here.</p>
                                             </div>
                                         </td>
                                     </tr>

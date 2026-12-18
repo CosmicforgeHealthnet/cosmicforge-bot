@@ -59,12 +59,12 @@ export function SummaryStep({ onComplete, isLoading, onboardingState }: SummaryS
                                         blocker === 'KYC_REQUIRED' ? 'Complete Identity Verification' : blocker}
                                 </span>
                                 {blocker === 'NO_BROKER' && (
-                                    <Link to="/dashboard/brokers"className="text-link hover:text-link text-xs flex items-center gap-1">
+                                    <Link to="/dashboard/brokers"className="text-link hover:underline text-xs flex items-center gap-1">
                                         Connect <ExternalLink className="w-3 h-3" />
                                     </Link>
                                 )}
                                 {blocker === 'KYC_REQUIRED' && (
-                                    <Link to="/dashboard/kyc"className="text-link hover:text-link text-xs flex items-center gap-1">
+                                    <Link to="/dashboard/kyc"className="text-link hover:underline text-xs flex items-center gap-1">
                                         Verify <ExternalLink className="w-3 h-3" />
                                     </Link>
                                 )}

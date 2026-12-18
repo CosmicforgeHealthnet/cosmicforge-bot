@@ -175,7 +175,7 @@ export function CatiBotPanel({ botId,tab="overview" }: { botId: string;tab?:stri
                                 </div>
                                 <PositionLevels position={p}/>
                                 {p.protection?.description && protection.tone !== "ok" && (
-                                    <div className="text-xs text-caution/80 mt-2">{p.protection.description}</div>
+                                    <div className="text-xs text-caution mt-2">{p.protection.description}</div>
                                 )}
                             </div>
                         );

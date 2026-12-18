@@ -1,7 +1,7 @@
 
 import {useRef,useEffect,type ReactNode } from "react";
 import { AlertTriangle, X } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useReducedMotion, motion, AnimatePresence } from "framer-motion";
 
 interface ConfirmationDialogProps {
     isOpen: boolean;
@@ -33,6 +33,7 @@ export const ConfirmationDialog = ({
     confirmDisabled = false
 }: ConfirmationDialogProps) => {
     const dialog = useRef<HTMLDialogElement>(null);
+    const reduceMotion = useReducedMotion();
     useEffect(() => {
         const element = dialog.current;
         if (isOpen) element?.showModal();
@@ -67,9 +68,9 @@ export const ConfirmationDialog = ({
         <AnimatePresence>
             <dialog ref={dialog} aria-label={title} onCancel={event=>{event.preventDefault();if(!isLoading)onClose()}} className="m-auto bg-transparent text-foreground max-w-[94vw]">
                 <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
+                    initial={reduceMotion ? false : { opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.9 }}
+                    exit={reduceMotion ? undefined : { opacity: 0, scale: 0.9 }}
 
                     className="bg-card w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border border-border shadow-2xl relative"
                 >

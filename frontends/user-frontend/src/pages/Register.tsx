@@ -140,13 +140,13 @@ export default function Register() {
                             <span className="text-gray-300">Paper and demo trading before real money</span>
                         </div>
                     </div>
-                    <p className="text-sm text-gray-400">
+                    <p className="text-sm text-gray-300">
                         Trading leveraged products carries a high risk of loss. Past or simulated performance
                         does not indicate future results. Nothing here is financial advice.
                     </p>
                 </div>
 
-                <div className="relative z-10 text-gray-500 text-sm">
+                <div className="relative z-10 text-gray-300 text-sm">
                     © 2026 CF TradeX
                 </div>
             </div>

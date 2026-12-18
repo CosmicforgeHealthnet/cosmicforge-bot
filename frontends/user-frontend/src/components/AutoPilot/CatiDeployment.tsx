@@ -64,9 +64,9 @@ function BlockerList({ blockers }: { blockers: Blocker[] }) {
                     <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
                     <div>
                         <div>{b.message || b.code}</div>
-                        {b.action && <div className="text-loss/70 text-xs mt-1">{b.action}</div>}
+                        {b.action && <div className="text-loss text-xs mt-1">{b.action}</div>}
                         {typeof b.minimum_deployable_budget === "string" && (
-                            <div className="text-loss/70 text-xs mt-1">Minimum budget for this level: {formatUsdt(b.minimum_deployable_budget)}</div>
+                            <div className="text-loss text-xs mt-1">Minimum budget for this level: {formatUsdt(b.minimum_deployable_budget)}</div>
                         )}
                         <div className="text-loss/40 text-[10px] mt-1 font-mono">{b.code}</div>
                     </div>

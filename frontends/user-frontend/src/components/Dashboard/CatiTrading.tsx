@@ -324,7 +324,7 @@ function ExperimentalDemoNotice({ demo }: { demo: ExperimentalDemo | null | unde
         A time-limited demo authorization lets this strategy place orders on this demo account only. The strategy is not
         certified, and this authorization gives it no authority to trade real money.
       </p>
-      <p className="mt-1 text-xs text-link/80">
+      <p className="mt-1 text-xs text-link">
         {demo.max_entry_notional_usdt != null && <>Maximum entry size {num(demo.max_entry_notional_usdt)} USDT. </>}
         {demo.expires_at != null && <>Expires {formatInstant(demo.expires_at)}. </>}
         {demo.granted_by && <>Granted by {demo.granted_by}. </>}

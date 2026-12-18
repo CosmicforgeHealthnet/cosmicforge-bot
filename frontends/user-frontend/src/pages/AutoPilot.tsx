@@ -264,7 +264,7 @@ export default function AutoPilot() {
                     </button>
                 </div>
                 {marketType === "forex" && (
-                    <p role="note" className="text-xs text-caution/80">
+                    <p role="note" className="text-xs text-caution">
                         Forex uses a separate broker workflow. Only instruments confirmed by your broker appear here. Currently, traditional markets are not available on the CATI path.
                     </p>
                 )}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertCircle, ArrowRight, CheckCircle, Clock, Loader2 } from "lucide-react";
-import { motion } from "framer-motion";
+import { useReducedMotion, motion } from "framer-motion";
 import { api } from "@/api/client";
 import { hasSessionHint } from "@/api/http";
 
@@ -25,6 +25,7 @@ export default function PaymentSuccess() {
     return <PaymentCheck key={sessionId} sessionId={sessionId}/>;
 }
 function PaymentCheck({sessionId}:{sessionId:string|null}) {
+    const reduceMotion = useReducedMotion();
     const [phase,setPhase]=useState<Phase>(()=>!sessionId?"missing":!hasSessionHint()?"unauthenticated":"checking");
     const [round,setRound]=useState(0);
     useEffect(()=>{
@@ -106,7 +107,7 @@ function PaymentCheck({sessionId}:{sessionId:string|null}) {
     return (
         <div className="min-h-screen flex items-center justify-center bg-background p-4">
             <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 className="max-w-md w-full bg-card border border-border rounded-2xl p-8 text-center shadow-2xl"
             >
