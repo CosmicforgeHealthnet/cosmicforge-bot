@@ -26,7 +26,7 @@ services:
     cap_drop: [ALL]
     healthcheck: {disable: true}
   bot-trading:
-    cpus: 2.5
+    cpus: 2.0
     mem_limit: 6g
     pids_limit: 512
     environment: *vps-env

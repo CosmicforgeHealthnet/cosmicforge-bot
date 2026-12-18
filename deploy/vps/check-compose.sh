@@ -22,7 +22,7 @@ assert set(services) == {"postgres", "migrate", "bot-api", "bot-trading", "user-
                          "admin-backend", "healthcheck", "ops-tick"}
 for name, spec in services.items():
     if name != "postgres":
-        assert float(spec["cpus"]) > 0 and spec["mem_limit"] and spec["pids_limit"] > 0
+        assert 0 < float(spec["cpus"]) <= 2 and spec["mem_limit"] and spec["pids_limit"] > 0
     assert spec["restart"] == ("no" if name == "migrate" else "unless-stopped")
 assert services["bot-api"]["deploy"]["replicas"] == 2
 assert services["bot-trading"]["deploy"]["replicas"] == 1
