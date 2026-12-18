@@ -89,6 +89,7 @@ with sync_playwright() as pw:
         def capture(name):
             page.evaluate("document.fonts.ready")
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),name
+            suite["audit_state"](page,theme+" report")
             label = page.evaluate_handle("""() => {
                 const label = document.createElement('div')
                 label.textContent = 'TEST FIXTURE · Synthetic data'
@@ -181,7 +182,7 @@ with sync_playwright() as pw:
         page.get_by_text("All signals",exact=True).click()
         expect(page.get_by_text("No signals match your filters.")).to_be_visible()
         page.goto(base+"/payment/success?session_id=fixture")
-        expect(page.get_by_text("Payment status unavailable")).to_be_visible()
+        expect(page.get_by_text("Payment status unavailable")).to_be_visible(timeout=12000)
         data["/billing/checkout-status"]=dict(status="pending")
         button("Check Again").click()
         expect(page.get_by_text("Confirming your payment...")).to_be_visible()

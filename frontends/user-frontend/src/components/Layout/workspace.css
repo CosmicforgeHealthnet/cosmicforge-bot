@@ -77,7 +77,7 @@ aside.rail {
 }
 .rail nav a.active {
   background: color-mix(in srgb, var(--cf-link) 10%, var(--cf-canvas));
-  color: var(--cf-link);
+  color: var(--workspace-link);
   font-weight: bold;
   box-shadow: inset 3px 0 #2563eb;
 }

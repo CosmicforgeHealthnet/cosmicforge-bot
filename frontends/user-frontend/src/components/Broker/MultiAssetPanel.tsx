@@ -13,6 +13,8 @@ import {
 import { api, ReasonedApiError } from "../../api/client";
 import {
   autoRoutingEnabled,
+  ROUTING_LISTS,
+  routingChanges,
   automationSummary,
   familyRows,
   instrumentBadges,
@@ -51,7 +53,7 @@ function Reason({ reason }: { reason: ReasonView }) {
   return (
     <span className="text-xs text-muted-foreground">
       {reason.text}{" "}
-      <code className="ml-1 text-[10px] opacity-70">{reason.code}</code>
+      <code className="ml-1 text-xs break-all">{reason.code}</code>
     </span>
   );
 }
@@ -63,6 +65,7 @@ function errorReason(err: unknown): ReasonView {
 }
 
 const POLICY_FIELDS: { key: string; label: string }[] = [
+  { key: "min_free_margin", label: "Minimum free margin" },
   { key: "min_funding_balance", label: "Source reserve (funding wallet)" },
   { key: "min_derivatives_reserve", label: "Source reserve (trading wallet)" },
   { key: "max_transfer_amount", label: "Maximum transfer amount" },
@@ -105,11 +108,12 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
     retry: false,
     queryFn: () => api.getTransferCapabilities(accountId),
   });
+  const [walletAsset, setWalletAsset] = useState("USDT");
   const wallets = useQuery({
-    queryKey: ["wallets", accountId],
+    queryKey: ["wallets", accountId, walletAsset],
     enabled: open,
     retry: false,
-    queryFn: () => api.getWallets(accountId),
+    queryFn: () => api.getWallets(accountId, walletAsset),
   });
   const refresh = async () => {
     await Promise.all(
@@ -131,7 +135,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
       qc.invalidateQueries({ queryKey: ["broker-market-status", accountId] }),
   });
 
-  const [draft, setDraft] = useState<Record<string,unknown>>({});
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [authorize, setAuthorize] = useState(false);
   const [planInput, setPlanInput] = useState({
     asset: "USDT",
@@ -140,18 +144,18 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
     destination_wallet: "",
   });
   const plan = useMutation({
-    mutationFn: (body: Record<string,unknown>) =>
+    mutationFn: (body: Record<string, unknown>) =>
       api.planCapitalTransfer(accountId, body),
   });
   const saveSettings = useMutation({
-    mutationFn: (values: Record<string,unknown>) =>
+    mutationFn: (values: Record<string, unknown>) =>
       api.updateTransferSettings(accountId, values),
     onSuccess: () => {
-      setDraft({});
-      setAuthorize(false);
       plan.reset();
-      refresh();
-      qc.invalidateQueries({
+      void refresh();
+      setAuthorize(false);
+      setDraft({});
+      return qc.invalidateQueries({
         queryKey: ["broker-transfer-settings", accountId],
       });
     },
@@ -161,14 +165,15 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
     // the user's explicit approval: THIS plan instance is the idempotency key, so repeated clicks on the same
     // displayed plan can never submit a second transfer (a later, fresh plan is a new intent)
     mutationFn: (p: import("@/api/contracts").BrokerReads["plan"]) => {
-      if(!p.route)throw new Error("Missing transfer route");
+      if (!p.route) throw new Error("Missing transfer route");
       return api.createInternalTransfer(accountId, {
         asset: p.asset,
         amount: p.amount,
         source_wallet: p.route.source_wallet,
         destination_wallet: p.route.destination_wallet,
         idempotency_key: `${p.plan_id}-${p.observed_at_ms}`,
-      });},
+      });
+    },
     onSuccess: refresh,
   });
 
@@ -193,10 +198,15 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
   };
   const s = status.data;
   const cfg = settings.data || {};
-  const pendingPolicy: Record<string,unknown> = {
-    ...draft,
-    ...(authorize ? { authorize_automated_reallocation: true } : {}),
-  };
+  const pendingPolicy = routingChanges(draft, authorize);
+  const changes = Object.entries(pendingPolicy).map(
+    ([key, value]) =>
+      key.split("_").join(" ") +
+      " = " +
+      (Array.isArray(value)
+        ? value.join(", ") || "none permitted"
+        : String(value)),
+  );
   const policyErrors = validateRoutingPolicy(pendingPolicy);
   const topo = s ? topologyLabel(s.topology) : null;
   const planResult = plan.data ? routeRequirement(plan.data) : null;
@@ -204,6 +214,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
   return (
     <div className="w-full mt-4 border-t border-border/50 pt-3">
       <button
+        aria-expanded={open}
         onClick={() => setOpen(!open)}
         className="text-sm font-semibold flex items-center gap-2 hover:text-link"
       >
@@ -230,6 +241,8 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                 Sync instruments
               </button>
             </div>
+            {sync.isError && <p role="alert">Instrument sync failed. Retry when connected.</p>}
+            {sync.isSuccess && sync.data?.status !== "THROTTLED" && <p role="status">Sync request returned. Check market availability below.</p>}
             {sync.data?.status === "THROTTLED" && (
               <Reason reason={reasonView(sync.data.reason)} />
             )}
@@ -340,12 +353,14 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                     >
                       {f.label}
                       <input
-                        className="bg-muted/40 rounded px-2 py-1"
-                        defaultValue={String(cfg[f.key] ?? "")}
+                        className="min-w-0 w-full bg-muted/40 rounded px-2 py-1"
+                        disabled={saveSettings.isPending}
+                        inputMode="decimal"
+                        value={String(draft[f.key] ?? cfg[f.key] ?? "")}
                         onChange={(e) =>
                           setDraft({
                             ...draft,
-                            [f.key]: e.target.value || null,
+                            [f.key]: e.target.value,
                           })
                         }
                       />
@@ -355,11 +370,53 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                     </label>
                   ))}
                 </div>
+                <div className="space-y-2 mt-3 text-xs">
+                  <p>
+                    Separate entries with commas. Enter routes as
+                    SOURCE-&gt;DESTINATION. Clearing a list blocks all entries
+                    in that list. Discard edits to retain the saved policy.
+                  </p>
+                  {Object.entries(ROUTING_LISTS).map(([key, title]) => {
+                    const list = cfg[key];
+                    return (
+                      <label key={key} className="block">
+                        {title}
+                        <input
+                          disabled={saveSettings.isPending}
+                          className="block w-full min-w-0 rounded bg-muted/40 p-2"
+                          placeholder={
+                            Array.isArray(list)
+                              ? "None permitted"
+                              : "No additional restriction"
+                          }
+                          value={String(
+                            draft[key] ??
+                              (Array.isArray(list) ? list.join(", ") : ""),
+                          )}
+                          onChange={(event) =>
+                            setDraft({ ...draft, [key]: event.target.value })
+                          }
+                        />
+                        {policyErrors[key] && (
+                          <span role="alert" className="text-loss">
+                            {policyErrors[key]}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
                 <div className="flex flex-wrap items-center gap-3 mt-2 text-xs">
                   <label className="flex items-center gap-1">
                     <input
+                      disabled={saveSettings.isPending}
                       type="checkbox"
-                      checked={authorize}
+                      checked={
+                        draft.mode === undefined
+                          ? cfg.mode === "AUTOMATED_INTERNAL_REALLOCATION" &&
+                            !!cfg.auto_rebalance_enabled
+                          : authorize
+                      }
                       onChange={(e) => {
                         setAuthorize(e.target.checked);
                         setDraft({
@@ -377,7 +434,10 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                   <label className="flex items-center gap-1">
                     <input
                       type="checkbox"
-                      defaultChecked={!!cfg.emergency_disabled}
+                      disabled={saveSettings.isPending}
+                      checked={Boolean(
+                        draft.emergency_disabled ?? cfg.emergency_disabled,
+                      )}
                       onChange={(e) =>
                         setDraft({
                           ...draft,
@@ -389,6 +449,8 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                   </label>
                   <button
                     disabled={
+                      !changes.length ||
+                      settings.isFetching ||
                       Object.keys(policyErrors).length > 0 ||
                       saveSettings.isPending
                     }
@@ -397,7 +459,8 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                         await ask(
                           "Apply this capital routing policy to account ending " +
                             accountId.slice(-6) +
-                            "? Automated reallocation can move funds between wallets.",
+                            "? Automated reallocation can move funds between wallets. " +
+                            changes.join(" · "),
                           "Apply policy",
                         )
                       ) {
@@ -409,6 +472,22 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                   >
                     Save policy
                   </button>
+                  {changes.length > 0 && (
+                    <button
+                      className="underline"
+                      disabled={saveSettings.isPending}
+                      onClick={() => {
+                        setDraft({});
+                        setAuthorize(false);
+                        saveSettings.reset();
+                      }}
+                    >
+                      Discard edits
+                    </button>
+                  )}
+                  {saveSettings.isSuccess && !changes.length && (
+                    <span role="status">Policy saved</span>
+                  )}
                   {saveSettings.isError && (
                     <Reason reason={errorReason(saveSettings.error)} />
                   )}
@@ -432,13 +511,33 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                     : "Internal transfers restricted"}{" "}
               · {capabilities.data?.environment ?? "Environment unknown"}
             </p>
+            <button
+              type="button"
+              className="underline text-link my-2"
+              disabled={
+                wallets.isFetching ||
+                !planInput.asset.trim() ||
+                planInput.asset.includes(",")
+              }
+              onClick={() => {
+                const next = planInput.asset.trim().toUpperCase();
+                if (next === walletAsset) void wallets.refetch();
+                else setWalletAsset(next);
+              }}
+            >
+              Check wallet balances for{" "}
+              {planInput.asset.trim().toUpperCase() || "selected asset"}
+            </button>
+            {wallets.isPending && (
+              <p role="status">Checking wallet balances…</p>
+            )}
             {wallets.isError ? (
               <p>Wallet balances unavailable</p>
             ) : (
               wallets.data?.wallets.map((w) => (
                 <p key={w.native_type}>
                   {w.native_type} · transferable{" "}
-                  {w.balances.USDT?.transferable ?? "—"} USDT
+                  {w.balances[walletAsset]?.transferable ?? "—"} {walletAsset}
                 </p>
               ))
             )}
@@ -459,7 +558,7 @@ export default function MultiAssetPanel({ accountId }: { accountId: string }) {
                   disabled={plan.isPending || execute.isPending}
                   key={k}
                   placeholder={k}
-                  className="bg-muted/40 rounded px-2 py-1"
+                  className="min-w-0 w-full bg-muted/40 rounded px-2 py-1"
                   value={planInput[k]}
                   onChange={(e) => {
                     plan.reset();

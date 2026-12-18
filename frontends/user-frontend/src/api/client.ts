@@ -1391,8 +1391,8 @@ export const api = {
         if(response.id!==id || response.broker_account_id!==account)throw new Error("Transfer mismatch");
         return response.events.map(({event_type,created_at,to_status}:{event_type:string;created_at:string;to_status:string})=>({event_type,created_at,to_status})) as {event_type:string;created_at:string;to_status:string}[];
     },
-    getWallets: async (accountId:string):Promise<{wallets:{native_type:string;balances:Record<string,{transferable:string|null}>}[];reason_code?:string}> =>
-        brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/wallets`),
+    getWallets: async (accountId:string, asset="USDT"):Promise<{wallets:{native_type:string;balances:Record<string,{transferable:string|null}>}[];reason_code?:string}> =>
+        brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/wallets?assets=${encodeURIComponent(asset)}`),
     reconcileTransfers: async (accountId:string):Promise<unknown> =>
         brokerJson(`/api/v1/brokers/${encodeURIComponent(accountId)}/internal-transfers/reconcile`,{method:"POST",body:"{}"}),
     getTransferSettings: async (accountId: string): Promise<BrokerReads["policy"]> =>

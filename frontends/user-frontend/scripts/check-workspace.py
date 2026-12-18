@@ -2,11 +2,9 @@
 import os
 import sys
 from pathlib import Path
-from playwright.sync_api import sync_playwright
 
 base = "http://127.0.0.1:3000"
 out = Path(os.environ.get("REVIEW_DIR", "review")) / "after"
-out.mkdir(exist_ok=True, parents=True)
 routes = """
 / /features /how-it-works /markets /brokers/binance /technology /risk-management /track-record
 /pricing /resources /guides/paper-trading /faq /about /status /risk-disclosure /terms /privacy
@@ -41,7 +39,20 @@ def mock(route):
             return route.fulfill(json=data)
     route.fulfill(status=503,json={"detail":"Unavailable in isolated review"})
 
+def violations(page):
+    page.add_script_tag(path=os.environ["AXE_PATH"])
+    issues=page.evaluate("""async()=> (await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}})).violations.map(v=>[v.id,v.nodes.slice(0,4).map(n=>n.target[0])])""")
+    return issues
+
+def audit_state(page, label):
+    if os.getenv("AXE_PATH"):
+        issues=violations(page)
+        print("axe",label,issues,flush=True)
+        assert not issues,(label,issues)
+
 def run(width):
+    from playwright.sync_api import sync_playwright
+    out.mkdir(exist_ok=True, parents=True)
     failures=[]
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM","/usr/bin/chromium"))
@@ -63,8 +74,7 @@ def run(width):
                     page.screenshot(path=out/(theme+str(width)+path.replace("/","_").replace("?","_")+".png"))
                 issues=[]
                 if width==390:
-                    page.add_script_tag(path=os.environ["AXE_PATH"])
-                    issues=page.evaluate("""async()=> (await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}})).violations.map(v=>[v.id,v.nodes.slice(0,4).map(n=>n.target[0])])""")
+                    issues=violations(page)
                     if issues:
                         failures.append([theme,path,issues])
                 print(theme,width,path,overflow,body[:26].replace("\n"," "),issues,flush=True)

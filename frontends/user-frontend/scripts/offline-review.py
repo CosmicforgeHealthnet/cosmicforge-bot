@@ -10,6 +10,8 @@ PRIVATE = {"dashboard", "login", "register", "verify-email", "forgot-password", 
 
 
 class Review(BaseHTTPRequestHandler):
+    banner = b'<div style="background:#17284b;color:white;padding:6px;text-align:center">Offline review &middot; No account access or trading. Do not enter personal data.</div>'
+
     def log_message(self, *_):
         pass
 
@@ -34,7 +36,7 @@ class Review(BaseHTTPRequestHandler):
             target, status = ROOT / "404.html", 404
         content = target.read_bytes()
         if target.suffix == ".html":
-            content = content.replace(b"<body>", b'<body><div style="background:#17284b;color:white;padding:6px;text-align:center">Offline review &middot; No account access or trading. Do not enter personal data.</div>')
+            content = content.replace(b"<body>", b"<body>" + self.banner)
         self.send_response(status)
         self.send_header("Content-Type", mimetypes.guess_type(target.name)[0] or "application/octet-stream")
         self.send_header("Content-Security-Policy", "connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data:; script-src 'self' 'unsafe-inline'")

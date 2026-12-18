@@ -56,6 +56,7 @@ with sync_playwright() as pw:
         def capture(name):
             page.evaluate("document.fonts.ready")
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),name
+            suite["audit_state"](page,theme+" download view")
             label = page.evaluate_handle("""() => {
                 const label = document.createElement('div')
                 label.textContent = 'TEST FIXTURE · Synthetic data'
@@ -129,6 +130,7 @@ with sync_playwright() as pw:
         bell=button("Notifications").first
         bell.click()
         expect(page.get_by_text("Test notice")).to_be_visible()
+        suite["audit_state"](page,theme+" alert menu")
         button("Mark all read").click()
         expect(button("Mark all read")).to_have_count(0)
         assert writes[-1].endswith("/alerts/acknowledge-all")

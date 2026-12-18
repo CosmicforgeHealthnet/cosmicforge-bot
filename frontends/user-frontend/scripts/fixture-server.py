@@ -1,4 +1,5 @@
 """Loopback-only synthetic browser suite. No writes or forwarding. Requires the /review-api build."""
+import argparse
 import json
 import runpy
 from pathlib import Path
@@ -32,4 +33,18 @@ class BrowserReview(server["Review"]):
 if __name__=="__main__":
     if not any(b"/review-api" in f.read_bytes() for f in server["ROOT"].glob("assets/*.js")):
         raise SystemExit("Require the isolated /review-api build")
-    ThreadingHTTPServer(("127.0.0.1",3001),BrowserReview).serve_forever()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workspace", action="store_true", help="Preview a synthetic workspace on loopback with all writes denied")
+    args = parser.parse_args()
+    port = 3001
+    if args.workspace:
+        port = 3002
+        # The hint triggers a profile read against this fixture handler only.
+        # No session cookie or access token is created.
+        BrowserReview.banner = b"""<script>localStorage.setItem('cf_session','1')</script>
+        <div style="background:#17284b;color:white;padding:8px;text-align:center">
+          Synthetic workspace &middot; Read only &middot; No real account, trading or provider connections.
+          Do not enter personal data. <a style="color:white;text-decoration:underline" href="/dashboard">Workspace</a>
+        </div>"""
+    print(f"Fixture review at http://127.0.0.1:{port}/dashboard", flush=True)
+    ThreadingHTTPServer(("127.0.0.1",port),BrowserReview).serve_forever()

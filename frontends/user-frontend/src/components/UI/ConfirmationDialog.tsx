@@ -44,20 +44,20 @@ export const ConfirmationDialog = ({
         danger: {
             iconBg: "bg-red-500/10",
             iconColor: "text-loss",
-            buttonBg: "bg-red-500 hover:bg-red-600",
-            buttonText: "text-foreground"
+            buttonBg: "bg-red-700 hover:bg-red-800",
+            buttonText: "text-white"
         },
         warning: {
             iconBg: "bg-amber-500/10",
             iconColor: "text-caution",
-            buttonBg: "bg-amber-500 hover:bg-amber-600",
+            buttonBg: "bg-amber-400 hover:bg-amber-500",
             buttonText: "text-black"
         },
         info: {
             iconBg: "bg-blue-500/10",
             iconColor: "text-link",
-            buttonBg: "bg-blue-500 hover:bg-blue-600",
-            buttonText: "text-foreground"
+            buttonBg: "bg-blue-700 hover:bg-blue-800",
+            buttonText: "text-white"
         }
     };
 
@@ -71,8 +71,6 @@ export const ConfirmationDialog = ({
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.9 }}
 
-                    aria-modal="true"
-                    aria-label={title}
                     className="bg-card w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border border-border shadow-2xl relative"
                 >
                     <button
@@ -88,7 +86,7 @@ export const ConfirmationDialog = ({
                                 <AlertTriangle className="w-6 h-6" />
                             </div>
                             <div className="min-w-0 flex-1">
-                                <h3 className="text-xl font-bold mb-2">{title}</h3>
+                                <h3 className="text-xl font-bold mb-2 pr-6">{title}</h3>
                                 <p className="text-muted-foreground text-sm leading-relaxed">
                                     {message}
                                 </p>
@@ -97,7 +95,7 @@ export const ConfirmationDialog = ({
 
                         {children && <div className="mt-4">{children}</div>}
 
-                        <div className="flex gap-3 justify-end mt-8">
+                        <div className="flex flex-wrap gap-3 justify-end mt-8">
                             <button
                                 onClick={onClose}
                                 disabled={isLoading}

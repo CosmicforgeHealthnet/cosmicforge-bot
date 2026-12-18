@@ -18,7 +18,7 @@ import { ConfirmationDialog } from "@/components/UI/ConfirmationDialog";
 
 // --- Components ---
 function CapitalSummary({ accountId }: { accountId: string }) {
-    const { data: summary, isLoading } = useQuery({
+    const { data: summary, isLoading, isError, refetch } = useQuery({
         queryKey: ["broker-capital", accountId],
         queryFn: () => api.getBrokerSummary(accountId),
         refetchInterval: 30000,
@@ -28,23 +28,25 @@ function CapitalSummary({ accountId }: { accountId: string }) {
     if (isLoading) return <div className="h-4 w-24 bg-muted animate-pulse rounded" />;
 
     if (!summary || !summary.capital) {
-        if (summary?.error) return <div className="text-xs text-loss max-w-[150px] truncate" title={summary.error}>Error: {summary.error}</div>;
-        return <div className="text-xs text-muted-foreground">-</div>;
+        if (isError || summary?.error) return <button type="button" className="text-xs text-link underline" onClick={()=>refetch()}>Balance unavailable. Retry</button>;
+        return <span className="text-xs text-muted-foreground">Balance unavailable</span>;
     }
 
     const cap = summary.capital;
+    const amount = (n: unknown) => typeof n === "number" && Number.isFinite(n)
+        ? n.toLocaleString(undefined, { maximumSignificantDigits: 12 }) : "—";
 
     return (
         <div className="flex flex-col gap-1 text-right">
             <div className="flex items-center justify-end gap-2 text-sm font-bold">
                 <Wallet className="w-3.5 h-3.5 text-muted-foreground" />
-                <span>{cap.total_equity?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs text-muted-foreground font-normal">{cap.currency}</span></span>
+                <span>{amount(cap.total_equity)} <span className="text-xs text-muted-foreground font-normal">{cap.currency}</span></span>
             </div>
             <div className="text-xs text-muted-foreground flex items-center justify-end gap-2">
-                <span title="Available Balance">Avail: {cap.available_balance?.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                <span title="Available Balance">Avail: {amount(cap.available_balance)}</span>
                 <span className="text-border">|</span>
                 <span className={`${cap.unrealized_pnl >= 0 ? 'text-gain' : 'text-loss'}`}>
-                    PnL: {cap.unrealized_pnl > 0 ? '+' : ''}{cap.unrealized_pnl?.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                    PnL: {cap.unrealized_pnl > 0 ? '+' : ''}{amount(cap.unrealized_pnl)}
                 </span>
             </div>
         </div>
@@ -510,9 +512,17 @@ export default function BrokerConnection() {
                                         >
                                             {account.status === 'draft' ? 'Resume Setup' : 'Update Credentials'}
                                         </button>
-                                        {/* Quick Actions Dropdown */}
-                                        <div className="relative">
+                                        <div className="relative"
+                                            onBlur={e=>{if(e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))setActiveMenuId(null)}}
+                                            onKeyDown={e=>{
+                                                if(e.key==="Escape"){
+                                                    setActiveMenuId(null);
+                                                    e.currentTarget.querySelector("button")?.focus();
+                                                }
+                                            }}>
                                             <button
+                                                aria-label={`Account actions for ${account.label || account.broker_id}`}
+                                                aria-expanded={account.id===activeMenuId}
                                                 onClick={(e) => { e.stopPropagation(); setActiveMenuId(activeMenuId === account.id ? null : account.id); }}
                                                 className="p-2 hover:bg-muted rounded-full transition-colors relative"
                                             >

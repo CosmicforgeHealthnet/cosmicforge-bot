@@ -197,11 +197,34 @@ export interface PolicyErrors { [field: string]: string }
 const DECIMAL_FIELDS = ["max_transfer_amount", "min_funding_balance", "min_derivatives_reserve", "min_free_margin",
     "daily_transfer_limit", "max_destination_balance", "manual_approval_threshold", "max_transfer_pct"];
 
+export const ROUTING_LISTS = {
+    asset_allowlist: "Allowed assets",
+    wallet_allowlist: "Allowed wallets",
+    allowed_routes: "Allowed routes",
+};
+
+// Never turn an untouched server default (null) into an empty list (deny all).
+export function routingChanges(draft: Record<string, unknown>, authorize: boolean): Record<string, unknown> {
+    const values = {...draft};
+    for (const key of Object.keys(ROUTING_LISTS)) {
+        const input = values[key];
+        if (typeof input === "string") {
+            values[key] = [...new Set(input.split(",").map(token => token.trim().toUpperCase()).filter(Boolean))];
+        }
+    }
+    if (authorize) values.authorize_automated_reallocation = true;
+    return values;
+}
+
 export function validateRoutingPolicy(values: Record<string, unknown>): PolicyErrors {
     const errors: PolicyErrors = {};
     for (const key of DECIMAL_FIELDS) {
         const raw = values[key];
-        if (raw === undefined || raw === null || raw === "") continue;
+        if (raw === undefined || raw === null) continue;
+        if (!/^([0-9]+(\.[0-9]*)?|\.[0-9]+)$/.test(String(raw))) {
+            errors[key] = "Enter a decimal value or discard your changes.";
+            continue;
+        }
         const n = Number(raw);
         if (!Number.isFinite(n) || n < 0 || (key === "max_transfer_pct" && !(n > 0 && n <= 1))) {
             errors[key] = key === "max_transfer_pct" ? "Must be greater than 0 and at most 1." : "Must be a non-negative number.";
@@ -216,7 +239,8 @@ export function validateRoutingPolicy(values: Record<string, unknown>): PolicyEr
     if (Array.isArray(values.allowed_routes)) {
         const bad = values.allowed_routes.map((r: string) => String(r).trim().toUpperCase().replace(/ /g, ""))
             .filter((r: string) => r.split("->").length !== 2 || r.startsWith("->") || r.endsWith("->") || r.length > 64);
-        if (bad.length) errors.allowed_routes = "Routes look like SOURCE->DESTINATION.";
+        if (values.allowed_routes.length > 32) errors.allowed_routes = "Enter at most 32 routes.";
+        else if (bad.length) errors.allowed_routes = "Routes look like SOURCE->DESTINATION.";
     }
     return errors;
 }

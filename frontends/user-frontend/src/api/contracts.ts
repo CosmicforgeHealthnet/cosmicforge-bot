@@ -27,7 +27,7 @@ export interface Transfer {id:string;status:string;amount:string;asset:string;so
 export interface BrokerReads {
  market:MarketStatus
  plan:TransferPlan & {broker:string;reason_codes?:string[];allocation?:string}
- policy: Record<string,string|number|boolean|null>
+ policy: Record<string,string|number|boolean|string[]|null>
 }
 export interface Subscription extends SubscriptionLike {
  plan?: {id:string;name:string;price?:number;interval?:string;currency?:string}|null

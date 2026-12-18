@@ -66,3 +66,11 @@ The updated matrix distinguishes six evidence levels. See COVERAGE.md for each m
 ### Repeating the checks
 
 From the user frontend directory, build with VITE_API_BASE=/review-api and serve scripts/offline-review.py on loopback. Browser checks require Python Playwright, Chromium, a writable REVIEW_DIR and AXE_PATH pointing to axe.min.js. Run scripts/check-adapters.py, check-access.py, check-interactions.py, check-risk.py, check-integrations.py and check-exports.py. Run check-workspace.py with each target width. The fixture server on port 3001 and check-engines.mjs require dedicated Firefox BiDi and WebKitGTK WebDriver sessions. Never substitute production credentials or a trading endpoint. Only scripts/check-adapters.py runs without a preview server.
+
+### Isolated workspace and transaction tests
+
+The optional command `python3 scripts/fixture-server.py --workspace` serves the review build at http://127.0.0.1:3002/dashboard with a labeled synthetic profile. It is a standalone loopback site. The preview creates no credentials, forwards no API calls and has no handler for writes. The public review and workspace servers use separate ports. Do not enter account information.
+
+Run `python scripts/check-broker-policy.py` and `python scripts/check-lifecycle.py` against the local public review. These cover connection checks, policy changes, balance asset selection, a simulated offline sync failure, reconciliation, account removal, bot state transitions, stale archive confirmation and billing renewal. All write responses originate in the test. Supplying AXE_PATH runs additional accessibility checks with dialogs, a populated policy, active bots, billing, reports and export views open.
+
+Financial mutations are never queued for replay after reconnect. The policy editor sends only changed values. Untouched null restrictions stay untouched. An explicitly cleared list sends an empty array, which blocks every entry in that list. The service excludes null updates, so it cannot clear an existing numeric limit or restore an unrestricted null list through this endpoint. The UI offers discard and never substitutes zero for a cleared numeric field. Recheck balances and permission status following a provider outage or manual intervention.

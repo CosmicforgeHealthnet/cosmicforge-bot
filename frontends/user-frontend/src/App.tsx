@@ -63,6 +63,8 @@ import { ErrorBoundary } from "@/components/System/ErrorBoundary";
 
 const queryClient = new QueryClient({
   defaultOptions: {
+    // Never queue a user action for automatic execution after reconnecting.
+    mutations: { networkMode: "always", retry: false },
     queries: {
       retry: 1,
       staleTime: 30_000,
