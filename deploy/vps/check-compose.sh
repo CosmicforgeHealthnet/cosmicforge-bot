@@ -29,6 +29,11 @@ for service in ("bot-trading", "bot-api", "user-backend", "admin-backend", "ops-
 assert services["user-backend"]["environment"]["BOT_BACKEND_URL"] == "http://bot-trading:8000"
 assert services["admin-backend"]["environment"]["BOT_BACKEND_URL"] == "http://bot-api:8000"
 assert services["admin-backend"]["environment"]["USER_BACKEND_URL"] == "http://user-backend:8000"
+user = services["user-backend"]["environment"]
+assert user["AUTH_COOKIE_SAMESITE"] == "strict" and user["AUTH_COOKIE_SECURE"] == "true"
+assert not user["AUTH_COOKIE_DOMAIN"]
+assert user["CORS_ALLOWED_ORIGINS"] == "https://app.cftradex.com,https://admin.cftradex.com"
+assert services["admin-backend"]["environment"]["ADMIN_CORS_ORIGINS"] == "https://admin.cftradex.com"
 probe = services["healthcheck"]["healthcheck"]
 assert not probe.get("disable") and "http://bot-trading:8000" in probe["test"][1]
 assert set(config["volumes"]) == {"pg-data", "runtime-state", "golive-anchor"}

@@ -413,10 +413,11 @@ jobs:
     - frontend-user
     - frontend-admin
     - containers
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true'
+    if: github.ref_protected && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    permissions: {}
+    permissions:
+      contents: read
     environment: vps-production
     concurrency:
       group: vps-production
@@ -440,3 +441,17 @@ jobs:
           -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keydir/known_hosts" \
           -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 \
           "cfdeploy@$VPS_HOST" "deploy $GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT"
+    - uses: actions/checkout@v4
+      if: vars.CFTRADEX_PUBLISH_PORTALS == 'true'
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+    - name: Publish both portals after gateway cutover and VPS acceptance
+      if: vars.CFTRADEX_PUBLISH_PORTALS == 'true'
+      env:
+        VERCEL_TOKEN: ${{ secrets.CFTRADEX_VERCEL_TOKEN }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        : "${VERCEL_TOKEN:?}"
+        python3 -I deploy/vps/publish_portals.py

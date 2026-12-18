@@ -62,19 +62,19 @@ The existing `trading.env` remains the source of credentials and bot configurati
 
 Use two Vercel projects connected to this repository. For each, set Production Branch to `main`, Framework Preset to Vite, Install Command to `npm ci`, Build Command to `npm run build`, Output Directory to `dist` and Node.js to 22.x. The root directories are `frontends/user-frontend` and `frontends/admin-frontend`. Keep the existing admin feature flags if these projects already exist. For a new admin project use the production flags in `frontends/admin-frontend/.env.example`.
 
-Select four HTTPS hostnames under the same registrable domain, using the existing DNS and gateway. Here the examples are `app.example.com` and `admin.example.com` on Vercel, plus `api.example.com` and `admin-api.example.com` on the VPS. The shared site allows the existing Secure, host-only, SameSite cookies to work with credentialed CORS. Use the actual names in every command and setting. Apply Vercel Deployment Protection to admin previews where available, and keep the admin API restricted at the gateway.
+The VPS overlay and gateway restrict credentialed browser traffic to `app.cftradex.com` and `admin.cftradex.com` on Vercel, plus `api.cftradex.com` and `admin-api.cftradex.com` on the VPS. The shared site allows the existing Secure, host-only, SameSite cookies to work with credentialed CORS. Keep the apex reserved for the public site. Apply Vercel Deployment Protection to admin previews where available, and keep the admin API restricted at the gateway.
 
 | Vercel project | Production environment variables |
 | --- | --- |
-| User | `VITE_API_BASE=https://api.example.com`, `VITE_APP_ENV=PRODUCTION` |
-| Admin | `VITE_API_BASE=https://admin-api.example.com`, `VITE_ADMIN_API_BASE=https://admin-api.example.com/admin-api` |
+| User | `VITE_API_BASE=https://api.cftradex.com`, `VITE_APP_ENV=PRODUCTION` |
+| Admin | `VITE_API_BASE=https://admin-api.cftradex.com`, `VITE_ADMIN_API_BASE=https://admin-api.cftradex.com/admin-api` |
 
-Point each Vercel frontend hostname at the target shown in that project's Domains page and add the two API DNS records for `77.216.185.254`. Edit the existing VPS env in place using `sudoedit /etc/cosmicforge-trading/trading.env`. Set these keys once with the actual hosts and keep the existing keys and passwords.
+Edit the existing VPS env in place using `sudoedit /etc/cosmicforge-trading/trading.env`. Set these keys once with the actual hosts and keep the existing keys and passwords.
 
 ```dotenv
-FRONTEND_URL=https://app.example.com
-CORS_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com
-ADMIN_CORS_ORIGINS=https://admin.example.com
+FRONTEND_URL=https://app.cftradex.com
+CORS_ALLOWED_ORIGINS=https://app.cftradex.com,https://admin.cftradex.com
+ADMIN_CORS_ORIGINS=https://admin.cftradex.com
 ```
 
 For an existing host Nginx gateway, install only these uniquely named fragments. Provision the two API TLS certificates using the gateway's existing ACME or certificate process before enabling its API vhosts.
@@ -145,6 +145,27 @@ repo=CosmicforgeHealthnet/cosmicforge-bot
 gh secret set VPS_DEPLOY_KEY --env vps-production --repo "$repo" < ./cf-vps-actions
 gh secret set VPS_KNOWN_HOSTS --env vps-production --repo "$repo" < ./cf-vps-known-hosts
 gh variable set VPS_HOST --body 77.216.185.254 --repo "$repo"
+# Leave VPS_AUTO_DEPLOY off until the following venue review is complete.
+```
+
+### First switch to the broker mutation lock
+
+Before the first acceptance deployment, use read-only venue records to check all accounts, positions, conditional orders and pending orders. Confirm either no exposure or independent venue-side protection for all existing and potential exposure. Stop if evidence is missing or stale, if a new unprotected position can open, or if protection depends on the bot. The acceptance lock blocks even cancels and protective mutations. The host operator records the verified outcome for this exact transition in the same root shell used to install the bundle. This is a human attestation, not automatic broker verification. Do not copy the command as a substitute for checking the venue.
+
+```bash
+read -rp 'Verified venue outcome (NO_EXPOSURE or VENUE_PROTECTED): ' outcome
+[[ "$outcome" =~ ^(NO_EXPOSURE|VENUE_PROTECTED)$ ]] || exit 1
+test ! -d "$state/lock"
+review=$(mktemp "$state/.venue-review.XXXXXXXX")
+printf '%s %s %s %s\n' "$(cat "$state/current_tag")" "$revision" "$outcome" "$(date -u +%s)" > "$review"
+mv -T "$review" "$state/venue-review"
+```
+
+The check expires in one hour. Recheck the venue if the review expires before handover. The reviewed launcher and deploy script require the record before the initial swap. Subsequent deployments preserve the sealed baseline.
+
+After branch protection with all eight required CI checks is active, enable deployment in the repository administrator session.
+
+```bash
 gh variable set VPS_AUTO_DEPLOY --body true --repo "$repo"
 gh workflow run ci.yml --repo "$repo" --ref main
 ```
@@ -176,14 +197,23 @@ Enable the dedicated API vhosts after the internal acceptance check passes. Chec
 
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
-curl -si -X OPTIONS https://api.example.com/api/v1/auth/csrf \
-  -H 'Origin: https://app.example.com' -H 'Access-Control-Request-Method: GET'
-curl -si -X OPTIONS https://admin-api.example.com/admin-api/api/admin/dashboard/summary \
-  -H 'Origin: https://admin.example.com' -H 'Access-Control-Request-Method: GET'
-curl -so /dev/null -w '%{http_code}\n' https://api.example.com/api/v1/admin-auth/login
+curl -si -X OPTIONS https://api.cftradex.com/api/v1/auth/csrf \
+  -H 'Origin: https://app.cftradex.com' -H 'Access-Control-Request-Method: GET'
+curl -si -X OPTIONS https://admin-api.cftradex.com/admin-api/api/admin/dashboard/summary \
+  -H 'Origin: https://admin.cftradex.com' -H 'Access-Control-Request-Method: GET'
+curl -so /dev/null -w '%{http_code}\n' https://api.cftradex.com/api/v1/admin-auth/login
 ```
 
-Expect 200 preflights with the exact requesting origin and credentialed CORS, and 404 for the admin path on the user API hostname. Test sign-in, session refresh, admin MFA and dashboard reads on the Vercel custom domains. Use read-only acceptance checks. Keep deployment protection and the API allowlist in place.
+Expect 200 preflights with the exact requesting origin and credentialed CORS, and 404 for the admin path on the user API hostname. Keep Vercel automatic domain assignment disabled and the Git ignored-build command at `exit 0`. After internal acceptance, confirm both CSRF GETs return JSON from their approved networks, including the admin login origin. The public runner must be outside the admin ACL. Set the following only after those checks pass. Use a Vercel deployment token restricted to the two linked projects with deployment and promotion access. Enter it at the hidden prompt.
+
+```bash
+repo=CosmicforgeHealthnet/cosmicforge-bot
+gh secret set CFTRADEX_VERCEL_TOKEN --env vps-production --repo "$repo"
+gh variable set CFTRADEX_PUBLISH_PORTALS --body true --repo "$repo"
+gh workflow run ci.yml --repo "$repo" --ref main
+```
+
+The same serialized job explicitly builds both production targets with a per-build override after VPS success, verifies the Git source of both staged builds and rechecks main and the public gateway before promotion. It checks each domain after promotion. Vercel promotions are separate operations. If only one succeeds, inspect both assignments before retrying and keep API changes backward-compatible across the promotion window. Test sign-in, session refresh, admin MFA and dashboard reads on the Vercel custom domains. Use read-only acceptance checks. Keep deployment protection and the API allowlist in place.
 
 After the first supervised deployment passes, later rejected releases automatically roll back to the previous accepted image set and verify it again. The pre-existing unsupervised release cannot prove the broker mutation lock. If the first replacement fails after the swap starts, the launcher stops the application stack and retains the PostgreSQL container, volumes, images, backups and history. Treat `REJECTED_NO_SAFE_BASELINE` or `ROLLBACK_FAILED` as an operator incident and check the recorded phase and gates before rerunning a corrected release. To perform a manual rollback to a supervised accepted SHA, use the same host bundle from a root shell.
 

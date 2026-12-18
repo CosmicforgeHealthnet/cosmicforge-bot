@@ -621,3 +621,23 @@ def test_release_gate_cli_reads_stdin_and_exits_with_the_verdict():
     r = subprocess.run([sys.executable, str(STAGING / "release_gate.py"), "--http-status", "0"], input="",
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 10 and json.loads(r.stdout)["reason"] == "NO_ANSWER"
+
+
+def test_vps_acceptance_needs_authenticated_emergency_route_and_explicit_account_counts():
+    gate = _gate()
+    body = dict(process_role="trading", runtime={"state": "HEALTHY"}, components={"runtime_owns_lease": True},
+                discovered_accounts=0, synced_accounts=0, live_system_gate=False, demo_system_gate=False,
+                broker_mutations_disabled=True, runtime_revision="a" * 40)
+
+    def verdict(status, **changes):
+        return gate.evaluate(200, {**body, **changes}, emergency_status=status, acceptance=True,
+                             expect_revision="a" * 40)["verdict"]
+
+    assert verdict(401) == verdict(403) == "READY"
+    assert verdict(200) == "UNSAFE"
+    assert verdict(401, discovered_accounts=None) == "NOT_READY"
+    assert verdict(401, synced_accounts=1) == "NOT_READY"
+    assert verdict(401, synced_accounts=False) == "NOT_READY"
+    assert verdict(401, discovered_accounts=1) == "DEGRADED"
+    assert verdict(401, broker_mutations_disabled=False) == "UNSAFE"
+    assert verdict(401, runtime_revision="b" * 40) == "NOT_READY"

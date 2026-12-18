@@ -52,6 +52,11 @@ anchor="$(compose_at "$previous" ps -aq bot-trading)"
 
 assert_main_tip
 "$PY" "$VPS_LIB/vps/verify-ci.py" "$@"
+# Only the host operator can attest to the venue state for the first handover.
+# A later deployment from a supervised, sealed baseline keeps the lock in place.
+if ! vps_accepted "$previous"; then
+  require_venue_review "$previous" "$revision"
+fi
 high_water="$(cat "$STATE/vps-last-requested-revision" 2>/dev/null || echo 8a68d9869c7a90b4bddb84a6f7fe12504f190a3b)"
 git_read merge-base --is-ancestor "$high_water" "$revision" ||
   { echo "Refused: revision predates or diverges from $high_water"; exit 2; }

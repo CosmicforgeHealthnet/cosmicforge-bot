@@ -125,6 +125,9 @@ RANGE="$(schema_range "$NEW_TAG")"
 echo "new image schema range: $RANGE"
 
 # 2. database
+if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$PREV_TAG"; then
+  require_venue_review "$PREV_TAG" "$NEW_TAG"
+fi
 PHASE=database
 wait_database_ready "$NEW_TAG"
 
@@ -140,6 +143,12 @@ if [ "$PREV_TAG" != none ]; then
     --output-dir /var/lib/cosmicforge/backups --keep 14 --compress
 fi
 (cd "$BACKUPS" && sha256sum "platform-$backup_id.dump") | tee "$STATE/backup-$backup_id.sha256"
+
+if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+  # Decode all data, not just the TOC. Never connect pg_restore to a database.
+  compose_at "$NEW_TAG" exec -T postgres pg_restore --exit-on-error --file=/dev/null < "$BACKUPS/platform-$backup_id.dump"
+  (cd "$BACKUPS" && sha256sum --check "$STATE/backup-$backup_id.sha256")
+fi
 
 # 4. migrate with the new image
 PHASE=migrate
@@ -163,7 +172,10 @@ if [ "$PREV_TAG" != none ]; then
     if [ "${DEPLOY_VPS:-0}" = 1 ]; then exit 3; fi
   fi
 fi
-if [ "${DEPLOY_VPS:-0}" = 1 ]; then vps_require_current_main "$NEW_TAG"; fi
+if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+  vps_require_current_main "$NEW_TAG"
+  if ! vps_accepted "$PREV_TAG"; then require_venue_review "$PREV_TAG" "$NEW_TAG"; fi
+fi
 
 # 6. API tier
 PHASE=api

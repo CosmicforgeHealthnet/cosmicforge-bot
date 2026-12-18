@@ -26,6 +26,9 @@ def check_run(run, jobs, revision, attempt):
             or run["head_branch"] != "main" or run["head_sha"] != revision
             or run["run_attempt"] != attempt or (run.get("head_repository") or {}).get("full_name") != REPO):
         raise ValueError("the Actions run does not match the main CI request")
+    if not any(job["name"] == "Deploy tested main revision to VPS" and job["status"] == "in_progress"
+               and job.get("run_attempt") == attempt for job in jobs):
+        raise ValueError("the deployment job is not active in this attempt")
     names = {job["name"] for job in jobs if job["status"] == "completed" and job["conclusion"] == "success"}
     if missing := REQUIRED_JOBS - names:
         raise ValueError("successful CI jobs missing: " + ", ".join(sorted(missing)))

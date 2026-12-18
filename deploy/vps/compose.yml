@@ -29,6 +29,10 @@ services:
       STRATEGY_NAME: RESIDUAL_MOMENTUM_PORTFOLIO_TOP1
       AUTH_COOKIE_DOMAIN: ""
       AUTH_COOKIE_SECURE: "true"
+      AUTH_COOKIE_SAMESITE: strict
+      FRONTEND_URL: https://app.cftradex.com
+      PUBLIC_APP_URL: https://app.cftradex.com
+      CORS_ALLOWED_ORIGINS: https://app.cftradex.com,https://admin.cftradex.com
       FORWARDED_ALLOW_IPS: ${VPS_GATEWAY_BRIDGE_IP:?set the existing Docker bridge gateway}
   admin-backend:
     healthcheck:
@@ -37,6 +41,8 @@ services:
       <<: *vps-env
       BOT_BACKEND_URL: http://bot-api:8000
       USER_BACKEND_URL: http://user-backend:8000
+      ADMIN_CORS_ORIGINS: https://admin.cftradex.com
+      FORWARDED_ALLOW_IPS: ${VPS_GATEWAY_BRIDGE_IP:?set the existing Docker bridge gateway}
     # The admin backend verifies the host-only cookie issued by user-backend
     # on the admin gateway hostname.
   user-frontend:
