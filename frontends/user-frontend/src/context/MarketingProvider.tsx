@@ -4,7 +4,7 @@ import {
   useState,
   ReactNode,
 } from "react";
-import { api } from "@/api/client";
+import { api } from "@/api/public";
 import { analytics, measure } from "@/site/analytics";
 import { pages } from "@/site/catalog";
 import { useLocation, useSearchParams } from "react-router-dom";

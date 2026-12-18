@@ -1,5 +1,5 @@
 /** Public status page (GET /api/public/status), Section H Step 8.5. No authentication, no credentials sent. */
-import { API_BASE } from "./http";
+import { API_BASE } from "./public";
 import { parsePublicStatus, unreachableStatus } from "../lib/statusPage";
 import type { PublicStatus } from "../lib/statusPage";
 

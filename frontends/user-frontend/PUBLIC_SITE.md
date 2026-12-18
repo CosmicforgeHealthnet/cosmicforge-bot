@@ -1,6 +1,6 @@
 # CF TradeX public site
 
-The website and authenticated portal build together. Use Node 22 as in CI, Python 3 for the static audit and a separate user API for dynamic content. Public paths use the same React tree for build-time HTML and client hydration. Dashboard and authentication modules load on demand.
+The public website and authenticated portal share React components and have separate production builds. From this directory, run `node ../website-frontend/build.mjs` to build and verify the public site. The portal uses `CF_PORTAL=1 VITE_API_BASE=https://api.cftradex.com npm run build`. The combined local build remains available for review. Use Node 22 as in CI, Python 3 for the static audit and a separate user API for dynamic content. Public paths use the same React tree for build-time HTML and client hydration. Dashboard and authentication modules load on demand.
 
 ## Review a local build
 
@@ -32,7 +32,7 @@ Use a fresh production build with the intended API base before release. Never pu
 
 ## Search and consent
 
-`VITE_SITE_URL` controls canonicals, sitemap and sharing URLs. It defaults to the customer portal in `deploy/vps/publish_portals.py`. Use `VITE_GOOGLE_SITE_VERIFICATION` and `VITE_BING_SITE_VERIFICATION` for the public verification tags. After ownership verification, submit `/sitemap.xml` to both webmaster tools. Inspect representative URLs with JavaScript disabled and with the hosted crawler. Check Search Console coverage, CWV, search terms, countries, devices, CTR and conversions after release. Local validation cannot establish indexing or ranking.
+`VITE_SITE_URL` controls canonicals, sitemap and sharing URLs. The public website build sets it to `https://cftradex.com`. Use `VITE_GOOGLE_SITE_VERIFICATION` and `VITE_BING_SITE_VERIFICATION` for the public verification tags. After ownership verification, submit `/sitemap.xml` to both webmaster tools. Inspect representative URLs with JavaScript disabled and with the hosted crawler. Check Search Console coverage, CWV, search terms, countries, devices, CTR and conversions after release. Local validation cannot establish indexing or ranking.
 
 The footer opt-in controls the existing marketing session and optional `VITE_GA_ID`. Leave GA disabled until privacy approval. For GA4, disable automatic enhanced measurement of page changes and forms, review regional consent obligations, and configure the host CSP for the approved tag and collection endpoints. Review the first-party session service's IP and user agent handling, retention and deletion policy. Do not pass names, account identifiers, emails, verification codes or broker credentials to analytics. Only approved, sanitized paths should be measured. Monitor eligible public visits, CTA clicks, pricing selections, registration requests and email verification independently. A registration request can also refer to an existing account.
 

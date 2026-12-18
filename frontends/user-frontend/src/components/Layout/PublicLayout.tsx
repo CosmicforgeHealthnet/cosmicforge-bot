@@ -1,3 +1,4 @@
+import { accountUrl, publicUrl } from "@/site/destinations";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useEffect, useState, useRef } from "react";
 import { Menu, X, ChevronDown, ArrowRight } from "lucide-react";
@@ -13,6 +14,8 @@ const product = [
 const resources = [
   ["Resource library", "/resources"],
   ["Paper trading guide", "/guides/paper-trading"],
+  ["Backtesting guide", "/guides/backtesting"],
+  ["Fee calculator", "/tools/futures-fee-calculator"],
   ["FAQ", "/faq"],
   ["Platform status", "/status"],
   ["Support", "/dashboard/support"],
@@ -35,7 +38,7 @@ const footer = {
 };
 function links(items: string[][]) {
   return items.map(([name, url]) => (
-    <Link key={url} to={url}>
+    <Link key={url} to={url.startsWith("/dashboard") ? accountUrl(url) : publicUrl(url)}>
       {name}
     </Link>
   ));
@@ -112,23 +115,23 @@ export function PublicLayout() {
         }}
       >
         <div>
-          <Link to="/" aria-label="CF TradeX home">
+          <Link to={publicUrl("/")} aria-label="CF TradeX home">
             <Brand />
           </Link>
           <nav aria-label="Primary" className={mobile ? "expanded" : ""}>
             {dropdown("Product", product)}
             {links(primary)}
             {dropdown("Resources", resources)}
-            <Link className="phoneSign" to="/login">
+            <Link className="phoneSign" to={accountUrl("/login")}>
               Sign In
             </Link>
           </nav>
           <div className="account">
             <Appearance />
-            <Link to="/login" className="sign">
+            <Link to={accountUrl("/login")} className="sign">
               Sign In
             </Link>
-            <Link className="cta" to="/register">
+            <Link className="cta" to={accountUrl("/register")}>
               Get Started <ArrowRight size={16} />
             </Link>
             <button
@@ -154,7 +157,7 @@ export function PublicLayout() {
           </p>
           <Link
             className="cta"
-            to="/register"
+            to={accountUrl("/register")}
             onClick={() =>
               trackEvent("cta_click", pathname, { label: "bottom_cta" })
             }
@@ -165,7 +168,7 @@ export function PublicLayout() {
       )}
       <footer className="wrap">
         <div>
-          <Link to="/">
+          <Link to={publicUrl("/")}>
             <Brand />
           </Link>
           {Object.entries(footer).map(([title, items]) => (

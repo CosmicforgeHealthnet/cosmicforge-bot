@@ -1,3 +1,4 @@
+import { api as publicApi } from "./public";
 import type {VerificationChecklist, VerificationRequirement, MaskedProfile,Broker,BrokerCheck,Subscription,Invoice,BrokerReads,Transfer,CatiPosition,CatiTrade,CatiStatus,CatiSummary,CatiEvent} from "./contracts";
 
 
@@ -11,7 +12,6 @@ import { CSRF_HEADER, isUnsafeMethod } from "../lib/sessionAuth";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
 const AUTH_BASE = `${API_BASE}/api/v1/auth`;
-const PUBLIC_BASE = `${API_BASE}/public`;
 const DEFAULT_API_TIMEOUT_MS = 15000;
 const LOGIN_TIMEOUT_MESSAGE = "Login request timed out. Please check that the backend is running and try again.";
 
@@ -1008,58 +1008,7 @@ export const api = {
         return res.json();
     },
 
-    // --- Public ---
-    getPublicHome: async (): Promise<PublicContent> => {
-        const res = await fetch(`${PUBLIC_BASE}/home`);
-        if (!res.ok) throw new Error("Failed to fetch home content");
-        return res.json();
-    },
-
-    getPublicFeatures: async (): Promise<PublicContent> => {
-        const res = await fetch(`${PUBLIC_BASE}/features`);
-        if (!res.ok) throw new Error("Failed to fetch features content");
-        return res.json();
-    },
-
-    getPublicHowItWorks: async (): Promise<PublicContent> => {
-        const res = await fetch(`${PUBLIC_BASE}/how-it-works`);
-        if (!res.ok) throw new Error("Failed to fetch how it works content");
-        return res.json();
-    },
-
-    getPublicPricing: async (): Promise<PricingResponse> => {
-        const res = await fetch(`${PUBLIC_BASE}/pricing`);
-        if (!res.ok) throw new Error("Failed to fetch pricing");
-        return res.json();
-    },
-
-    createMarketingSession: async (data: Record<string,unknown>): Promise<{ session_id: string }> => {
-        const res = await fetch(`${PUBLIC_BASE}/session`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data),
-        });
-        if (!res.ok) throw new Error("Failed to create session");
-        return res.json();
-    },
-
-    trackEvent: async (data: Record<string,unknown>): Promise<{ status: string }> => {
-        return fetch(`${PUBLIC_BASE}/track`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data),
-        }).then(res => res.ok ? res.json() : {status:"error"}).catch(() => ({ status: "error" }));
-    },
-
-    createPricingIntent: async (data: Record<string,unknown>): Promise<{ intent_id: string }> => {
-        const res = await fetch(`${PUBLIC_BASE}/pricing/intent`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data),
-        });
-        if (!res.ok) throw new Error("Failed to create pricing intent");
-        return res.json();
-    },
+    ...publicApi,
 
     // getDashboard was removed at the Step 1 closure: nothing called it, and it asked the
     // admin-only /api/v1/monitoring/bots-overview for "active bots", reporting 0 to a customer

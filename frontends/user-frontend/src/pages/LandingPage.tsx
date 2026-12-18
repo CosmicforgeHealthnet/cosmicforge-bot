@@ -1,7 +1,8 @@
+import { accountUrl } from "@/site/destinations";
 import { Link } from "react-router-dom";
 import { ArrowRight, ChevronDown, Activity } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/api/client";
+import { api } from "@/api/public";
 import { useMarketing } from "@/context/MarketingContext";
 import { Wave } from "@/site/Wave";
 import { Terminal } from "@/site/Terminal";
@@ -38,7 +39,7 @@ export default function LandingPage() {
           <div className="actions">
             <Link
               className="cta"
-              to="/register"
+              to={accountUrl("/register")}
               onClick={() =>
                 trackEvent("cta_click", "/", { label: "hero_primary" })
               }

@@ -584,27 +584,15 @@ curl -fsS -H 'Origin: https://admin.cftradex.com' https://admin-api.cftradex.com
 test "$(curl -sS -o /dev/null -w '%{http_code}' https://admin-api.cftradex.com/admin-api/api/admin/dashboard/stats)" = 401
 ```
 
-Use the PowerShell window after the approved admin-network and external gateway tests pass. Do not populate a token unless needed. Provide a scoped credential for this Vercel team and these two projects only at the CLI hidden prompt. Keep Git builds ignored and automatic domain assignment disabled. The release step requests both builds for the accepted SHA and checks their Git identity and the gateway before explicit promotion.
+### Release the website and portals together
 
-```powershell
-if ((Get-TradeXVariable VPS_AUTO_DEPLOY) -cne 'true' -or
-    (gh api "repos/$Repo/branches/main" --jq .commit.sha) -cne $Revision) { throw 'Recheck the deployed revision' }
-$SecretNames = @(gh api --paginate "repos/$Repo/environments/$EnvName/secrets?per_page=100" --jq '.secrets[].name')
-if ($SecretNames -notcontains 'CFTRADEX_VERCEL_TOKEN') {
-    gh secret set CFTRADEX_VERCEL_TOKEN -R $Repo --env $EnvName
-}
-gh variable set CFTRADEX_PUBLISH_PORTALS --body true -R $Repo
-try { Start-TradeXRelease } catch {
-    gh variable set CFTRADEX_PUBLISH_PORTALS --body false -R $Repo
-    throw
-}
-foreach ($Domain in 'app.cftradex.com','admin.cftradex.com') {
-    $Result = Invoke-WebRequest "https://$Domain/" -MaximumRedirection 0
-    if ($Result.StatusCode -ne 200 -or [string]$Result.Headers['Content-Type'] -notmatch 'text/html') { throw "Check $Domain" }
-}
-```
+Keep the existing production environment and its secret binding `CFTRADEX_VERCEL_TOKEN`. An inability to list secrets does not establish that one is missing. The protected job needs Vercel team access to read project settings, stage and inspect deployments, and promote the accepted SHA on all three projects. First use also requires creation and configuration of `cosmicforge-bot-website`, GitHub installation access to this repository, and permission to attach the apex and www domains. Never print secret values or provide a Vercel token to the build.
 
-Check the Actions deployment log for both verified aliases. Promotions are sequential, so inspect both if either fails. Confirm sign-in, user refresh, admin MFA and dashboard requests from the custom domains with existing test accounts. Use a trusted account and verify session cookies are `Secure`, `HttpOnly` and `SameSite=Strict`. Keep tokens and cookie values out of the acceptance transcript.
+Include the reviewed VPS Compose overlay and Nginx origin map in the host cutover above. The release service compares the overlay byte for byte with the approved host copy. Check that the gateway accepts a credentialless GET to /public/pricing and a JSON POST preflight to /public/session from https://cftradex.com. It must reject that origin on /api/v1/auth/csrf and reject https://www.cftradex.com on /public/pricing. Keep the restricted admin gateway and all broker mutation gates unchanged.
+
+After approval, the existing `VPS_AUTO_DEPLOY` and `CFTRADEX_PUBLISH_PORTALS` switches must both be true for automatic publication. Only successful CI for current main followed by protected VPS acceptance can publish. Keep Git builds ignored and automatic domain assignment disabled. The website project is located by team and name, then checked against the GitHub repository ID, branch and root directory. Domain conflicts or pending verification block promotion. Resolve any DNS challenge with the domain owner. Never force a transfer.
+
+Check the Actions log for all three verified aliases. Promotions are sequential, so inspect all three if one fails. The apex must serve its canonical HTML and www must return 308 to the apex with the same path and query. The user portal redirects its root to /dashboard. Confirm sign-in, user refresh, admin MFA and dashboard requests from the custom domains with existing test accounts. Use a trusted account and verify session cookies are `Secure`, `HttpOnly` and `SameSite=Strict`. Keep tokens and cookie values out of the acceptance transcript.
 
 Verify both TLS names and chains with ordinary certificate validation, then check session expiry, rate limits and authorization boundaries without submitting orders. Check live registration only with an authorized mailbox and existing service policy. Check session refresh, expiration and logout, a rejected request without CSRF, a user denied on the admin dashboard, a valid MFA challenge, rejected session reuse and alert delivery. Stop if unrelated traffic appears. Never test cancellation or flattening during acceptance.
 

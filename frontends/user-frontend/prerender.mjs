@@ -1,6 +1,15 @@
 import { build } from "vite";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { cp, readFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+
+// Serve a noindex HTML entry at the portal root for the release probe.
+// Only the public project and combined local preview generate marketing pages.
+if (process.env.CF_PORTAL === "1" && process.env.CF_WEBSITE !== "1") {
+  const shell = await readFile("dist/index.html", "utf8");
+  await writeFile("dist/account.html", shell);
+  await writeFile("dist/robots.txt", "User-agent: *\nDisallow: /\n");
+  process.exit(0);
+}
 
 await build({
   build: {
@@ -15,8 +24,15 @@ await build({
 });
 const { pages, render, origin, legal } =
   await import("./node_modules/.cx-render/prerender.mjs");
+const website = process.env.CF_WEBSITE === "1";
+if (website) {
+  await cp("public/cx", "../website-frontend/dist/cx", { recursive: true });
+  for (const file of ["appearance.js", "site.webmanifest"])
+    await cp("public/" + file, "../website-frontend/dist/" + file);
+  process.chdir("../website-frontend");
+}
 const shell = await readFile("dist/index.html", "utf8");
-await writeFile("dist/account.html", shell);
+if (!website) await writeFile("dist/account.html", shell);
 await writeFile(
   "dist/404.html",
   shell
