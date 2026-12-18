@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Route the accepted release through the existing Docker gateway and two private Unix sockets."""
-import os,subprocess,ipaddress,tempfile,json,time
+import os,subprocess,ipaddress,tempfile,json,time,sys,fcntl
 from pathlib import Path
 
 SHA="81c6402198dcb82c67737fb20559abc8f35d836f"
@@ -53,7 +53,7 @@ ProtectSystem=strict
 RestrictAddressFamilies=AF_INET AF_UNIX
 """}
 def routes(cidr):
-    acl=f'allow {cidr};\ndeny all;'
+    acl=f'allow {cidr};\ndeny all;' if cidr else 'deny all;'
     text='''server {
     listen 80;
     server_name api.cftradex.com admin-api.cftradex.com;
@@ -97,16 +97,16 @@ def status(host,path,origin):
                '-o','/dev/null','-w','%{http_code}','-H','Origin: https://'+origin+'.cftradex.com',
                'https://'+host+path)
 def apply(cidr):
-    net=ipaddress.ip_network(cidr)
-    require(net.version==4 and net.prefixlen>0 and net.is_global and not net.is_multicast,'Supply a specific trusted public office or VPN IP or network')
+    net=ipaddress.ip_network(cidr) if cidr else None
+    require(net is None or (net.version==4 and net.prefixlen>0 and net.is_global and not net.is_multicast),'Supply a specific trusted public office or VPN IP or network')
     require(os.geteuid()==0 and run('hostname','-s')=='vmi3813065','Unexpected host')
     require(Path(PROXY).is_file() and SITE.is_file() and not SITE.is_symlink(),'Check gateway installation')
     require(not BASE.is_symlink() and BASE.stat().st_uid==0 and not BASE.stat().st_mode & 0o022,'Unsafe socket directory')
     ready()
-    uid=run('docker','exec',GW,'id','-u','nginx')
-    require(uid.isdigit() and int(uid)>0,'Expected unprivileged nginx worker')
-    require('user  nginx;' in run('docker','exec',GW,'nginx','-T') or
-        any(x.split()[0]==uid for x in run('docker','top',GW,'-eo','uid,args').splitlines() if 'nginx: worker process' in x),'Check actual nginx worker UID')
+    workers={x.split()[0] for x in run("docker","top",GW,"-eo","uid,args").splitlines() if "nginx: worker process" in x}
+    require(len(workers)==1, "Could not determine Nginx worker UID")
+    uid=workers.pop()
+    require(uid.isdigit() and int(uid)>0,"Expected an unprivileged Nginx worker")
     current=SITE.read_bytes()
     require(b'return 503;' in current and b'return 403;' in current and b'proxy_pass' not in current,'Expected maintenance site')
     before=status('dev-api.cosmicforge-healthnet.com','/api/v1/auth/csrf','app')
@@ -168,4 +168,26 @@ ZONES="# Include once in nginx's http context.\nlimit_req_zone $binary_remote_ad
 if __name__=='__main__':
     os.umask(0o077)
     os.environ['PATH']='/usr/sbin:/usr/bin:/sbin:/bin'
-    apply(input('Trusted admin public IPv4 or VPN CIDR: ').strip())
+    # Do not publish a staging runtime while the first release is under way.
+    require(os.geteuid()==0 and run("hostname","-s")=="vmi3813065", "Wrong host")
+    with open("/run/cftradex-gateway.lock","a") as guard:
+        fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        addr=input("Trusted admin public IPv4 or VPN CIDR (Enter keeps admin closed): ").strip()
+        if addr:
+            approved=ipaddress.ip_network(addr)
+            require(approved.version==4 and approved.prefixlen>0 and approved.is_global and not approved.is_multicast,"Supply a public IPv4 address or network")
+        if "--wait" in sys.argv:
+            end=time.monotonic()+3600
+            print("Waiting up to 60 minutes for the reviewed backend. Ctrl+C cancels the wait.",flush=True)
+            while time.monotonic()<end:
+                if not os.path.lexists(STATE/"lock"):
+                    if (STATE/"current_tag").read_text().strip()==SHA and (STATE/"vps-accepted-tags").exists() and SHA in (STATE/"vps-accepted-tags").read_text().splitlines():
+                        break
+                    if (STATE/"last_result.json").exists():
+                        last=json.loads((STATE/"last_result.json").read_text())
+                        if last.get("to_tag")==SHA and last.get("status")!="DEPLOYED":
+                            sys.exit("Release not accepted. Maintenance retained.")
+                time.sleep(2)
+            else: sys.exit("Timed out. Maintenance retained.")
+        apply(addr)
+        if not addr: print("No admin IP was supplied. Admin remains closed.")
