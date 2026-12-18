@@ -421,7 +421,9 @@ jobs:
     - frontend-user
     - frontend-admin
     - containers
-    if: github.ref_protected && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true'
+    # GitHub Free private repositories cannot enforce branch protection. The VPS independently
+    # verifies this exact main revision and all eight successful CI jobs before deployment.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
