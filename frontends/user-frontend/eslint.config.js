@@ -20,13 +20,13 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      // Existing debt, tracked as warnings so CI can gate on everything else.
-      // Burn these down and promote them back to errors.
-      '@typescript-eslint/no-explicit-any': 'warn',
-      'react-refresh/only-export-components': 'warn',
-      'react-hooks/set-state-in-effect': 'warn',
-      'react-hooks/immutability': 'warn',
-      'react-hooks/static-components': 'warn',
+      "react-hooks/exhaustive-deps": "error",
+      "react-hooks/incompatible-library": "error",
+      '@typescript-eslint/no-explicit-any': 'error',
+      'react-refresh/only-export-components': 'error',
+      'react-hooks/set-state-in-effect': 'error',
+      'react-hooks/immutability': 'error',
+      'react-hooks/static-components': 'error',
     },
   },
 ])

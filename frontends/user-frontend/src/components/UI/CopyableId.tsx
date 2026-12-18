@@ -1,44 +1,73 @@
-import { useState } from 'react';
-import { Copy, Check } from 'lucide-react';
+import { useEffect, useState } from "react";
+import { Copy, Check } from "lucide-react";
 
 interface CopyableIdProps {
-    id: string;
-    label?: string;
-    className?: string;
-    maxLength?: number;
+  id: string;
+  label?: string;
+  className?: string;
+  maxLength?: number;
 }
 
-export function CopyableId({ id, label, className = "", maxLength = 12 }: CopyableIdProps) {
-    const [copied, setCopied] = useState(false);
+export function CopyableId({
+  id,
+  label,
+  className = "",
+  maxLength = 12,
+}: CopyableIdProps) {
+  const [result, setResult] = useState<{ value: string; copied: boolean }>();
+  const current = result?.value === id ? result : undefined;
+  useEffect(() => {
+    if (!result) return;
+    const timeout = window.setTimeout(() => setResult(undefined), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [result]);
 
-    const handleCopy = (e: React.MouseEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        navigator.clipboard.writeText(id);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    };
+  const copy = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(id);
+      setResult({ value: id, copied: true });
+    } catch {
+      setResult({ value: id, copied: false });
+    }
+  };
 
-    const displayId = id.length > maxLength 
-        ? `${id.substring(0, Math.floor(maxLength / 2))}...${id.substring(id.length - Math.floor(maxLength / 2))}`
-        : id;
-
-    return (
-        <div 
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-muted/40 border border-border/50 group/copyable tooltip-trigger ${className}`}
-            title={`${label ? label + ': ' : ''}${id}`}
-            onClick={handleCopy}
-            style={{ cursor: 'pointer' }}
-        >
-            {label && <span className="text-muted-foreground text-xs font-medium">{label}:</span>}
-            <span className="font-mono text-xs text-foreground/80">{displayId}</span>
-            <button 
-                className="text-muted-foreground hover:text-foreground transition-colors ml-0.5 focus:outline-none flex items-center justify-center w-3 h-3"
-                aria-label="Copy to clipboard"
-            >
-                {copied ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3 opacity-50 group-hover/copyable:opacity-100" />}
-            </button>
-            {copied && <span className="text-[10px] text-green-500 absolute -translate-y-6 bg-green-500/10 px-1 rounded backdrop-blur-sm pointer-events-none transition-opacity duration-200">Copied!</span>}
-        </div>
-    );
+  if (!id) return <span className="text-xs text-muted-foreground">{label} unavailable</span>;
+  const length = Math.floor(maxLength / 2);
+  const displayId =
+    id.length > maxLength ? id.slice(0, length) + "…" + id.slice(-length) : id;
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1">
+      <button
+        type="button"
+        disabled={!id}
+        onClick={copy}
+        title={id}
+        className={`inline-flex max-w-full items-center gap-1.5 px-2 py-1 min-h-7 rounded bg-muted/40 border border-border/50 hover:text-link ${className}`}
+      >
+        <span className="min-w-0 text-xs break-all">
+          <span className="sr-only">Copy </span>
+          {label && <span className="text-muted-foreground font-medium">{label} </span>}
+          <span className="font-mono">{displayId}</span>
+        </span>
+        {current?.copied ? (
+          <Check size={14} className="text-gain shrink-0" />
+        ) : (
+          <Copy size={14} className="shrink-0" />
+        )}
+      </button>
+      <span className="text-xs break-all" role="status">
+        {current &&
+          (current.copied ? (
+            "Copied"
+          ) : (
+            <>
+              Clipboard unavailable. Select to copy{" "}
+              <span className="select-all font-mono">{id}</span>
+            </>
+          ))}
+      </span>
+    </span>
+  );
 }

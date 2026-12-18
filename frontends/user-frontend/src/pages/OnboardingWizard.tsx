@@ -1,7 +1,8 @@
+import {isAxiosError} from "axios";
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useReducedMotion, motion, AnimatePresence } from 'framer-motion';
 import { onboardingApi } from '../api/onboarding';
 import { deploymentPrefillPath } from '../lib/deployment';
 
@@ -14,35 +15,24 @@ import { CapitalAllocationStep } from '../components/onboarding/CapitalAllocatio
 import { SummaryStep } from '../components/onboarding/SummaryStep';
 
 export default function OnboardingWizard() {
+    const reduceMotion = useReducedMotion();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
-    const [currentStep, setCurrentStep] = useState<string>('loading');
+    const [completing,setCompleting]=useState(false);
     // A step the service refused is shown to the user, not only logged.
     const [stepError, setStepError] = useState<string | null>(null);
 
     // Fetch initial state
-    const { data: onboardingState, isLoading: isStateLoading } = useQuery({
+    const { data: onboardingState,isError:stateFailed,refetch, isLoading: isStateLoading } = useQuery({
         queryKey: ['onboardingState'],
         queryFn: onboardingApi.getState,
         retry: false,
     });
 
-    // Sync state when loaded
-    useEffect(() => {
-        if (onboardingState) {
-            if (onboardingState.status === 'completed') {
-                navigate('/dashboard');
-            } else if (onboardingState.status === 'in_progress' && onboardingState.current_step) {
-                setCurrentStep(onboardingState.current_step);
-            } else {
-                // Default to welcome if not started or no step returned
-                setCurrentStep(onboardingState.current_step || 'welcome');
-            }
-        } else if (!isStateLoading && !onboardingState) {
-            // Fallback if API returns nothing (e.g., auth error handled elsewhere, or empty)
-            setCurrentStep('welcome');
-        }
-    }, [onboardingState, isStateLoading, navigate]);
+    const currentStep=isStateLoading?"loading":onboardingState?.current_step||"welcome";
+    useEffect(()=>{
+        if(onboardingState?.status==="completed"&&!completing)navigate("/dashboard",{replace:true});
+    },[onboardingState?.status,navigate,completing]);
 
     // Mutation for submitting steps
     const submitStepMutation = useMutation({
@@ -51,12 +41,10 @@ export default function OnboardingWizard() {
         onSuccess: (data) => {
             // The service answers with the new state; current_step is the step to show next.
             queryClient.setQueryData(['onboardingState'], data);
-            if (data.current_step) {
-                setCurrentStep(data.current_step);
-            }
+
         },
-        onError: (error: any) => {
-            const detail = error?.response?.data?.detail;
+        onError: (error) => {
+            const detail = isAxiosError(error)?error.response?.data?.detail:null;
             setStepError(typeof detail === 'string' && detail ? detail
                 : error instanceof Error && error.message ? error.message : 'This step could not be saved. Please try again.');
         }
@@ -66,7 +54,7 @@ export default function OnboardingWizard() {
         submitStepMutation.mutate({ step: 'welcome', data: {} });
     };
 
-    const handleNext = (stepName: string, data: any) => {
+    const handleNext = (stepName: string, data: Record<string,unknown>) => {
         submitStepMutation.mutate({ step: stepName, data });
     };
 
@@ -74,12 +62,15 @@ export default function OnboardingWizard() {
     // pre-filled with them. Nothing is deployed here: the user reviews the
     // backend preview and confirms there.
     const handleComplete = async () => {
+        if(completing)return;
+        setCompleting(true);
         setStepError(null);
         try {
             const blueprint = await onboardingApi.complete();
             navigate(deploymentPrefillPath(blueprint.deployment_prefill ?? onboardingState?.deployment_prefill));
-        } catch (e: any) {
-            const detail = e?.response?.data?.detail;
+        } catch (e) {
+            setCompleting(false);
+            const detail = isAxiosError(e)?e.response?.data?.detail:null;
             setStepError(typeof detail === 'string' && detail ? detail : 'Setup could not be completed. Please try again.');
         }
     };
@@ -91,7 +82,7 @@ export default function OnboardingWizard() {
         };
 
         // Helper to get default value from state if available
-        const getData = (key: string) => onboardingState?.data?.[key];
+
 
         switch (currentStep) {
             case 'welcome':
@@ -99,36 +90,36 @@ export default function OnboardingWizard() {
             case 'experience_level':
                 return <ExperienceStep
                     onNext={(data) => handleNext('experience_level', data)}
-                    defaultValue={getData('experience_level')}
+                    defaultValue={onboardingState?.data?.experience_level}
                     {...commonProps}
                 />;
             case 'risk_tolerance':
                 return <RiskToleranceStep
                     onNext={(data) => handleNext('risk_tolerance', data)}
-                    defaultValue={getData('risk_tolerance')}
+                    defaultValue={onboardingState?.data?.risk_tolerance}
                     {...commonProps}
                 />;
             case 'strategy_preference':
                 return <StrategyStep
                     onNext={(data) => handleNext('strategy_preference', data)}
-                    defaultValue={getData('strategy_preference')}
+                    defaultValue={onboardingState?.data?.strategy_preference}
                     {...commonProps}
                 />;
             case 'capital_allocation':
                 return <CapitalAllocationStep
                     onNext={(data) => handleNext('capital_allocation', data)}
                     defaultValue={{
-                        capital_allocation: getData('capital_allocation'),
-                        allocation_value: getData('allocation_value'),
-                        allocation_type: getData('allocation_type')
+                        capital_allocation: onboardingState?.data?.capital_allocation,
+                        allocation_value: onboardingState?.data?.allocation_value,
+                        allocation_type: onboardingState?.data?.allocation_type
                     }}
-                    riskProfile={getData('risk_tolerance')}
+                    riskProfile={onboardingState?.data?.risk_tolerance}
                     {...commonProps}
                 />;
             case 'summary':
                 return <SummaryStep
                     onComplete={handleComplete}
-                    isLoading={submitStepMutation.isPending}
+                    isLoading={submitStepMutation.isPending||completing}
                     onboardingState={onboardingState}
                 />;
             case 'loading':
@@ -136,18 +127,19 @@ export default function OnboardingWizard() {
             default:
                 // Fallback for Loading or Unknown
                 if (isStateLoading) return <div className="flex items-center justify-center min-h-[60vh]"><div className="w-8 h-8 border-2 border-blue-500 rounded-full animate-spin border-t-transparent" /></div>;
-                return <div className="text-center text-red-500">Unknown Step: {currentStep}</div>;
+                return <div className="text-center text-loss">Unknown Step: {currentStep}</div>;
         }
     };
 
+    if(stateFailed)return <button className="p-5" onClick={()=>refetch()}>Setup progress unavailable. Retry</button>;
     return (
-        <div className="min-h-screen w-full bg-[#0B0E14] text-white flex flex-col font-sans selection:bg-blue-500/30">
+        <div className="min-h-screen w-full bg-card text-foreground flex flex-col font-sans selection:bg-blue-500/30">
             {/* Header / Progress */}
             <div className="p-6 fixed top-0 left-0 w-full z-20 pointer-events-none">
-                <div className="flex items-center gap-2 text-sm font-medium text-gray-500 pointer-events-auto">
-                    <span className="text-blue-500">Setup</span>
+                <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground pointer-events-auto">
+                    <span className="text-link">Setup</span>
                     <span>/</span>
-                    <span className="capitalize text-gray-300">{currentStep.replace(/_/g, ' ')}</span>
+                    <span className="capitalize text-muted-foreground">{currentStep.replace(/_/g, ' ')}</span>
                 </div>
             </div>
 
@@ -161,16 +153,16 @@ export default function OnboardingWizard() {
 
                 <div className="relative z-10 w-full max-w-5xl">
                     {stepError && (
-                        <div role="alert" className="mb-6 max-w-lg mx-auto p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-300 text-sm text-center">
+                        <div role="alert" className="mb-6 max-w-lg mx-auto p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-loss text-sm text-center">
                             {stepError}
                         </div>
                     )}
                     <AnimatePresence mode="wait">
                         <motion.div
                             key={currentStep}
-                            initial={{ opacity: 0, x: 20, filter: 'blur(10px)' }}
+                            initial={reduceMotion ? false : { opacity: 0, x: 20, filter: 'blur(10px)' }}
                             animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                            exit={{ opacity: 0, x: -20, filter: 'blur(10px)' }}
+                            exit={reduceMotion ? undefined : { opacity: 0, x: -20, filter: 'blur(10px)' }}
                             transition={{ duration: 0.4, ease: "easeOut" }}
                         >
                             {renderStep()}

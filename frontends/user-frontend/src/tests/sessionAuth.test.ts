@@ -60,7 +60,7 @@ test("a refresh made after the request started is reused, not repeated", () => {
 });
 
 test("no source file stores a token in localStorage", () => {
-    for (const file of ["api/http.ts", "api/client.ts", "auth/AuthContext.tsx", "hooks/useAnalyticsStream.ts",
+    for (const file of ["api/http.ts", "api/client.ts", "auth/AuthProvider.tsx", "auth/AuthContext.ts", "hooks/useAnalyticsStream.ts",
         "pages/PaymentSuccess.tsx"]) {
         const text = src(file);
         assert.equal(/localStorage\.setItem\(\s*["'](admin_)?(access|refresh)_token/.test(text), false, file);

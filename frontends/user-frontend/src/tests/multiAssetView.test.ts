@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 import {
     autoRoutingEnabled, automationSummary, familyRows, instrumentBadges, isTradeReady, permissionRows, reasonView,
-    routeRequirement, stripSecrets, topologyLabel, transferStage, validateRoutingPolicy,
+    routeRequirement, stripSecrets, topologyLabel, transferStage, validateRoutingPolicy, routingChanges,
 } from "../utils/multiAssetView.ts";
 
 const status = {
@@ -42,7 +42,7 @@ describe("secrets never render", () => {
     it("permission health shows states only; withdrawal is never required", () => {
         const rows = permissionRows({ TRADE: { state: "VERIFIED", use: "REQUIRED_FOR_TRADING" },
             INTERNAL_TRANSFER: { state: "UNVERIFIED", use: "REQUIRED_ONLY_FOR_PHYSICAL_TRANSFER" },
-            WITHDRAW: { state: "ABSENT", use: "NEVER_REQUIRED" }, api_key: "leak" } as any);
+            WITHDRAW: { state: "ABSENT", use: "NEVER_REQUIRED" }, api_key: "leak" });
         assert.equal(rows.find((r) => r.permission === "WITHDRAW")!.state, "Not required");
         assert.equal(rows.find((r) => r.permission === "INTERNAL_TRANSFER")!.tone, "warn");
         assert.doesNotMatch(JSON.stringify(rows), /leak/);
@@ -130,5 +130,29 @@ describe("cross-user data", () => {
         const rows = familyRows({ markets: {} });
         assert.deepEqual(rows, []);
         assert.deepEqual(permissionRows(undefined).map((r) => r.state).slice(0, 5), ["UNVERIFIED", "UNVERIFIED", "UNVERIFIED", "UNVERIFIED", "UNVERIFIED"]);
+    });
+});
+
+it("never labels an incomplete market response as available",()=>{
+    for(const market of [{},{execution:{status:"ACTIVE"}},{markets_api_tradable:2,execution:{status:"UNKNOWN"}}]){
+        assert.equal(familyRows({markets:{FX:market}})[0].availability,"UNAVAILABLE");
+    }
+});
+
+describe("capital policy editing", () => {
+    it("keeps unchanged restrictions absent and distinguishes a cleared allowlist", () => {
+        assert.deepEqual(routingChanges({}, false), {});
+        assert.deepEqual(routingChanges({asset_allowlist:"",wallet_allowlist:" cash,margin,Cash "},false),
+            {asset_allowlist:[],wallet_allowlist:["CASH","MARGIN"]});
+        assert.deepEqual(routingChanges({mode:"MANUAL_TRANSFER"}, false), {mode:"MANUAL_TRANSFER"});
+        assert.equal(routingChanges({},true).authorize_automated_reallocation, true);
+    });
+    it("rejects ambiguous limits and excessive or incomplete routes", () => {
+        for(const value of ["", " ", "0xA", "1e9", "NaN","-1"]) {
+            assert.ok(validateRoutingPolicy({min_free_margin:value}).min_free_margin);
+        }
+        assert.ok(validateRoutingPolicy({allowed_routes:Array(33).fill("SOURCE->DEST")}).allowed_routes);
+        assert.ok(validateRoutingPolicy({allowed_routes:["->DEST"]}).allowed_routes);
+        assert.deepEqual(validateRoutingPolicy({max_transfer_pct:".25",min_free_margin:"0"}), {});
     });
 });

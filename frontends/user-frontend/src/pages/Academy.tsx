@@ -19,7 +19,7 @@ export default function Academy() {
                 </div>
                 <h2 className="font-bold text-lg mb-2">Not available yet</h2>
                 <p className="text-sm text-muted-foreground max-w-md mx-auto">
-                    CosmicForge learning content is not available yet. There are no courses, progress tracking or
+                    CF TradeX learning content is not available yet. There are no courses, progress tracking or
                     certifications on this page.
                 </p>
             </div>

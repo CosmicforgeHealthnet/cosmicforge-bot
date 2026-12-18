@@ -99,13 +99,13 @@ export function setCsrfToken(token: string | null | undefined): void {
  * another host than the API the cookie is not readable here, so it is asked
  * for once (GET /csrf; CORS keeps other sites from reading the answer).
  */
-async function ensureCsrfToken(force = false): Promise<string | null> {
+export async function ensureCsrfToken(force = false): Promise<string | null> {
     if (!force) {
         const known = getCsrfToken();
         if (known) return known;
     }
     try {
-        const response = await fetch(CSRF_URL, { credentials: "include" });
+        const response = await fetch(CSRF_URL, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(10000) });
         if (!response.ok) return null;
         const body: unknown = await response.json().catch(() => null);
         const token = typeof body === "object" && body !== null ? (body as Record<string, unknown>).csrf_token : null;
@@ -395,9 +395,13 @@ export async function downloadAuthenticated(url: string, fallbackFilename: strin
     }
     const disposition = response.headers.get("Content-Disposition") || "";
     const match = /filename="?([^";]+)"?/i.exec(disposition);
-    const filename = match ? match[1] : fallbackFilename;
+    const extension = fallbackFilename.split(".").pop()?.toLowerCase();
+    const filename = match && /^[a-z0-9._-]+$/i.test(match[1]) && match[1].toLowerCase().endsWith("."+extension) ? match[1] : fallbackFilename;
+    const type = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+    if (type === "text/html" || (extension === "pdf" && type !== "application/pdf") || (extension==="csv" && type==="application/json")) throw new Error("Unexpected report format");
 
     const blob = await response.blob();
+    if (!blob.size) throw new Error("Empty report");
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = objectUrl;

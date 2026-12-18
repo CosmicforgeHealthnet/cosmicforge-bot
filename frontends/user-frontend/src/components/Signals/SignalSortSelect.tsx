@@ -5,8 +5,8 @@ interface SignalSortSelectProps {
 
 export function SignalSortSelect({ value, onChange }: SignalSortSelectProps) {
   return (
-    <select
-      className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-semibold text-white outline-none transition-colors hover:border-cyan-300/30"
+    <select aria-label="Sort signals"
+      className="rounded-xl border border-border bg-secondary px-3 py-2 text-sm font-semibold text-foreground outline-none transition-colors hover:border-cyan-300/30"
       value={value}
       onChange={(event) => onChange(event.target.value)}
     >

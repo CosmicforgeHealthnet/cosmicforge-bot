@@ -11,11 +11,11 @@ interface StatusBadgeProps {
 }
 
 export const StatusBadge = ({ status, className, showIcon = true }: StatusBadgeProps) => {
-    const statusMap: Record<string, { color: string; label: string; icon: any }> = {
-        active: { color: 'bg-green-500/10 text-green-500 border-green-500/20', label: 'Active', icon: Activity },
-        paused: { color: 'bg-amber-500/10 text-amber-500 border-amber-500/20', label: 'Paused', icon: Pause },
+    const statusMap: Record<string, { color: string; label: string; icon: import("lucide-react").LucideIcon }> = {
+        active: { color: 'bg-green-500/10 text-gain border-green-500/20', label: 'Active', icon: Activity },
+        paused: { color: 'bg-amber-500/10 text-caution border-amber-500/20', label: 'Paused', icon: Pause },
         stopped: { color: 'bg-muted text-muted-foreground border-border', label: 'Stopped', icon: Square },
-        error: { color: 'bg-red-500/10 text-red-500 border-red-500/20', label: 'Error', icon: AlertTriangle },
+        error: { color: 'bg-red-500/10 text-loss border-red-500/20', label: 'Error', icon: AlertTriangle },
     };
 
     const config = statusMap[status] || statusMap.stopped;

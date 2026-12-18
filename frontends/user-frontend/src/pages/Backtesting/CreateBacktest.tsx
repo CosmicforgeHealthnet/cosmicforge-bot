@@ -1,25 +1,13 @@
+import {notify} from "@/components/UI/feedback";
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useMutation } from '@tanstack/react-query';
-import { BacktestAPI, BacktestConfig } from '@/api/backtest';
 import {
     Button, Input, Label, Card, CardHeader, CardTitle, CardContent, CardFooter
 } from '@/components/UI/SimpleUI';
-import { ArrowLeft, Play, Loader2, Info } from 'lucide-react';
+import { ArrowLeft, Play, Info } from 'lucide-react';
 
 const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1d"];
 const DEFAULT_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT"];
-
-// System-managed modes mapping to internal strategies and params
-const SIMULATION_MODES = [
-    {
-        id: "cati",
-        name: "CATI",
-        description: "New simulations require an eligible pinned CATI artifact. Historical results remain available.",
-        internal_strategy: "cati",
-        params: {}
-    },
-];
 
 export default function CreateBacktest() {
     const navigate = useNavigate();
@@ -30,8 +18,8 @@ export default function CreateBacktest() {
     lastMonth.setMonth(today.getMonth() - 1);
 
     const [name, setName] = useState(`Simulation ${today.toLocaleDateString()} ${today.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
-    const [marketType, setMarketType] = useState<"crypto" | "forex">("crypto");
-    const [selectedModeId, setSelectedModeId] = useState("cati");
+
+
     const [symbols, setSymbols] = useState<string[]>(["BTCUSDT"]);
     const [timeframe, setTimeframe] = useState("1h");
     const [startDate, setStartDate] = useState(lastMonth.toISOString().split('T')[0]);
@@ -43,17 +31,6 @@ export default function CreateBacktest() {
     // Custom symbol input
     const [customSymbol, setCustomSymbol] = useState("");
 
-    const createMutation = useMutation({
-        mutationFn: (config: BacktestConfig) => BacktestAPI.create(config),
-        onSuccess: (data) => {
-            navigate(`/dashboard/backtests/${data.run_id}`);
-        },
-        onError: (error: any) => {
-            console.error("Failed to create simulation", error);
-            alert("Failed to create simulation: " + (error.message || "Unknown error"));
-        }
-    });
-
     const handleSymbolToggle = (symbol: string) => {
         if (symbols.includes(symbol)) {
             setSymbols(symbols.filter(s => s !== symbol));
@@ -63,40 +40,23 @@ export default function CreateBacktest() {
     };
 
     const addCustomSymbol = () => {
-        if (customSymbol && !symbols.includes(customSymbol.toUpperCase())) {
-            setSymbols([...symbols, customSymbol.toUpperCase()]);
+        if (/^[a-zA-Z0-9]{2,32}$/.test(customSymbol.trim()) && !symbols.includes(customSymbol.trim().toUpperCase())) {
+            setSymbols([...symbols, customSymbol.trim().toUpperCase()]);
             setCustomSymbol("");
-        }
+        } else notify("Enter a new symbol using 2 to 32 letters or digits.");
     };
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (symbols.length === 0) {
-            alert("Please select at least one symbol");
-            return;
-        }
-
-        const mode = SIMULATION_MODES.find(m => m.id === selectedModeId);
-        if (!mode) return;
-
-        const config: BacktestConfig = {
-            name,
-            strategy_id: mode.internal_strategy,
-            symbols,
-            interval: timeframe,
-            start_date: new Date(startDate).toISOString(),
-            end_date: new Date(endDate).toISOString(),
-            initial_capital: Number(capital),
-            slippage_bps: Number(slippage),
-            fee_bps: Number(fee),
-            market_type: marketType,
-            data_source: "binance", // TODO: Update based on market type (e.g. OANDA for forex)
-            strategy_params: mode.params,
-            risk_params: {}
-        };
-
-        createMutation.mutate(config);
+        if(!name.trim()||!symbols.length||startDate>=endDate||endDate>today.toISOString().slice(0,10))return notify("Choose a name, at least one symbol and an ordered date range ending today or earlier.");
+        const config={name:name.trim(),symbols,interval:timeframe,start_date:startDate,end_date:endDate,initial_capital:capital,fee_bps:fee,slippage_bps:slippage,strategy_id:"cati"};
+        const url=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:"application/json"}));
+        const anchor=document.createElement("a");
+        anchor.href=url;
+        anchor.download="simulation-draft.json";
+        anchor.click();
+        window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     };
 
     return (
@@ -105,10 +65,10 @@ export default function CreateBacktest() {
                 <ArrowLeft className="mr-2 h-4 w-4" /> Back to History
             </Button>
 
-            <h1 className="text-3xl font-bold tracking-tight mb-2">Run Simulation</h1>
-            <p role="status" className="text-amber-400 mb-4">CATI simulation is blocked until an eligible exact artifact and supported replay path are available. Historical runs can still be viewed and exported.</p>
+            <h1 className="text-3xl font-bold tracking-tight mb-2">Plan a simulation</h1>
+            <p role="status" className="text-caution mb-4">Configuration only · Binance crypto replay. CATI simulation is blocked until an eligible exact artifact and supported replay path are available. Historical runs can still be viewed and exported.</p>
             <p className="text-muted-foreground mb-8 text-sm">
-                This simulation shows how the bot would have performed historically using your selected configuration and system-managed strategy.
+                Export a draft to your device. This saves the inputs only. No run is submitted and no results are generated.
             </p>
 
             <form onSubmit={handleSubmit}>
@@ -126,57 +86,7 @@ export default function CreateBacktest() {
                                     <Input id="name" value={name} onChange={e => setName(e.target.value)} required />
                                 </div>
 
-                                {/* Market Type (Future Proofing) */}
-                                <div className="space-y-3">
-                                    <Label>Market Type</Label>
-                                    <div className="flex bg-muted p-1 rounded-lg w-fit">
-                                        <button
-                                            type="button"
-                                            onClick={() => setMarketType('crypto')}
-                                            className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${marketType === 'crypto'
-                                                ? 'bg-white text-foreground shadow-sm'
-                                                : 'text-muted-foreground hover:text-foreground'}`}
-                                        >
-                                            Crypto
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled
-                                            className="px-4 py-1.5 rounded-md text-sm font-medium text-muted-foreground/50 cursor-not-allowed flex items-center gap-2"
-                                        >
-                                            Forex <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded">Soon</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled
-                                            className="px-4 py-1.5 rounded-md text-sm font-medium text-muted-foreground/50 cursor-not-allowed flex items-center gap-2"
-                                        >
-                                            Stocks <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded">Soon</span>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                {/* Mode Selection */}
-                                <div className="space-y-3">
-                                    <Label>System Mode</Label>
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                        {SIMULATION_MODES.map(mode => (
-                                            <div
-                                                key={mode.id}
-                                                onClick={() => setSelectedModeId(mode.id)}
-                                                className={`cursor-pointer rounded-lg border p-4 transition-all hover:bg-muted/50 ${selectedModeId === mode.id
-                                                    ? "border-blue-500 bg-blue-500/5 ring-1 ring-blue-500"
-                                                    : "border-input bg-transparent"
-                                                    }`}
-                                            >
-                                                <div className="font-semibold mb-1">{mode.name}</div>
-                                                <div className="text-xs text-muted-foreground leading-snug">
-                                                    {mode.description}
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
+                                <p className="text-sm text-muted-foreground">Simulation data is limited to crypto. Forex and stocks are unavailable.</p>
 
                                 {/* Symbols */}
                                 <div className="space-y-3">
@@ -189,7 +99,7 @@ export default function CreateBacktest() {
                                                     id={`sym-${sym}`}
                                                     checked={symbols.includes(sym)}
                                                     onChange={() => handleSymbolToggle(sym)}
-                                                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                                    className="h-4 w-4 rounded border-border text-link focus:ring-blue-500"
                                                 />
                                                 <Label htmlFor={`sym-${sym}`} className="cursor-pointer font-normal">{sym}</Label>
                                             </div>
@@ -201,7 +111,7 @@ export default function CreateBacktest() {
                                                     id={`sym-${sym}`}
                                                     checked={symbols.includes(sym)}
                                                     onChange={() => handleSymbolToggle(sym)}
-                                                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                                    className="h-4 w-4 rounded border-border text-link focus:ring-blue-500"
                                                 />
                                                 <Label htmlFor={`sym-${sym}`} className="cursor-pointer font-normal">{sym}</Label>
                                             </div>
@@ -210,7 +120,7 @@ export default function CreateBacktest() {
                                     <div className="flex gap-2 max-w-xs mt-2">
                                         <Input
                                             placeholder="Add custom (e.g. DOGEUSDT)"
-                                            value={customSymbol}
+                                            aria-label="Custom symbol" value={customSymbol}
                                             onChange={e => setCustomSymbol(e.target.value)}
                                             className="h-8 text-sm"
                                         />
@@ -240,7 +150,7 @@ export default function CreateBacktest() {
                                     <Label htmlFor="timeframe">Timeframe</Label>
                                     <select
                                         id="timeframe"
-                                        className="flex h-10 w-full rounded-md border border-gray-300 bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                        className="flex h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                                         value={timeframe}
                                         onChange={(e) => setTimeframe(e.target.value)}
                                     >
@@ -266,26 +176,19 @@ export default function CreateBacktest() {
                                     </div>
                                 </div>
                             </CardContent>
-                            <CardFooter>
-                                <Button type="submit" className="w-full" disabled={true}>
-                                    {createMutation.isPending ? (
-                                        <>
-                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Starting...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Play className="mr-2 h-4 w-4" /> Awaiting CATI artifact
-                                        </>
-                                    )}
+                            <CardFooter className="flex flex-col gap-3">
+                                <Button type="submit" className="w-full">Download draft</Button>
+                                <Button type="button" className="w-full" disabled>
+                                    <Play className="mr-2 h-4 w-4" /> Awaiting CATI artifact
                                 </Button>
                             </CardFooter>
                         </Card>
 
-                        <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-4 text-xs text-blue-200 flex gap-2">
+                        <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-4 text-xs text-link flex gap-2">
                             <Info className="h-4 w-4 flex-shrink-0 mt-0.5" />
                             <div>
                                 <p className="font-semibold mb-1">System Managed Strategy</p>
-                                <p>You select the mode (Conservative/Balanced/Aggressive), and the system automatically optimizes indicators and risk parameters for that profile. No manual logic editing required.</p>
+                                <p>CATI replay requires an exact approved strategy version. A configuration draft cannot authorize replay or live trading.</p>
                             </div>
                         </div>
                     </div>

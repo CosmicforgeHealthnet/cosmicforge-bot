@@ -179,8 +179,8 @@ function num(value: number | string | null | undefined): string {
 
 function signedClass(value: number | string | null | undefined): string {
   const n = Number(value);
-  if (value === null || value === undefined || value === '' || !Number.isFinite(n) || n === 0) return 'text-slate-200';
-  return n > 0 ? 'text-green-400' : 'text-red-400';
+  if (value === null || value === undefined || value === '' || !Number.isFinite(n) || n === 0) return 'text-foreground';
+  return n > 0 ? 'text-gain' : 'text-loss';
 }
 
 // ---------------------------------------------------------------- small parts
@@ -195,11 +195,11 @@ function AppLink({ to, className, children }: { to: string; className?: string; 
 
 const SEVERITY: Record<string, { label: string; className: string }> = {
   info: { label: 'Info', className: 'border-sky-500/30 bg-sky-500/10 text-sky-200' },
-  waiting: { label: 'Waiting', className: 'border-slate-500/40 bg-slate-500/10 text-slate-200' },
-  blocked: { label: 'Blocked', className: 'border-amber-500/30 bg-amber-500/10 text-amber-200' },
-  attention: { label: 'Needs attention', className: 'border-amber-500/30 bg-amber-500/10 text-amber-200' },
-  critical: { label: 'Critical', className: 'border-red-500/40 bg-red-500/10 text-red-200' },
-  unknown: { label: 'Unknown', className: 'border-slate-500/40 bg-slate-500/10 text-slate-300' },
+  waiting: { label: 'Waiting', className: 'border-border/40 bg-secondary/10 text-foreground' },
+  blocked: { label: 'Blocked', className: 'border-amber-500/30 bg-amber-500/10 text-caution' },
+  attention: { label: 'Needs attention', className: 'border-amber-500/30 bg-amber-500/10 text-caution' },
+  critical: { label: 'Critical', className: 'border-red-500/40 bg-red-500/10 text-loss' },
+  unknown: { label: 'Unknown', className: 'border-border/40 bg-secondary/10 text-muted-foreground' },
 };
 
 function severityOf(value: string | null | undefined) {
@@ -211,7 +211,7 @@ function Badge({ className, children }: { className: string; children: ReactNode
 }
 
 function Code({ children }: { children: ReactNode }) {
-  return <span className="ml-2 font-mono text-[11px] text-slate-500">{children}</span>;
+  return <span className="ml-2 font-mono text-[11px] text-muted-foreground">{children}</span>;
 }
 
 /** A backend reason: human message first, the action, and the raw code as secondary text. */
@@ -225,32 +225,32 @@ function ReasonText({ reason, withSeverity = false }: { reason: Reason | null | 
         <span>{reason.message || readable(reason.code)}</span>
         {reason.code && <Code>{reason.code}</Code>}
       </p>
-      {reason.action && <p className="mt-0.5 text-xs text-slate-400">What to do: {reason.action}</p>}
-      {reason.detail && <p className="mt-0.5 font-mono text-[11px] text-slate-500">{reason.detail}</p>}
+      {reason.action && <p className="mt-0.5 text-xs text-muted-foreground">What to do: {reason.action}</p>}
+      {reason.detail && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{reason.detail}</p>}
     </div>
   );
 }
 
 function Tile({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-lg bg-white/5 p-3">
-      <h4 className="text-xs font-medium uppercase tracking-wider text-slate-400">{title}</h4>
+    <div className="rounded-lg bg-secondary p-3">
+      <h4 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h4>
       <div className="mt-2 space-y-1">{children}</div>
     </div>
   );
 }
 
 const HEALTH: Record<string, { label: string; className: string }> = {
-  CONNECTED: { label: 'Connected', className: 'border-green-500/30 bg-green-500/10 text-green-300' },
+  CONNECTED: { label: 'Connected', className: 'border-green-500/30 bg-green-500/10 text-gain' },
   CONNECTING: { label: 'Connecting', className: 'border-sky-500/30 bg-sky-500/10 text-sky-200' },
-  STALE: { label: 'Data out of date', className: 'border-amber-500/30 bg-amber-500/10 text-amber-200' },
-  ERROR: { label: 'Connection error', className: 'border-red-500/40 bg-red-500/10 text-red-200' },
+  STALE: { label: 'Data out of date', className: 'border-amber-500/30 bg-amber-500/10 text-caution' },
+  ERROR: { label: 'Connection error', className: 'border-red-500/40 bg-red-500/10 text-loss' },
 };
 
 const TRADE_LABEL: Record<string, { label: string; className: string }> = {
   STRATEGY: { label: 'Strategy', className: 'border-sky-500/30 bg-sky-500/10 text-sky-200' },
-  EXPERIMENTAL_DEMO: { label: 'Experimental demo', className: 'border-purple-500/30 bg-purple-500/10 text-purple-200' },
-  VENUE_CERTIFICATION_TEST: { label: 'Exchange test (not strategy)', className: 'border-slate-500/40 bg-slate-500/10 text-slate-300' },
+  EXPERIMENTAL_DEMO: { label: 'Experimental demo', className: 'border-purple-500/30 bg-purple-500/10 text-link' },
+  VENUE_CERTIFICATION_TEST: { label: 'Exchange test (not strategy)', className: 'border-border/40 bg-secondary/10 text-muted-foreground' },
 };
 
 // ---------------------------------------------------------------- sections
@@ -259,46 +259,46 @@ function EnvironmentBadge({ account }: { account: Account }) {
   // Demo only when the environment is positively DEMO/testnet and the backend does not say real money.
   const demo = isDemoEnvironment(account.environment) && account.real_money !== true;
   if (demo) {
-    return <Badge className="border-blue-500/30 bg-blue-500/10 text-blue-200">DEMO account — no real money</Badge>;
+    return <Badge className="border-blue-500/30 bg-blue-500/10 text-link">DEMO account — no real money</Badge>;
   }
   if (account.environment) {
     return <Badge className="border-red-500/40 bg-red-600 text-white">LIVE account — real money</Badge>;
   }
-  return <Badge className="border-red-500/40 bg-red-500/15 text-red-200">Environment unknown — treated as real money</Badge>;
+  return <Badge className="border-red-500/40 bg-red-500/15 text-loss">Environment unknown — treated as real money</Badge>;
 }
 
 function SignalPanel({ signal }: { signal: LatestSignal | null | undefined }) {
   if (!signal || signal.state !== 'SIGNAL') {
     return (
-      <div className="rounded-lg bg-white/5 p-3">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-slate-400">Latest strategy signal</h3>
+      <div className="rounded-lg bg-secondary p-3">
+        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Latest strategy signal</h3>
         <p className="mt-2 font-medium">{signal ? 'No signal' : 'No signal information yet'}</p>
-        {signal?.decision_time_ms != null && <p className="text-xs text-slate-400">Last decision {formatTime(signal.decision_time_ms)}</p>}
+        {signal?.decision_time_ms != null && <p className="text-xs text-muted-foreground">Last decision {formatTime(signal.decision_time_ms)}</p>}
         <div className="mt-1"><ReasonText reason={signal?.reason} /></div>
       </div>
     );
   }
   return (
-    <div className="rounded-lg bg-white/5 p-3">
-      <h3 className="text-xs font-medium uppercase tracking-wider text-slate-400">Latest strategy signal</h3>
+    <div className="rounded-lg bg-secondary p-3">
+      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Latest strategy signal</h3>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <span className="font-semibold">{signal.symbol || 'Unknown symbol'}</span>
         {signal.side && (
-          <Badge className={signal.side === 'LONG' ? 'border-green-500/30 bg-green-500/10 text-green-300' : 'border-red-500/30 bg-red-500/10 text-red-300'}>
+          <Badge className={signal.side === 'LONG' ? 'border-green-500/30 bg-green-500/10 text-gain' : 'border-red-500/30 bg-red-500/10 text-loss'}>
             {signal.side}
           </Badge>
         )}
-        {typeof signal.score === 'number' && <span className="text-xs text-slate-400">score {signal.score}</span>}
-        <Badge className={signal.tradable_now ? 'border-green-500/30 bg-green-500/10 text-green-300' : 'border-slate-500/40 bg-slate-500/10 text-slate-300'}>
+        {typeof signal.score === 'number' && <span className="text-xs text-muted-foreground">score {signal.score}</span>}
+        <Badge className={signal.tradable_now ? 'border-green-500/30 bg-green-500/10 text-gain' : 'border-border/40 bg-secondary/10 text-muted-foreground'}>
           {signal.tradable_now ? 'Entry window open' : 'Entry window closed'}
         </Badge>
       </div>
       <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
-        <div><dt className="text-xs text-slate-400">Entry reference</dt><dd className="font-mono">{num(signal.entry_reference)}</dd></div>
-        <div><dt className="text-xs text-slate-400">Stop</dt><dd className="font-mono">{num(signal.stop)}</dd></div>
-        <div><dt className="text-xs text-slate-400">Target</dt><dd className="font-mono">{num(signal.target)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Entry reference</dt><dd className="font-mono">{num(signal.entry_reference)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Stop</dt><dd className="font-mono">{num(signal.stop)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Target</dt><dd className="font-mono">{num(signal.target)}</dd></div>
       </dl>
-      <p className="mt-2 text-xs text-slate-400">Decided {formatTime(signal.decision_time_ms)}</p>
+      <p className="mt-2 text-xs text-muted-foreground">Decided {formatTime(signal.decision_time_ms)}</p>
       <div className="mt-1"><ReasonText reason={signal.reason} /></div>
     </div>
   );
@@ -308,7 +308,7 @@ function ExperimentalDemoNotice({ demo }: { demo: ExperimentalDemo | null | unde
   if (!demo) return null;
   if (demo.state !== 'ACTIVE') {
     return (
-      <p className="mt-3 text-xs text-slate-400">
+      <p className="mt-3 text-xs text-muted-foreground">
         Experimental demo authorization {demo.state === 'REVOKED' ? 'revoked' : demo.state === 'EXPIRED' ? 'expired' : 'not active'}.
         {demo.state && <Code>{demo.state}</Code>}
       </p>
@@ -317,14 +317,14 @@ function ExperimentalDemoNotice({ demo }: { demo: ExperimentalDemo | null | unde
   return (
     <div className="mt-3 rounded-lg border border-purple-500/30 bg-purple-500/10 p-3 text-sm" role="status">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge className="border-purple-400/40 bg-purple-500/20 text-purple-100">EXPERIMENTAL DEMO</Badge>
-        {typeof demo.seconds_remaining === 'number' && <span className="text-purple-100">{formatDuration(demo.seconds_remaining)} remaining</span>}
+        <Badge className="border-purple-400/40 bg-purple-500/20 text-link">EXPERIMENTAL DEMO</Badge>
+        {typeof demo.seconds_remaining === 'number' && <span className="text-link">{formatDuration(demo.seconds_remaining)} remaining</span>}
       </div>
-      <p className="mt-2 text-purple-100">
+      <p className="mt-2 text-link">
         A time-limited demo authorization lets this strategy place orders on this demo account only. The strategy is not
         certified, and this authorization gives it no authority to trade real money.
       </p>
-      <p className="mt-1 text-xs text-purple-200/80">
+      <p className="mt-1 text-xs text-link">
         {demo.max_entry_notional_usdt != null && <>Maximum entry size {num(demo.max_entry_notional_usdt)} USDT. </>}
         {demo.expires_at != null && <>Expires {formatInstant(demo.expires_at)}. </>}
         {demo.granted_by && <>Granted by {demo.granted_by}. </>}
@@ -343,26 +343,26 @@ function EntryPermission({ permission, orderSwitch, demoAccount }: {
   const before = permission?.reason_before_order_switch;
   const switchOn = demoAccount ? orderSwitch?.demo_orders_enabled : orderSwitch?.live_orders_enabled;
   return (
-    <div className="mt-3 rounded-lg border border-slate-700 p-3">
+    <div className="mt-3 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-sm font-semibold">Can the bot open new trades?</h4>
         {permission?.entries_allowed === true ? (
-          <Badge className="border-green-500/30 bg-green-500/10 text-green-300">Yes — entries allowed</Badge>
+          <Badge className="border-green-500/30 bg-green-500/10 text-gain">Yes — entries allowed</Badge>
         ) : (
-          <Badge className="border-amber-500/30 bg-amber-500/10 text-amber-200">
+          <Badge className="border-amber-500/30 bg-amber-500/10 text-caution">
             {permission ? 'No — entries blocked' : 'Unknown — treated as blocked'}
           </Badge>
         )}
       </div>
       {permission?.summary && <p className="mt-2 text-sm">{permission.summary}{permission.state && <Code>{permission.state}</Code>}</p>}
-      {permission?.reason && <div className="mt-1 text-slate-300"><ReasonText reason={permission.reason} /></div>}
+      {permission?.reason && <div className="mt-1 text-muted-foreground"><ReasonText reason={permission.reason} /></div>}
 
       {blockers.length > 0 && (
         <div className="mt-3">
-          <h5 className="text-xs font-medium uppercase tracking-wider text-slate-400">Blockers ({blockers.length})</h5>
+          <h5 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Blockers ({blockers.length})</h5>
           <ul className="mt-1 space-y-2">
             {blockers.map((blocker, index) => (
-              <li key={`${blocker.code ?? 'blocker'}-${index}`} className="rounded bg-white/5 p-2">
+              <li key={`${blocker.code ?? 'blocker'}-${index}`} className="rounded bg-secondary p-2">
                 <ReasonText reason={blocker} withSeverity />
               </li>
             ))}
@@ -372,13 +372,13 @@ function EntryPermission({ permission, orderSwitch, demoAccount }: {
 
       {before && (
         <div className="mt-3">
-          <h5 className="text-xs font-medium uppercase tracking-wider text-slate-400">Result before the order switch</h5>
+          <h5 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Result before the order switch</h5>
           {typeof before === 'string' ? <p className="text-sm">{readable(before)}<Code>{before}</Code></p> : <ReasonText reason={before} />}
         </div>
       )}
 
       {orderSwitch && (
-        <div className="mt-3 border-t border-slate-800 pt-2 text-xs text-slate-400">
+        <div className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
           <p>
             Order switch (configuration): demo orders {orderSwitch.demo_orders_enabled ? 'on' : 'off'} · real-money orders{' '}
             {orderSwitch.live_orders_enabled ? 'on' : 'off'}.
@@ -396,12 +396,12 @@ function EntryPermission({ permission, orderSwitch, demoAccount }: {
 
 function StopStatus({ stop }: { stop: ProtectiveStop | null | undefined }) {
   if (stop?.state === 'PLACED') {
-    return <span className="text-green-300">Stop placed{stop.trigger_price != null ? ` at ${num(stop.trigger_price)}` : ''}</span>;
+    return <span className="text-gain">Stop placed{stop.trigger_price != null ? ` at ${num(stop.trigger_price)}` : ''}</span>;
   }
   if (stop?.state === 'UNVERIFIED') {
-    return <span className="text-amber-200">Stop not verified{stop.detail && <Code>{stop.detail}</Code>}</span>;
+    return <span className="text-caution">Stop not verified{stop.detail && <Code>{stop.detail}</Code>}</span>;
   }
-  return <span className="text-red-300">No stop recorded{stop?.detail && <Code>{stop.detail}</Code>}</span>;
+  return <span className="text-loss">No stop recorded{stop?.detail && <Code>{stop.detail}</Code>}</span>;
 }
 
 function PositionsTable({ positions }: { positions: Position[] | null | undefined }) {
@@ -409,13 +409,13 @@ function PositionsTable({ positions }: { positions: Position[] | null | undefine
     <div className="mt-3">
       <h4 className="text-sm font-semibold">Open positions</h4>
       {positions == null ? (
-        <p className="mt-1 text-sm text-slate-400">Positions are not available.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Positions are not available.</p>
       ) : positions.length === 0 ? (
-        <p className="mt-1 text-sm text-slate-400">No open positions.</p>
+        <p className="mt-1 text-sm text-muted-foreground">No open positions.</p>
       ) : (
         <div className="mt-1 overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-slate-400">
+            <thead className="text-left text-xs text-muted-foreground">
               <tr>
                 <th className="py-1 pr-3 font-medium">Symbol</th><th className="py-1 pr-3 font-medium">Side</th>
                 <th className="py-1 pr-3 text-right font-medium">Quantity</th><th className="py-1 pr-3 text-right font-medium">Entry</th>
@@ -424,7 +424,7 @@ function PositionsTable({ positions }: { positions: Position[] | null | undefine
                 <th className="py-1 font-medium">Protective stop</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800">
+            <tbody className="divide-y divide-border">
               {positions.map((position, index) => (
                 <tr key={`${position.symbol ?? 'position'}-${position.side ?? ''}-${index}`}>
                   <td className="py-1.5 pr-3 font-medium">{position.symbol || '—'}</td>
@@ -451,13 +451,13 @@ function TradesTable({ trades }: { trades: Trade[] | null | undefined }) {
     <div className="mt-3">
       <h4 className="text-sm font-semibold">Recent trades</h4>
       {trades == null ? (
-        <p className="mt-1 text-sm text-slate-400">Trades are not available.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Trades are not available.</p>
       ) : trades.length === 0 ? (
-        <p className="mt-1 text-sm text-slate-400">No recent trades.</p>
+        <p className="mt-1 text-sm text-muted-foreground">No recent trades.</p>
       ) : (
         <div className="mt-1 overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-slate-400">
+            <thead className="text-left text-xs text-muted-foreground">
               <tr>
                 <th className="py-1 pr-3 font-medium">Time</th><th className="py-1 pr-3 font-medium">Symbol</th>
                 <th className="py-1 pr-3 font-medium">Side</th><th className="py-1 pr-3 text-right font-medium">Price</th>
@@ -465,14 +465,14 @@ function TradesTable({ trades }: { trades: Trade[] | null | undefined }) {
                 <th className="py-1 pr-3 text-right font-medium">Fee</th><th className="py-1 font-medium">Type</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800">
+            <tbody className="divide-y divide-border">
               {trades.map((trade, index) => {
                 const label = TRADE_LABEL[trade.label ?? ''];
                 return (
                   <tr key={`${trade.time_ms ?? 't'}-${trade.symbol ?? ''}-${index}`}>
-                    <td className="py-1.5 pr-3 whitespace-nowrap text-xs text-slate-300">{formatTime(trade.time_ms)}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap text-xs text-muted-foreground">{formatTime(trade.time_ms)}</td>
                     <td className="py-1.5 pr-3 font-medium">{trade.symbol || '—'}</td>
-                    <td className="py-1.5 pr-3">{trade.side || '—'}{trade.leg && <span className="ml-1 text-xs text-slate-400">({readable(trade.leg).toLowerCase()})</span>}</td>
+                    <td className="py-1.5 pr-3">{trade.side || '—'}{trade.leg && <span className="ml-1 text-xs text-muted-foreground">({readable(trade.leg).toLowerCase()})</span>}</td>
                     <td className="py-1.5 pr-3 text-right font-mono">{num(trade.price)}</td>
                     <td className="py-1.5 pr-3 text-right font-mono">{num(trade.quantity)}</td>
                     <td className={`py-1.5 pr-3 text-right font-mono ${signedClass(trade.realized_pnl)}`}>{num(trade.realized_pnl)}</td>
@@ -480,7 +480,7 @@ function TradesTable({ trades }: { trades: Trade[] | null | undefined }) {
                     <td className="py-1.5">
                       {label
                         ? <Badge className={label.className}>{label.label}</Badge>
-                        : <Badge className="border-slate-500/40 bg-slate-500/10 text-slate-300">{trade.label ? readable(trade.label) : 'Unlabelled'}</Badge>}
+                        : <Badge className="border-border/40 bg-secondary/10 text-muted-foreground">{trade.label ? readable(trade.label) : 'Unlabelled'}</Badge>}
                     </td>
                   </tr>
                 );
@@ -499,7 +499,7 @@ function AccountCard({ account }: { account: Account }) {
   const bots = account.bot?.bots ?? [];
   const evaluation = account.last_evaluation;
   return (
-    <div className="rounded-lg border border-slate-700 p-4">
+    <div className="rounded-lg border border-border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">
           {account.exchange ? readable(account.exchange) : 'Unknown exchange'}
@@ -513,10 +513,10 @@ function AccountCard({ account }: { account: Account }) {
       <div className="mt-3 grid gap-3 md:grid-cols-3">
         <Tile title="Exchange connection">
           <div role="status">
-            <Badge className={health?.className ?? 'border-slate-500/40 bg-slate-500/10 text-slate-300'}>{health?.label ?? 'Unknown'}</Badge>
+            <Badge className={health?.className ?? 'border-border/40 bg-secondary/10 text-muted-foreground'}>{health?.label ?? 'Unknown'}</Badge>
             {account.connection?.status && <Code>{account.connection.status}</Code>}
           </div>
-          <p className="text-xs text-slate-400">Last account read {formatAge(account.connection?.last_read_age_seconds)}</p>
+          <p className="text-xs text-muted-foreground">Last account read {formatAge(account.connection?.last_read_age_seconds)}</p>
           {account.connection?.health !== 'CONNECTED' && account.connection?.problem && <ReasonText reason={account.connection.problem} />}
         </Tile>
 
@@ -524,7 +524,7 @@ function AccountCard({ account }: { account: Account }) {
           <p className="font-medium">
             {account.bot?.running ? 'Running' : account.bot?.running === false ? 'Not running' : 'Status unknown'}
           </p>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-muted-foreground">
             Automatic trading {account.bot?.auto_trading_enabled ? 'enabled' : account.bot?.auto_trading_enabled === false ? 'disabled' : 'unknown'}
             {' · '}Last engine cycle {formatAge(account.bot?.engine_last_cycle_age_seconds)}
           </p>
@@ -532,14 +532,14 @@ function AccountCard({ account }: { account: Account }) {
             <ul className="text-xs">
               {bots.map((bot) => (
                 <li key={bot.id}>
-                  <AppLink to={`/dashboard/bots/${bot.id}`} className="text-cyan-300 hover:underline">View bot</AppLink>
-                  <span className="text-slate-400"> · {readable(bot.status)} · {bot.mode === 'paper' ? 'simulated (paper)' : 'places orders on this account'}</span>
+                  <AppLink to={`/dashboard/bots/${bot.id}`} className="text-link hover:underline">View bot</AppLink>
+                  <span className="text-muted-foreground"> · {readable(bot.status)} · {bot.mode === 'paper' ? 'simulated (paper)' : 'places orders on this account'}</span>
                   <Code>{bot.id}</Code>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-slate-400">{account.bot ? 'No bot is assigned to this account.' : 'Bot information is not available.'}</p>
+            <p className="text-xs text-muted-foreground">{account.bot ? 'No bot is assigned to this account.' : 'Bot information is not available.'}</p>
           )}
         </Tile>
 
@@ -547,7 +547,7 @@ function AccountCard({ account }: { account: Account }) {
           {evaluation ? (
             <>
               <p className="font-medium">{readable(evaluation.result)}{evaluation.result && <Code>{evaluation.result}</Code>}</p>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-muted-foreground">
                 {formatTime(evaluation.evaluated_at_ms)}
                 {evaluation.symbol && ` · ${evaluation.symbol}${evaluation.side ? ` ${evaluation.side}` : ''}`}
                 {evaluation.orders_submitted === true ? ' · order submitted' : evaluation.orders_submitted === false ? ' · no order submitted' : ''}
@@ -555,7 +555,7 @@ function AccountCard({ account }: { account: Account }) {
               <ReasonText reason={evaluation.reason} />
             </>
           ) : (
-            <p className="text-sm text-slate-400">No evaluation recorded yet.</p>
+            <p className="text-sm text-muted-foreground">No evaluation recorded yet.</p>
           )}
         </Tile>
       </div>
@@ -573,29 +573,31 @@ function AccountCard({ account }: { account: Account }) {
 export function CatiTrading() {
   const query = useQuery<DashboardState>({
     queryKey: ['cati-dashboard'],
-    queryFn: async () => (await apiClient.get('/api/v1/cati/runtime/dashboard')).data,
+    queryFn: async ({signal}) => (await apiClient.get<DashboardState>('/api/v1/cati/runtime/dashboard', {signal})).data,
+    retry: false,
     refetchInterval: 5000,
   });
-  const state = query.data;
+  const state = query.isError ? undefined : query.data;
   const accounts = state?.accounts ?? [];
 
   return (
-    <section className="mb-6 rounded-xl border border-slate-700 bg-slate-900 p-5 text-slate-100" aria-label="Bot trading status">
+    <section className="mb-6 rounded-xl border border-border bg-card p-5 text-foreground" aria-label="Bot trading status">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Bot trading status</h2>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-muted-foreground">
             What the bot is doing on each connected exchange account, and why it may not be trading.
             {state?.strategy && <Code>{state.strategy}</Code>}
           </p>
         </div>
-        <AppLink className="rounded-lg border border-slate-600 px-3 py-2 text-sm hover:bg-slate-800" to="/dashboard/bots">My bots</AppLink>
+        <AppLink className="rounded-lg border border-border px-3 py-2 text-sm hover:bg-secondary" to="/dashboard/bots">My bots</AppLink>
       </div>
 
       {query.isPending && <p className="mt-4 text-sm" role="status">Checking trading status…</p>}
       {query.isError && (
-        <p className="mt-4 text-sm text-red-300" role="alert">
-          Trading status is unavailable. Check your connection and refresh this page.
+        <p className="mt-4 text-sm text-loss" role="alert">
+          Trading status is unavailable. Real-money trading may still be active.{" "}
+          <button className="underline" disabled={query.isFetching} onClick={() => query.refetch()}>Retry status</button>
         </p>
       )}
 
@@ -603,11 +605,11 @@ export function CatiTrading() {
         <>
           <div className="mt-4" role="status">
             {state.real_money_trading_possible === false ? (
-              <Badge className="border-blue-500/30 bg-blue-500/10 text-blue-200">No account can trade real money</Badge>
+              <Badge className="border-blue-500/30 bg-blue-500/10 text-link">No account can trade real money</Badge>
             ) : state.real_money_trading_possible === true ? (
               <Badge className="border-red-500/40 bg-red-600 text-white">Real-money trading is possible on a LIVE account</Badge>
             ) : (
-              <Badge className="border-amber-500/30 bg-amber-500/10 text-amber-200">Real-money status unknown — treat as real money</Badge>
+              <Badge className="border-amber-500/30 bg-amber-500/10 text-caution">Real-money status unknown — treat as real money</Badge>
             )}
           </div>
 
@@ -617,8 +619,8 @@ export function CatiTrading() {
 
           {accounts.length === 0 ? (
             <div className="mt-4 rounded-lg border border-amber-500/20 p-4">
-              <p className="text-sm text-amber-200">No connected trading accounts are reported by the engine.</p>
-              <AppLink className="mt-2 inline-block text-sm font-medium text-cyan-300 hover:underline" to="/dashboard/brokers">
+              <p className="text-sm text-caution">No connected trading accounts are reported by the engine.</p>
+              <AppLink className="mt-2 inline-block text-sm font-medium text-link hover:underline" to="/dashboard/brokers">
                 Check broker connections
               </AppLink>
             </div>
@@ -629,7 +631,7 @@ export function CatiTrading() {
           )}
 
           {state.generated_at_ms != null && (
-            <p className="mt-3 text-xs text-slate-500">Updated {formatTime(state.generated_at_ms)}</p>
+            <p className="mt-3 text-xs text-muted-foreground">Updated {formatTime(state.generated_at_ms)}</p>
           )}
         </>
       )}

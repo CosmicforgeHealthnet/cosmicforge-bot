@@ -1,3 +1,4 @@
+import {notify,ask} from "@/components/UI/feedback";
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -45,7 +46,7 @@ export default function BacktestDetails() {
     };
 
     // 1. Fetch Run Details (poll if running)
-    const { data: run, refetch, isLoading: isLoadingRun } = useQuery({
+    const { data: run,isError:runFailed, refetch, isLoading: isLoadingRun } = useQuery({
         queryKey: ['backtest', id],
         queryFn: () => BacktestAPI.get(id!),
         enabled: !!id,
@@ -57,14 +58,14 @@ export default function BacktestDetails() {
     });
 
     // 2. Fetch Equity Curve (only if run exists)
-    const { data: equityData } = useQuery({
+    const { data: equityData,isError:equityError,refetch:retryEquity,isLoading:loadingEquity } = useQuery({
         queryKey: ['backtest-equity', id],
         queryFn: () => BacktestAPI.getEquityCurve(id!),
         enabled: !!id && !!run && run.status !== 'pending' && run.status !== 'failed',
     });
 
     // 3. Fetch Fills (paginated)
-    const { data: fillsData, isLoading: isLoadingFills } = useQuery({
+    const { data: fillsData, isLoading: isLoadingFills,isError:fillsError,refetch:retryFills } = useQuery({
         queryKey: ['backtest-fills', id, fillsPage],
         queryFn: () => BacktestAPI.getFills(id!, { page: fillsPage, size: 50 }),
         enabled: !!id && activeTab === 'trades'
@@ -73,9 +74,10 @@ export default function BacktestDetails() {
     // Cancel Mutation
     const cancelMutation = useMutation({
         mutationFn: () => BacktestAPI.cancel(id!),
+        onError:()=>notify("Cancellation could not be confirmed. Refresh the run status."),
         onSuccess: () => {
             refetch();
-            alert("Cancellation requested");
+            notify("Cancellation requested");
         }
     });
 
@@ -90,6 +92,7 @@ export default function BacktestDetails() {
     };
 
     if (isLoadingRun) return <div className="flex justify-center p-20"><Loader2 className="animate-spin h-8 w-8" /></div>;
+    if(runFailed)return <button onClick={()=>refetch()}>Simulation unavailable. Retry</button>;
     if (!run) return <div className="p-20 text-center">Simulation not found</div>;
 
     const isRunning = ['pending', 'processing', 'running'].includes(run.status);
@@ -99,7 +102,7 @@ export default function BacktestDetails() {
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div className="flex items-center gap-4">
-                    <Button variant="ghost" size="icon" onClick={() => navigate('/dashboard/backtests')}>
+                    <Button variant="ghost" size="icon" aria-label="Back to simulations" onClick={() => navigate('/dashboard/backtests')}>
                         <ArrowLeft className="h-5 w-5" />
                     </Button>
                     <div>
@@ -116,7 +119,7 @@ export default function BacktestDetails() {
                 </div>
                 <div className="flex gap-2">
                     {isRunning && (
-                        <Button variant="destructive" size="sm" onClick={() => cancelMutation.mutate()} disabled={cancelMutation.isPending}>
+                        <Button variant="destructive" size="sm" onClick={async()=>{if(await ask("Cancel this historical simulation?","Cancel simulation"))cancelMutation.mutate()}} disabled={cancelMutation.isPending}>
                             <Ban className="mr-2 h-4 w-4" /> Stop
                         </Button>
                     )}
@@ -130,46 +133,47 @@ export default function BacktestDetails() {
             </div>
 
             {downloadError && (
-                <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
+                <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-loss">
                     Export failed: {downloadError}
                 </div>
             )}
 
-            {/* KPI Cards */}
+            {run.status==="failed" && <p role="alert">This simulation failed. Check the configuration or contact support.</p>}
+            {run.status==="completed"&&<>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <KPICard
                     title="Net PnL"
-                    value={run.metrics.net_pnl.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
-                    color={run.metrics.net_pnl >= 0 ? "text-green-600" : "text-red-600"}
+                    value={run.metrics.net_pnl.toLocaleString(undefined,{maximumFractionDigits:8})+' USDT'}
+                    color={run.metrics.net_pnl >= 0 ? "text-gain" : "text-loss"}
                     subtext={`Gross: ${run.metrics.gross_pnl.toFixed(2)} | Fees: ${run.metrics.total_fees.toFixed(2)}`}
                 />
                 <KPICard
                     title="Win Rate"
-                    value={`${(run.metrics.win_rate * 100).toFixed(1)}%`}
+                    value={run.metrics.total_trades?`${run.metrics.win_rate.toFixed(1)}%`:"—"}
                     subtext={`${run.metrics.total_trades} total trades`}
                 />
                 <KPICard
                     title="Max Drawdown"
-                    value={`${(run.metrics.max_drawdown * 100).toFixed(2)}%`}
-                    color="text-red-600"
+                    value={`${run.metrics.max_drawdown.toFixed(2)}%`}
+                    color="text-loss"
                 />
                 <KPICard
                     title="Capital"
-                    value={(run.initial_capital + run.metrics.net_pnl).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+                    value={(run.initial_capital + run.metrics.net_pnl).toLocaleString(undefined,{maximumFractionDigits:8})+' USDT'}
                     subtext={`Initial: ${run.initial_capital.toLocaleString()}`}
                 />
             </div>
 
-            {/* Custom Tabs */}
+            </>}
             <div className="space-y-4">
                 <div className="flex space-x-1 rounded-lg bg-muted p-1">
-                    {["overview", "trades", "logs"].map((tab) => (
+                    {["overview", "trades", "setup"].map((tab) => (
                         <button
                             key={tab}
                             onClick={() => setActiveTab(tab)}
                             className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition-all ${activeTab === tab
-                                ? "bg-white text-foreground shadow"
-                                : "text-muted-foreground hover:bg-white/50 hover:text-foreground"
+                                ? "bg-card text-foreground shadow"
+                                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                                 }`}
                         >
                             {tab.charAt(0).toUpperCase() + tab.slice(1)}
@@ -179,7 +183,9 @@ export default function BacktestDetails() {
                 </div>
 
                 {/* Tab Content: Overview */}
-                {activeTab === "overview" && (
+                {activeTab==="overview"&&equityError&&<Button onClick={()=>retryEquity()}>Equity unavailable. Retry</Button>}
+                {activeTab==="overview"&&loadingEquity&&<p role="status">Loading equity…</p>}
+                {activeTab === "overview" && !equityError && !loadingEquity && (
                     <div className="space-y-6">
                         <Card>
                             <CardHeader>
@@ -204,7 +210,7 @@ export default function BacktestDetails() {
                                             <YAxis domain={['auto', 'auto']} />
                                             <Tooltip
                                                 labelFormatter={(val) => new Date(val).toLocaleString()}
-                                                formatter={(value: any) => [Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD' }), "Equity"]}
+                                                formatter={(value) => [Number(value).toLocaleString(undefined,{maximumFractionDigits:8})+' USDT', "Equity"]}
                                             />
                                             <Legend />
                                             <Area
@@ -277,11 +283,11 @@ export default function BacktestDetails() {
                                                                 return (
                                                                     <div key={monthKey} className={`p-3 rounded-lg border flex flex-col items-center ${isPos ? "bg-green-500/5 border-green-500/20" : "bg-red-500/5 border-red-500/20"}`}>
                                                                         <span className="text-xs text-muted-foreground uppercase">{monthName}</span>
-                                                                        <span className={`font-bold ${isPos ? "text-green-500" : "text-red-500"}`}>
+                                                                        <span className={`font-bold ${isPos ? "text-gain" : "text-loss"}`}>
                                                                             {m.pct > 0 ? "+" : ""}{m.pct.toFixed(2)}%
                                                                         </span>
                                                                         <span className="text-[10px] text-muted-foreground">
-                                                                            {m.pnl > 0 ? "+" : ""}{m.pnl.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
+                                                                            {m.pnl > 0 ? "+" : ""}{m.pnl.toLocaleString(undefined,{maximumFractionDigits:4})+' USDT'}
                                                                         </span>
                                                                     </div>
                                                                 );
@@ -302,7 +308,7 @@ export default function BacktestDetails() {
                 {activeTab === "trades" && (
                     <Card>
                         <CardContent className="pt-6">
-                            {isLoadingFills ? (
+                            {fillsError?<Button onClick={()=>retryFills()}>Fills unavailable. Retry</Button>:isLoadingFills ? (
                                 <div>Loading trades...</div>
                             ) : !fillsData || fillsData.items.length === 0 ? (
                                 <div className="text-center py-8 text-muted-foreground">No trades executed.</div>
@@ -326,7 +332,7 @@ export default function BacktestDetails() {
                                                     <TableCell>{formatDate(fill.timestamp)}</TableCell>
                                                     <TableCell>{fill.symbol}</TableCell>
                                                     <TableCell>
-                                                        <span className={fill.side === 'BUY' ? "text-green-600 font-bold" : "text-red-600 font-bold"}>
+                                                        <span className={fill.side === 'BUY' ? "text-gain font-bold" : "text-loss font-bold"}>
                                                             {fill.side}
                                                         </span>
                                                     </TableCell>
@@ -334,8 +340,8 @@ export default function BacktestDetails() {
                                                     <TableCell className="text-right">{fill.quantity.toFixed(4)}</TableCell>
                                                     <TableCell className="text-right">{fill.fee_usdt.toFixed(2)}</TableCell>
                                                     <TableCell className="text-right">
-                                                        {fill.pnl ? (
-                                                            <span className={fill.pnl >= 0 ? "text-green-600" : "text-red-600"}>
+                                                        {fill.pnl != null ? (
+                                                            <span className={fill.pnl >= 0 ? "text-gain" : "text-loss"}>
                                                                 {fill.pnl.toFixed(2)}
                                                             </span>
                                                         ) : '-'}
@@ -372,15 +378,19 @@ export default function BacktestDetails() {
                 )}
 
                 {/* Tab Content: Logs */}
-                {activeTab === "logs" && (
+                {activeTab === "setup" && (
                     <Card>
                         <CardHeader>
                             <CardTitle>Run Configuration</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <pre className="bg-muted p-4 rounded-lg overflow-auto text-xs">
-                                {JSON.stringify(run, null, 2)}
-                            </pre>
+                            <dl className="space-y-2 break-words">
+                                <dt>Period</dt><dd>{run.start_date} – {run.end_date}</dd>
+                                <dt>Starting capital</dt><dd>{run.initial_capital.toLocaleString()} USDT</dd>
+                                <dt>Interval</dt><dd>{run.timeframe}</dd>
+                                <dt>Markets</dt><dd>{run.symbols.join(", ")}</dd>
+                                <dt>Created</dt><dd>{formatDate(run.created_at)}</dd>
+                            </dl>
                         </CardContent>
                     </Card>
                 )}

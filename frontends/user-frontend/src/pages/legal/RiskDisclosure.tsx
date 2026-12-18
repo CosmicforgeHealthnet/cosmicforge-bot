@@ -7,7 +7,7 @@ const SUPPORT_EMAIL = "support@cosmicforge.com";
 function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="space-y-3">
-            <h2 className="text-2xl font-bold text-[#1E1B4B]">{title}</h2>
+            <h2 className="text-2xl font-bold text-foreground">{title}</h2>
             {children}
         </section>
     );
@@ -25,12 +25,12 @@ export default function RiskDisclosure() {
 
 function StaticRiskDisclosure() {
     return (
-        <div className="bg-white">
-            <article className="max-w-3xl mx-auto px-6 pt-32 pb-24 space-y-10 text-gray-700 leading-relaxed">
+        <div className="bg-card">
+            <article className="max-w-3xl mx-auto px-6 pt-32 pb-24 space-y-10 text-foreground leading-relaxed">
                 <header className="space-y-4">
-                    <h1 className="text-4xl font-bold text-[#1E1B4B]">Risk Disclosure</h1>
+                    <h1 className="text-4xl font-bold text-foreground">Risk Disclosure</h1>
                     <p className="text-lg">
-                        Please read this page before you use CosmicForge. It explains what the product does and the
+                        Please read this page before you use CF TradeX. It explains what the product does and the
                         risks you take when you use it. If you do not understand or accept these risks, do not use
                         the product with real money.
                     </p>
@@ -39,7 +39,7 @@ function StaticRiskDisclosure() {
                 <Section title="What the product does">
                     <ul className="list-disc ml-6 space-y-2">
                         <li>
-                            CosmicForge is software that automates order placement on <strong>your own exchange
+                            CF TradeX is software that automates order placement on <strong>your own exchange
                             account</strong>. It connects through API keys that you create at your exchange and
                             provide to us.
                         </li>
@@ -123,7 +123,7 @@ function StaticRiskDisclosure() {
                     </p>
                 </Section>
 
-                <footer className="border-t border-gray-200 pt-6 text-sm text-gray-500 space-y-2">
+                <footer className="border-t border-border pt-6 text-sm text-muted-foreground space-y-2">
                     <p>
                         Questions about this page: <a href={`mailto:${SUPPORT_EMAIL}`} className="underline">{SUPPORT_EMAIL}</a>
                     </p>

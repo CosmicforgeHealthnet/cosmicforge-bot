@@ -1,0 +1,28 @@
+/* CF TradeX | CX identity 2.0 | Apply data-theme on the page root. */
+:root {
+  --cf-midnight-navy: #080F20;
+  --cf-electric-blue: #2563EB;
+  --cf-platinum-silver: #C4CBD5;
+  --cf-pure-white: #FFFFFF;
+  --cf-carbon-black: #080808;
+}
+:root, [data-theme="light"] {
+  --cf-canvas: #FFFFFF;
+  --cf-surface: #F1F4F9;
+  --cf-text: #080F20;
+  --cf-secondary: #526179;
+  --cf-link: #2563EB;
+  --cf-rule: #D8E0ED;
+  --cf-action: #2563EB;
+  --cf-action-text: #FFFFFF;
+}
+[data-theme="dark"] {
+  --cf-canvas: #080F20;
+  --cf-surface: #111D33;
+  --cf-text: #FFFFFF;
+  --cf-secondary: #C4CBD5;
+  --cf-link: #91B5FF;
+  --cf-rule: #2B3A54;
+  --cf-action: #2563EB;
+  --cf-action-text: #FFFFFF;
+}

@@ -1,5 +1,5 @@
 import { Component } from "react";
-import type { ErrorInfo, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 interface ErrorBoundaryProps {
     children: ReactNode;
@@ -20,10 +20,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         return { hasError: true };
     }
 
-    componentDidCatch(error: Error, info: ErrorInfo): void {
-        console.error("Unhandled UI error:", error, info.componentStack);
-    }
-
     render(): ReactNode {
         if (!this.state.hasError) {
             return this.props.children;
@@ -41,12 +37,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                     padding: "24px",
                     textAlign: "center",
                     fontFamily: "system-ui, sans-serif",
-                    background: "#0F1218",
-                    color: "#E5E7EB",
+                    background: "var(--cf-canvas)",
+                    color: "var(--ink)",
                 }}
             >
                 <h1 style={{ fontSize: "24px", fontWeight: 700 }}>Something went wrong</h1>
-                <p style={{ maxWidth: "480px", color: "#9CA3AF" }}>
+                <p style={{ maxWidth: "480px", color: "var(--cf-secondary)" }}>
                     This page could not be displayed. Reloading usually fixes it. Bots that were already running
                     are not affected by this screen; check your exchange account if you are unsure about open
                     positions.

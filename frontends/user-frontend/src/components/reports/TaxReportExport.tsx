@@ -1,94 +1,163 @@
-import React, { useState } from 'react';
-import { ReportsAPI } from '@/api/reports';
-import { Download, FileText, AlertTriangle } from 'lucide-react';
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { ReportsAPI } from "@/api/reports";
+import { api } from "@/api/client";
+import { Download } from "lucide-react";
 
-interface TaxReportExportProps {
-    brokerAccountId?: string;
-}
-
-export const TaxReportExport: React.FC<TaxReportExportProps> = ({ brokerAccountId }) => {
-    const currentYear = new Date().getFullYear();
-    const [selectedYear, setSelectedYear] = useState(currentYear - 1); // Default to previous year
-
-    const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
-    const [exportError, setExportError] = useState<string | null>(null);
-
-    // The export endpoints require the Authorization header, so the file is
-    // fetched with the session and saved from a Blob instead of opening a URL.
-    const handleExport = async (format: 'csv' | 'pdf') => {
-        setExporting(format);
-        setExportError(null);
-        try {
-            await ReportsAPI.downloadTaxReport(selectedYear, format, brokerAccountId);
-        } catch (err) {
-            setExportError(err instanceof Error ? err.message : 'Export failed');
-        } finally {
-            setExporting(null);
-        }
-    };
-
-    return (
-        <div className="bg-white border border-gray-200 rounded-lg shadow-sm p-6">
-            <div className="flex items-start justify-between mb-4">
-                <div>
-                    <h3 className="text-lg font-semibold text-gray-900">Tax Reports</h3>
-                    <p className="text-sm text-gray-500 mt-1">
-                        Download execution-based trade reports for tax purposes.
-                    </p>
-                </div>
-                <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
-                    <FileText className="h-6 w-6" />
-                </div>
-            </div>
-
-            <div className="bg-yellow-50 border border-yellow-200 rounded-md p-3 mb-6">
-                <div className="flex gap-2 text-yellow-800 text-sm">
-                    <AlertTriangle className="h-5 w-5 flex-shrink-0" />
-                    <p>
-                        <strong>Disclaimer:</strong> This is an execution-based report. It does NOT use FIFO/LIFO matching.
-                        Consult a tax professional for accurate tax filing.
-                    </p>
-                </div>
-            </div>
-
-            <div className="flex items-end gap-4">
-                <div className="flex-1">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Tax Year</label>
-                    <select
-                        value={selectedYear}
-                        onChange={(e) => setSelectedYear(Number(e.target.value))}
-                        className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
-                    >
-                        {[currentYear, currentYear - 1, currentYear - 2].map(year => (
-                            <option key={year} value={year}>{year}</option>
-                        ))}
-                    </select>
-                </div>
-                <div className="flex gap-2">
-                    <button
-                        onClick={() => handleExport('csv')}
-                        disabled={exporting !== null}
-                        className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition disabled:opacity-50"
-                    >
-                        <Download className="h-4 w-4" />
-                        {exporting === 'csv' ? 'Preparing…' : 'Export CSV'}
-                    </button>
-                    <button
-                        onClick={() => handleExport('pdf')}
-                        disabled={exporting !== null}
-                        className="flex items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition disabled:opacity-50"
-                    >
-                        <FileText className="h-4 w-4" />
-                        {exporting === 'pdf' ? 'Preparing…' : 'Export PDF'}
-                    </button>
-                </div>
-            </div>
-
-            {exportError && (
-                <p role="alert" className="mt-4 text-sm text-red-600">
-                    Export failed: {exportError}
-                </p>
+export function TaxReportExport() {
+  const currentYear = new Date().getUTCFullYear();
+  const [year, choose] = useState(currentYear - 1);
+  const [account, select] = useState("");
+  const accounts = useQuery({
+    queryKey: ["broker-accounts"],
+    queryFn: api.getBrokerAccounts,
+  });
+  const selected = accounts.data?.accounts.some((a) => a.id === account);
+  const summary = useQuery({
+    queryKey: ["execution-tax", year, account],
+    retry: false,
+    gcTime: 0,
+    enabled: !account || selected,
+    queryFn: async () => {
+      const report = await ReportsAPI.getTaxReport(year, {
+        broker_account_id: account || undefined,
+      });
+      if (
+        report.tax_year !== year ||
+        !report.summary ||
+        report.method !== "execution_based"
+      )
+        throw Error();
+      return report;
+    },
+  });
+  const download = useMutation({
+    mutationFn: (format: "csv" | "json" | "pdf") =>
+      ReportsAPI.downloadTaxReport(year, format, account || undefined),
+  });
+  const data = summary.data;
+  const mixed = data?.trades?.some((t) => t.quote_currency !== data.currency);
+  return (
+    <section className="cx-box space-y-5">
+      <h2 className="text-xl font-bold">Tax reports</h2>
+      <p className="text-muted-foreground">
+        Execution-based reporting for the UTC tax year. The service does not
+        match lots using FIFO or LIFO. Check currencies and consult a tax
+        professional before filing.
+      </p>
+      <fieldset disabled={download.isPending} className="flex flex-wrap gap-4">
+        <label className="grid gap-1">
+          Tax year
+          <select
+            className="p-2"
+            value={year}
+            onChange={(e) => {
+              download.reset();
+              choose(Number(e.target.value));
+            }}
+          >
+            {Array.from(
+              { length: currentYear - 2019 },
+              (_, i) => currentYear - i,
+            ).map((y) => (
+              <option key={y}>{y}</option>
+            ))}
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1">
+          Account
+          <select
+            className="min-w-0 max-w-full p-2"
+            value={account}
+            onChange={(e) => {
+              download.reset();
+              select(e.target.value);
+            }}
+          >
+            <option value="">All accounts</option>
+            {account && !selected && (
+              <option value={account}>Account unavailable</option>
             )}
-        </div>
-    );
-};
+            {accounts.data?.accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label || a.broker_id} · {a.environment || "Unverified"} ·{" "}
+                {a.id.slice(-5)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </fieldset>
+      {accounts.isError && (
+        <button
+          className="text-link underline"
+          onClick={() => accounts.refetch()}
+        >
+          Account list unavailable. Retry
+        </button>
+      )}
+      {account && !selected ? (
+        <p role="alert">Check your selection.</p>
+      ) : summary.isError ? (
+        <button
+          className="text-link underline"
+          onClick={() => summary.refetch()}
+        >
+          Summary unavailable. Retry
+        </button>
+      ) : !data ? (
+        <p role="status">Preparing summary…</p>
+      ) : mixed ? (
+        <p role="alert">
+          Quotes use different currencies. Check individual executions before
+          using the exported totals.
+        </p>
+      ) : !data.summary.total_trades ? (
+        <p role="status">No executions for this selection.</p>
+      ) : (
+        <>
+          <p>
+            {data.summary.total_trades} executions · {data.currency} ·{" "}
+            {data.generated_at}
+          </p>
+          <dl className="grid gap-3 sm:grid-cols-2">
+            {Object.entries({
+              Gains: data.summary.total_gains,
+              Losses: data.summary.total_losses,
+              "P&L before fees": data.summary.net_pnl,
+              Fees: data.summary.total_fees,
+            }).map(([label, n]) => (
+              <div key={label} className="rounded-xl bg-secondary p-4">
+                <dt>{label}</dt>
+                <dd className="text-lg font-bold tabular-nums">
+                  {Number.isFinite(n)
+                    ? n.toLocaleString(undefined, {
+                        maximumSignificantDigits: 12,
+                      })
+                    : "—"}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {(["csv", "json", "pdf"] as const).map((f) => (
+          <button
+            key={f}
+            className="cx-action"
+            disabled={download.isPending || (!!account && !selected)}
+            onClick={() => download.mutate(f)}
+          >
+            <Download size={16} />
+            {download.variables === f && download.isPending
+              ? "Preparing…"
+              : "Export " + f.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      {download.isError && (
+        <p role="alert">Export unavailable. Check your connection and retry.</p>
+      )}
+    </section>
+  );
+}

@@ -1,3 +1,13 @@
+interface ReadinessState {state?:string|boolean;reason?:string|null}
+type Readiness=Partial<Record<"market_available"|"research"|"certification"|"execution_authorized",ReadinessState>>
+interface Topology {class?:string;reason_code?:string;logical_allocation?:string;routes?:{from:string;to:string;available:boolean;reason_code?:string;fee?:string|number|null}[]}
+export interface MarketStatus {
+ markets?:Record<string,{markets_available?:number;markets_api_tradable?:number;execution?:{status?:string;reason?:string|null}}>
+ permission_health?:Record<string,unknown>
+ topology?:Topology
+ instruments?:{venue_symbol:string;readiness:Readiness}[]
+}
+interface PlanDecision {physical_transfer_required?:boolean;allocation?:string;policy_decision?:{eligible?:boolean;reason_code?:string}}
 /**
  * Multi-asset account view-model (CATI Section 21) — PURE functions, no React / DOM / network.
  *
@@ -85,12 +95,12 @@ export interface FamilyRow {
     tone: Tone;
 }
 
-export function familyRows(status: any): FamilyRow[] {
+export function familyRows(status: MarketStatus | null | undefined): FamilyRow[] {
     const markets = (status && status.markets) || {};
     return Object.keys(FAMILY_LABEL).filter((f) => markets[f]).map((f) => {
         const m = markets[f];
         const reason = m.execution && m.execution.reason ? m.execution.reason : null;
-        const available = !reason;
+        const available = !reason && m.execution?.status==="ACTIVE" && Number(m.markets_api_tradable)>0;
         return {
             family: f, label: FAMILY_LABEL[f], availability: available ? "AVAILABLE" : "UNAVAILABLE",
             marketsAvailable: Number(m.markets_available || 0), apiTradable: Number(m.markets_api_tradable || 0),
@@ -114,10 +124,10 @@ const PERMISSION_LABEL: Record<string, string> = {
 };
 
 /** Only the abstract state + purpose of each permission. Withdrawal always reads "Not required". */
-export function permissionRows(health: any): PermissionRow[] {
+export function permissionRows(health: Record<string,unknown>|undefined|null): PermissionRow[] {
     const h = (health && typeof health === "object") ? health : {};
     return Object.keys(PERMISSION_LABEL).map((p) => {
-        const entry = h[p] || {};
+        const raw=h[p]; const entry:Record<string,unknown> = raw && typeof raw==="object" ? Object.fromEntries(Object.entries(raw)):{};
         const state = String(entry.state || "UNVERIFIED");
         if (p === "WITHDRAW") {
             return {
@@ -134,7 +144,7 @@ export function permissionRows(health: any): PermissionRow[] {
 }
 
 // --- topology / routes ----------------------------------------------------------------------------------
-export function topologyLabel(topology: any): { label: string; reason: ReasonView; tone: Tone } {
+export function topologyLabel(topology: Topology|undefined|null): { label: string; reason: ReasonView; tone: Tone } {
     const cls = String((topology && topology.class) || "UNKNOWN");
     if (cls === "UNIFIED") return { label: "Unified account", reason: reasonView(null), tone: "ok" };
     if (cls === "SEGMENTED") return { label: "Segmented wallets", reason: reasonView(null), tone: "neutral" };
@@ -145,7 +155,7 @@ export function topologyLabel(topology: any): { label: string; reason: ReasonVie
 export type RouteRequirement = "LOGICAL_ALLOCATION" | "PHYSICAL_INTERNAL_TRANSFER" | "NO_ROUTE" | "UNKNOWN";
 
 /** What a (dry-run) capital plan needs: never implies money moved for a logical allocation. */
-export function routeRequirement(plan: any): { requirement: RouteRequirement; text: string; reason: ReasonView } {
+export function routeRequirement(plan: PlanDecision|null): { requirement: RouteRequirement; text: string; reason: ReasonView } {
     if (!plan) return { requirement: "UNKNOWN", text: "Not planned yet.", reason: reasonView(null) };
     if (plan.physical_transfer_required) {
         const eligible = plan.policy_decision && plan.policy_decision.eligible;
@@ -165,13 +175,13 @@ export function routeRequirement(plan: any): { requirement: RouteRequirement; te
 
 // --- Auto Trading vs Auto Capital Routing ---------------------------------------------------------------
 /** Auto Capital Routing is ON only through its own policy. ``autoTrading`` is deliberately NOT an input. */
-export function autoRoutingEnabled(settings: any): boolean {
+export function autoRoutingEnabled(settings: Record<string,unknown>|null|undefined): boolean {
     const s = settings || {};
     return s.mode === "AUTOMATED_INTERNAL_REALLOCATION" && !!s.authorized_at && !!s.auto_rebalance_enabled
         && !s.emergency_disabled;
 }
 
-export function automationSummary(autoTrading: boolean, settings: any): string {
+export function automationSummary(autoTrading: boolean, settings: Record<string,unknown>|null|undefined): string {
     const routing = autoRoutingEnabled(settings);
     if (!autoTrading && !routing) return "No automatic trading and no automatic capital routing.";
     if (autoTrading && !routing) {
@@ -187,11 +197,34 @@ export interface PolicyErrors { [field: string]: string }
 const DECIMAL_FIELDS = ["max_transfer_amount", "min_funding_balance", "min_derivatives_reserve", "min_free_margin",
     "daily_transfer_limit", "max_destination_balance", "manual_approval_threshold", "max_transfer_pct"];
 
-export function validateRoutingPolicy(values: Record<string, any>): PolicyErrors {
+export const ROUTING_LISTS = {
+    asset_allowlist: "Allowed assets",
+    wallet_allowlist: "Allowed wallets",
+    allowed_routes: "Allowed routes",
+};
+
+// Never turn an untouched server default (null) into an empty list (deny all).
+export function routingChanges(draft: Record<string, unknown>, authorize: boolean): Record<string, unknown> {
+    const values = {...draft};
+    for (const key of Object.keys(ROUTING_LISTS)) {
+        const input = values[key];
+        if (typeof input === "string") {
+            values[key] = [...new Set(input.split(",").map(token => token.trim().toUpperCase()).filter(Boolean))];
+        }
+    }
+    if (authorize) values.authorize_automated_reallocation = true;
+    return values;
+}
+
+export function validateRoutingPolicy(values: Record<string, unknown>): PolicyErrors {
     const errors: PolicyErrors = {};
     for (const key of DECIMAL_FIELDS) {
         const raw = values[key];
-        if (raw === undefined || raw === null || raw === "") continue;
+        if (raw === undefined || raw === null) continue;
+        if (!/^([0-9]+(\.[0-9]*)?|\.[0-9]+)$/.test(String(raw))) {
+            errors[key] = "Enter a decimal value or discard your changes.";
+            continue;
+        }
         const n = Number(raw);
         if (!Number.isFinite(n) || n < 0 || (key === "max_transfer_pct" && !(n > 0 && n <= 1))) {
             errors[key] = key === "max_transfer_pct" ? "Must be greater than 0 and at most 1." : "Must be a non-negative number.";
@@ -206,7 +239,8 @@ export function validateRoutingPolicy(values: Record<string, any>): PolicyErrors
     if (Array.isArray(values.allowed_routes)) {
         const bad = values.allowed_routes.map((r: string) => String(r).trim().toUpperCase().replace(/ /g, ""))
             .filter((r: string) => r.split("->").length !== 2 || r.startsWith("->") || r.endsWith("->") || r.length > 64);
-        if (bad.length) errors.allowed_routes = "Routes look like SOURCE->DESTINATION.";
+        if (values.allowed_routes.length > 32) errors.allowed_routes = "Enter at most 32 routes.";
+        else if (bad.length) errors.allowed_routes = "Routes look like SOURCE->DESTINATION.";
     }
     return errors;
 }
@@ -216,7 +250,7 @@ export const TRANSFER_FLOW = ["PLAN", "APPROVAL", "EXECUTE_INTENT", "BROKER_SUBM
 
 /** Where a transfer is in PLAN -> APPROVAL -> EXECUTE INTENT -> BROKER SUBMIT -> CONFIRM/RECONCILE.
  *  Only a broker COMPLETED status is "confirmed"; a UI approval or a local request is never confirmation. */
-export function transferStage(t: any): { stage: typeof TRANSFER_FLOW[number]; confirmed: boolean; text: string } {
+export function transferStage(t: {status?:string}|null): { stage: typeof TRANSFER_FLOW[number]; confirmed: boolean; text: string } {
     const st = String((t && t.status) || "");
     if (st === "COMPLETED") return { stage: "CONFIRM_RECONCILE", confirmed: true, text: "Confirmed by the broker." };
     if (st === "UNKNOWN" || st === "RECONCILIATION_REQUIRED") {
@@ -233,7 +267,7 @@ export function transferStage(t: any): { stage: typeof TRANSFER_FLOW[number]; co
 // --- instrument readiness (four separate states) --------------------------------------------------------
 export interface ReadinessBadge { key: string; label: string; value: string; tone: Tone; reason: ReasonView }
 
-export function instrumentBadges(readiness: any): ReadinessBadge[] {
+export function instrumentBadges(readiness: Readiness|undefined|null): ReadinessBadge[] {
     const r = readiness || {};
     const market = r.market_available || {};
     const research = r.research || {};
@@ -251,6 +285,6 @@ export function instrumentBadges(readiness: any): ReadinessBadge[] {
 }
 
 /** "Trade ready" is ONLY execution authority. Discovery / market availability never implies it. */
-export function isTradeReady(readiness: any): boolean {
+export function isTradeReady(readiness: Readiness|undefined|null): boolean {
     return !!(readiness && readiness.execution_authorized && readiness.execution_authorized.state === true);
 }

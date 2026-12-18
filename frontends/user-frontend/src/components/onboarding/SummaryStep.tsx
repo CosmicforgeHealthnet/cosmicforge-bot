@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 interface SummaryStepProps {
     onComplete: () => void;
     isLoading: boolean; // For the completion mutation
-    onboardingState: any; // Passed to show summary
+    onboardingState: import("@/api/onboarding").OnboardingState|undefined; // Passed to show summary
 }
 
 export function SummaryStep({ onComplete, isLoading, onboardingState }: SummaryStepProps) {
@@ -21,19 +21,19 @@ export function SummaryStep({ onComplete, isLoading, onboardingState }: SummaryS
         <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500 max-w-2xl mx-auto">
             <div className="text-center space-y-4">
                 <div className="w-20 h-20 bg-green-500/20 rounded-full flex items-center justify-center mx-auto mb-6">
-                    <CheckCircle2 className="w-10 h-10 text-green-500" />
+                    <CheckCircle2 className="w-10 h-10 text-gain" />
                 </div>
-                <h2 className="text-3xl font-bold text-white">
+                <h2 className="text-3xl font-bold text-foreground">
                     Almost there
                 </h2>
-                <p className="text-gray-400">
+                <p className="text-muted-foreground">
                     Here is a summary of your answers. Nothing has been deployed: on the next screen you choose the exchange
                     account, see exactly what the risk level means in money, and confirm.
                 </p>
             </div>
 
             {/* Summary Cards */}
-            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden divide-y divide-white/10">
+            <div className="bg-secondary border border-border rounded-2xl overflow-hidden divide-y divide-border">
                 <SummaryItem label="Experience Level" value={choiceData.experience_level} />
                 <SummaryItem label="Risk Tolerance" value={choiceData.risk_tolerance} />
                 <SummaryItem label="Suggested risk level" value={onboardingState?.deployment_prefill?.risk_level ?? choiceData.risk_level} />
@@ -48,23 +48,23 @@ export function SummaryStep({ onComplete, isLoading, onboardingState }: SummaryS
             {/* Readiness/Blockers */}
             {!isCheckLoading && nextSteps && (!nextSteps.ready_for_live || nextSteps.blockers?.length > 0) && (
                 <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-2xl p-6 space-y-4">
-                    <h3 className="text-yellow-400 font-semibold flex items-center gap-2">
+                    <h3 className="text-caution font-semibold flex items-center gap-2">
                         <AlertTriangle className="w-5 h-5" /> Action Required
                     </h3>
                     <div className="space-y-2">
                         {nextSteps.blockers.map((blocker: string) => (
                             <div key={blocker} className="flex items-center justify-between p-3 bg-black/20 rounded-lg">
-                                <span className="text-gray-300 text-sm font-medium">
+                                <span className="text-muted-foreground text-sm font-medium">
                                     {blocker === 'NO_BROKER' ? 'Connect a Broker' :
                                         blocker === 'KYC_REQUIRED' ? 'Complete Identity Verification' : blocker}
                                 </span>
                                 {blocker === 'NO_BROKER' && (
-                                    <Link to="/dashboard/brokers"className="text-blue-400 hover:text-blue-300 text-xs flex items-center gap-1">
+                                    <Link to="/dashboard/brokers"className="text-link hover:underline text-xs flex items-center gap-1">
                                         Connect <ExternalLink className="w-3 h-3" />
                                     </Link>
                                 )}
                                 {blocker === 'KYC_REQUIRED' && (
-                                    <Link to="/dashboard/kyc"className="text-blue-400 hover:text-blue-300 text-xs flex items-center gap-1">
+                                    <Link to="/dashboard/kyc"className="text-link hover:underline text-xs flex items-center gap-1">
                                         Verify <ExternalLink className="w-3 h-3" />
                                     </Link>
                                 )}
@@ -89,11 +89,11 @@ export function SummaryStep({ onComplete, isLoading, onboardingState }: SummaryS
     );
 }
 
-function SummaryItem({ label, value }: { label: string, value: string }) {
+function SummaryItem({ label, value }: { label: string, value?: string }) {
     return (
         <div className="flex items-center justify-between p-4">
-            <span className="text-gray-400">{label}</span>
-            <span className="font-semibold text-white capitalize">{value?.replace(/_/g, ' ')}</span>
+            <span className="text-muted-foreground">{label}</span>
+            <span className="font-semibold text-foreground capitalize">{value?.replace(/_/g, ' ')}</span>
         </div>
     );
 }

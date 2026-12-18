@@ -1,4 +1,5 @@
-import { useParams, useNavigate } from "react-router-dom";
+import {AccountEquity} from "@/components/analytics/AccountEquity";
+import { useSearchParams,useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import {
@@ -11,7 +12,7 @@ import {
     TrendingUp,
     Clock,
     AlertTriangle,
-    Terminal,
+
     FileText
 } from "lucide-react";
 import { StatusBadge } from "@/components/BotInstance/StatusBadge";
@@ -31,7 +32,9 @@ export default function BotDetails() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
-    const [activeTab, setActiveTab] = useState<'overview' | 'logs' | 'history'>('overview');
+    const [params,setParams]=useSearchParams();
+    const activeTab=["logs","history"].includes(params.get("tab")||"")?params.get("tab"):"overview";
+    const setActiveTab=(tab:string)=>setParams({tab});
 
     // Actions State
     const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -127,12 +130,12 @@ export default function BotDetails() {
     if (error || !bot) {
         return (
             <div className="text-center py-12">
-                <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-                <h3 className="text-xl font-bold text-white mb-2">Failed to load bot details</h3>
-                <p className="text-gray-400 mb-6">{(error as Error)?.message || "Bot not found"}</p>
+                <AlertTriangle className="w-12 h-12 text-loss mx-auto mb-4" />
+                <h3 className="text-xl font-bold text-foreground mb-2">Failed to load bot details</h3>
+                <p className="text-muted-foreground mb-6">{(error as Error)?.message || "Bot not found"}</p>
                 <button
                     onClick={() => navigate('/dashboard/bots')}
-                    className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-white transition-colors"
+                    className="px-4 py-2 bg-secondary hover:bg-secondary rounded-lg text-foreground transition-colors"
                 >
                     Back to Dashboard
                 </button>
@@ -159,18 +162,18 @@ export default function BotDetails() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                     <button
-                        onClick={() => navigate('/dashboard/bots')}
-                        className="p-2 hover:bg-white/5 rounded-lg text-gray-400 hover:text-white transition-colors"
+                        aria-label="Back to bots" onClick={() => navigate('/dashboard/bots')}
+                        className="p-2 hover:bg-secondary rounded-lg text-muted-foreground hover:text-foreground transition-colors"
                     >
                         <ArrowLeft className="w-5 h-5" />
                     </button>
                     <div>
                         <div className="flex items-center gap-3 mb-1">
-                            <h1 className="text-2xl font-bold text-white">{bot.name}</h1>
+                            <h1 className="text-2xl font-bold text-foreground">{bot.name}</h1>
                             <StatusBadge status={bot.status} />
                             <BotHealthBadge status={bot.bot_health_status} />
                         </div>
-                        <div className="flex items-center gap-2 text-sm text-gray-400">
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
                             <span>{bot.strategy?.name}</span>
                             <span>•</span>
                             <span className="uppercase">{bot.market?.symbol}</span>
@@ -185,7 +188,7 @@ export default function BotDetails() {
                         <button
                             onClick={handleStart}
                             disabled={actionLoading === 'start'}
-                            className="flex items-center gap-2 px-4 py-2 bg-green-500/10 text-green-400 border border-green-500/20 rounded-lg hover:bg-green-500/20 disabled:opacity-50 transition-colors"
+                            className="flex items-center gap-2 px-4 py-2 bg-green-500/10 text-gain border border-green-500/20 rounded-lg hover:bg-green-500/20 disabled:opacity-50 transition-colors"
                         >
                             <Play className="w-4 h-4" />
                             Start
@@ -195,7 +198,7 @@ export default function BotDetails() {
                         <button
                             onClick={() => pauseMutation.mutate(bot.id)}
                             disabled={actionLoading === 'pause'}
-                            className="flex items-center gap-2 px-4 py-2 bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 rounded-lg hover:bg-yellow-500/20 disabled:opacity-50 transition-colors"
+                            className="flex items-center gap-2 px-4 py-2 bg-yellow-500/10 text-caution border border-yellow-500/20 rounded-lg hover:bg-yellow-500/20 disabled:opacity-50 transition-colors"
                         >
                             <Pause className="w-4 h-4" />
                             Pause
@@ -204,14 +207,14 @@ export default function BotDetails() {
                     <button
                         onClick={() => setConfirmAction({ type: 'stop', isOpen: true })}
                         disabled={actionLoading === 'stop' || bot.status === 'stopped'}
-                        className="flex items-center gap-2 px-4 py-2 bg-gray-800 text-gray-400 border border-white/10 rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors"
+                        className="flex items-center gap-2 px-4 py-2 bg-card text-muted-foreground border border-border rounded-lg hover:bg-secondary disabled:opacity-50 transition-colors"
                     >
                         <Square className="w-4 h-4" />
                         Stop
                     </button>
                     <button
                         onClick={() => navigate(`/dashboard/bots/${bot.id}/edit`)}
-                        className="flex items-center gap-2 px-4 py-2 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-lg hover:bg-blue-500/20 transition-colors"
+                        className="flex items-center gap-2 px-4 py-2 bg-blue-500/10 text-link border border-blue-500/20 rounded-lg hover:bg-blue-500/20 transition-colors"
                     >
                         <Settings className="w-4 h-4" />
                         Edit
@@ -220,7 +223,7 @@ export default function BotDetails() {
             </div>
 
             {actionError && (
-                <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+                <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-loss">
                     <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
                     <span className="flex-1">{actionError}</span>
                     <button type="button" onClick={() => setActionError(null)} className="shrink-0 underline hover:no-underline">
@@ -230,43 +233,43 @@ export default function BotDetails() {
             )}
 
             {/* What the engine itself reports for this bot (Step 1.9) */}
-            {bot.strategy_id === "cati" && <CatiBotPanel botId={bot.id} />}
+
 
             {/* Overview Stats */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <StatCard
                     label="Total PnL"
-                    value={`${(bot.performance?.total_pnl ?? 0) >= 0 ? '+' : ''}${(bot.performance?.total_pnl ?? 0).toFixed(2)}`}
-                    subValue={`${(bot.performance?.pnl_percent ?? 0) > 0 ? '+' : ''}${(bot.performance?.pnl_percent ?? 0).toFixed(2)}%`}
-                    color={(bot.performance?.total_pnl ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'}
+                    value={bot.performance?.total_pnl==null?"—":`${(bot.performance?.total_pnl ?? 0) >= 0 ? '+' : ''}${(bot.performance?.total_pnl ?? 0).toFixed(2)}`}
+                    subValue={bot.performance?.pnl_percent==null?"—":`${(bot.performance?.pnl_percent ?? 0) > 0 ? '+' : ''}${(bot.performance?.pnl_percent ?? 0).toFixed(2)}%`}
+                    color={(bot.performance?.total_pnl ?? 0) >= 0 ? 'text-gain' : 'text-loss'}
                     icon={TrendingUp}
                 />
                 <StatCard
                     label="Win Rate"
-                    value={`${bot.performance?.win_rate ?? 0}%`}
-                    subValue={`${bot.performance?.trades_count ?? 0} Trades`}
-                    color="text-blue-400"
+                    value={bot.performance?.win_rate==null?"—":`${bot.performance?.win_rate ?? 0}%`}
+                    subValue={bot.performance?.trades_count==null?"—":`${bot.performance?.trades_count ?? 0} Trades`}
+                    color="text-link"
                     icon={Activity}
                 />
                 <StatCard
                     label="Status"
                     value={bot.status.toUpperCase()}
                     subValue={bot.started_at ? `Started ${new Date(bot.started_at).toLocaleString()}` : 'Not started'}
-                    color="text-purple-400"
+                    color="text-link"
                     icon={Clock}
                 />
                 <StatCard
                     label="Active Positions"
-                    value={String(bot.active_positions ?? 0)}
+                    value={String(bot.active_positions ?? "—")}
                     subValue="As reported by the bot"
-                    color="text-yellow-400"
+                    color="text-caution"
                     icon={FileText}
                 />
             </div>
 
             {/* Content Tabs */}
-            <div className="bg-[#111122] border border-white/5 rounded-xl overflow-hidden">
-                <div className="flex items-center border-b border-white/5">
+            <div className="bg-card border border-border rounded-xl overflow-hidden">
+                <div className="flex items-center border-b border-border">
                     <TabButton
                         active={activeTab === 'overview'}
                         onClick={() => setActiveTab('overview')}
@@ -275,7 +278,7 @@ export default function BotDetails() {
                     <TabButton
                         active={activeTab === 'logs'}
                         onClick={() => setActiveTab('logs')}
-                        label="Logs"
+                        label="Activity"
                     />
                     <TabButton
                         active={activeTab === 'history'}
@@ -288,22 +291,22 @@ export default function BotDetails() {
                     {activeTab === 'overview' && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                             <div>
-                                <h3 className="text-lg font-semibold text-white mb-4">Bot Health</h3>
-                                <div className="space-y-3 bg-black/20 p-4 rounded-xl border border-white/5 mb-8">
+                                <h3 className="text-lg font-semibold text-foreground mb-4">Bot Health</h3>
+                                <div className="space-y-3 bg-secondary p-4 rounded-xl border border-border mb-8">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-gray-400">Status</span>
+                                        <span className="text-muted-foreground">Status</span>
                                         <BotHealthBadge status={bot.bot_health_status} />
                                     </div>
-                                    <div className="text-sm text-gray-200">
+                                    <div className="text-sm text-foreground">
                                         {bot.bot_health_message || "No health status reported yet."}
                                     </div>
                                     {bot.bot_health_recommended_action && (
-                                        <div className="text-sm text-gray-400">
-                                            <span className="font-medium text-gray-300">Recommended action:</span>{" "}
+                                        <div className="text-sm text-muted-foreground">
+                                            <span className="font-medium text-muted-foreground">Recommended action:</span>{" "}
                                             {bot.bot_health_recommended_action}
                                         </div>
                                     )}
-                                    <div className="text-xs text-gray-500">
+                                    <div className="text-xs text-muted-foreground">
                                         Updated{" "}
                                         {bot.bot_health_updated_at
                                             ? new Date(bot.bot_health_updated_at).toLocaleString()
@@ -311,22 +314,22 @@ export default function BotDetails() {
                                     </div>
                                 </div>
 
-                                <h3 className="text-lg font-semibold text-white mb-4">Configuration</h3>
+                                <h3 className="text-lg font-semibold text-foreground mb-4">Configuration</h3>
                                 <div className="space-y-4">
-                                    <ConfigItem label="Bot ID" value={<CopyableId id={bot.id} className="bg-white/5 border-white/10" />} />
+                                    <ConfigItem label="Bot ID" value={<CopyableId id={bot.id} className="bg-secondary border-border" />} />
                                     <ConfigItem label="Strategy" value={bot.strategy?.name} />
                                     <ConfigItem
                                         label="Broker"
                                         value={
                                             // Ideally we resolve this name from a list of accounts
                                             // For now, let's just make it clear, or use a hook to fetch if needed.
-                                            // But since we didn't add the accounts query here yet, I'll add a lightweight Resolver or just show the ID for now, 
+                                            // But since we didn't add the accounts query here yet, I'll add a lightweight Resolver or just show the ID for now,
                                             // or better: The user wants to see "Binance" or "Bybit".
                                             // The BotInstance usually doesn't carry the broker name directly in the default schema manifest?
                                             // Actually, the user requirement is "show broker provider badge (Binance/Bybit)".
-                                            // I will infer it from the market type or account ID prefix if possible, 
-                                            // BUT safer is to relying on backend. 
-                                            // The broker_service.py creates IDs like "brk_...". 
+                                            // I will infer it from the market type or account ID prefix if possible,
+                                            // BUT safer is to relying on backend.
+                                            // The broker_service.py creates IDs like "brk_...".
                                             // Let's rely on adding the useQuery for accounts.
 
                                             <BrokerNameResolver accountId={bot.broker_account_id} />
@@ -342,47 +345,26 @@ export default function BotDetails() {
                                     />
                                     <ConfigItem label="Created At" value={bot.created_at ? new Date(bot.created_at).toLocaleDateString() : '-'} />
                                 </div>
-                                
-                                <h3 className="text-lg font-semibold text-white mt-8 mb-4">Support & Debug</h3>
-                                <div className="space-y-4 bg-black/20 p-4 rounded-xl border border-white/5">
-                                    <ConfigItem label="Bot Instance ID" value={<CopyableId id={bot.id} maxLength={32} className="bg-transparent border-none p-0 text-gray-300 hover:text-white" />} />
-                                    <ConfigItem label="Broker Account ID" value={<CopyableId id={bot.broker_account_id} maxLength={32} className="bg-transparent border-none p-0 text-gray-300 hover:text-white" />} />
+
+                                <h3 className="text-lg font-semibold text-foreground mt-8 mb-4">Support & Debug</h3>
+                                <div className="space-y-4 bg-secondary p-4 rounded-xl border border-border">
+                                    <ConfigItem label="Bot Instance ID" value={<CopyableId id={bot.id} maxLength={32} className="bg-transparent border-none p-0 text-muted-foreground hover:text-foreground" />} />
+                                    <ConfigItem label="Broker Account ID" value={<CopyableId id={bot.broker_account_id} maxLength={32} className="bg-transparent border-none p-0 text-muted-foreground hover:text-foreground" />} />
                                     <ConfigItem label="Status" value={<StatusBadge status={bot.status} />} />
-                                    <ConfigItem label="Execution Mode" value={<span className={`text-xs px-2 py-0.5 rounded uppercase font-bold tracking-wider ${isPaperMode(bot.mode) ? 'bg-blue-500/10 text-blue-500' : 'bg-red-500/10 text-red-500'}`}>{tradingModeLabel(bot.mode)}</span>} />
+                                    <ConfigItem label="Execution Mode" value={<span className={`text-xs px-2 py-0.5 rounded uppercase font-bold tracking-wider ${isPaperMode(bot.mode) ? 'bg-blue-500/10 text-link' : 'bg-red-500/10 text-loss'}`}>{tradingModeLabel(bot.mode)}</span>} />
                                     {bot.block_category && (
-                                        <ConfigItem label="Blocked Reason" value={<span className="text-red-400 text-sm max-w-xs text-right block">{bot.block_reason_detail || bot.block_category}</span>} />
+                                        <ConfigItem label="Blocked Reason" value={<span className="text-loss text-sm max-w-xs text-right block">{bot.block_reason_detail || bot.block_category}</span>} />
                                     )}
-                                    <ConfigItem label="Last Run" value={<span className="text-gray-400 text-sm font-mono">{bot.last_run_at ? new Date(bot.last_run_at).toLocaleString() : 'Never'}</span>} />
-                                    <ConfigItem label="Created At" value={<span className="text-gray-400 text-sm font-mono">{bot.created_at ? new Date(bot.created_at).toLocaleString() : '-'}</span>} />
+                                    <ConfigItem label="Last Run" value={<span className="text-muted-foreground text-sm font-mono">{bot.last_run_at ? new Date(bot.last_run_at).toLocaleString() : 'Never'}</span>} />
+                                    <ConfigItem label="Created At" value={<span className="text-muted-foreground text-sm font-mono">{bot.created_at ? new Date(bot.created_at).toLocaleString() : '-'}</span>} />
                                 </div>
                             </div>
                             <div>
-                                <h3 className="text-lg font-semibold text-white mb-4">Performance Chart</h3>
-                                <div className="h-64 bg-white/5 rounded-lg flex items-center justify-center border border-white/5 border-dashed">
-                                    <span className="text-gray-500">Performance Chart Placeholder</span>
-                                </div>
+                                {bot.strategy_id==="cati"?<AccountEquity botId={bot.id}/>:<p>Equity history unavailable for this engine.</p>}
                             </div>
                         </div>
                     )}
-
-                    {activeTab === 'logs' && (
-                        <div className="bg-black/50 rounded-lg p-4 font-mono text-sm h-[400px] overflow-y-auto border border-white/10">
-                            <div className="flex items-center gap-2 text-gray-500 mb-4 pb-2 border-b border-white/10">
-                                <Terminal className="w-4 h-4" />
-                                <span>System Logs</span>
-                            </div>
-                            <div className="space-y-2 text-gray-300">
-                                <p className="text-yellow-500 italic">Log streaming is not available yet. No log lines are shown here.</p>
-                            </div>
-                        </div>
-                    )}
-
-                    {activeTab === 'history' && (
-                        <div className="text-center text-gray-500 py-12">
-                            <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                            <p>No trading history available yet.</p>
-                        </div>
-                    )}
+                    {bot.strategy_id==="cati"?<CatiBotPanel key={bot.id} botId={bot.id} tab={activeTab??"overview"}/>:activeTab!=="overview"&&<p>No {activeTab==="logs"?"event feed":"trade history"} available for this engine.</p>}
                 </div>
             </div>
 
@@ -429,28 +411,28 @@ export default function BotDetails() {
     );
 }
 
-function StatCard({ label, value, subValue, color, icon: Icon }: any) {
+function StatCard({ label, value, subValue, color, icon: Icon }: {label:string;value:React.ReactNode;subValue?:React.ReactNode;color?:string;icon:import("lucide-react").LucideIcon}) {
     return (
-        <div className="bg-[#111122] border border-white/5 p-4 rounded-xl">
+        <div className="bg-card border border-border p-4 rounded-xl">
             <div className="flex items-start justify-between mb-2">
-                <span className="text-gray-400 text-sm">{label}</span>
-                <div className={`p-2 rounded-lg bg-white/5 ${color}`}>
+                <span className="text-muted-foreground text-sm">{label}</span>
+                <div className={`p-2 rounded-lg bg-secondary ${color}`}>
                     <Icon className="w-4 h-4" />
                 </div>
             </div>
             <div className={`text-2xl font-bold ${color} mb-1`}>{value}</div>
-            <div className="text-sm text-gray-500">{subValue}</div>
+            <div className="text-sm text-muted-foreground">{subValue}</div>
         </div>
     );
 }
 
-function TabButton({ active, onClick, label }: any) {
+function TabButton({ active, onClick, label }: {active:boolean;onClick:()=>void;label:string}) {
     return (
         <button
             onClick={onClick}
             className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${active
-                ? 'border-purple-500 text-white'
-                : 'border-transparent text-gray-400 hover:text-white hover:border-white/10'
+                ? 'border-purple-500 text-foreground'
+                : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
                 }`}
         >
             {label}
@@ -458,11 +440,11 @@ function TabButton({ active, onClick, label }: any) {
     );
 }
 
-function ConfigItem({ label, value }: any) {
+function ConfigItem({ label, value }: {label:string;value:React.ReactNode}) {
     return (
-        <div className="flex items-center justify-between py-3 border-b border-white/5 last:border-0">
-            <span className="text-gray-400">{label}</span>
-            <span className="text-white font-medium">{value}</span>
+        <div className="flex items-center justify-between py-3 border-b border-border last:border-0">
+            <span className="text-muted-foreground">{label}</span>
+            <span className="text-foreground font-medium">{value}</span>
         </div>
     );
 }
@@ -474,30 +456,30 @@ function BrokerNameResolver({ accountId }: { accountId: string }) {
         staleTime: 1000 * 60 * 5 // Cache for 5 mins
     });
 
-    if (!data) return <span className="text-gray-500 text-xs font-mono">{accountId?.substring(0, 8)}...</span>;
+    if (!data) return <span className="text-muted-foreground text-xs font-mono">{accountId?.substring(0, 8)}...</span>;
 
-    const account = data.accounts.find((a: any) => a.id === accountId);
+    const account = data.accounts.find((a) => a.id === accountId);
     // Fallback to bot.broker_id if account not found in list (e.g. error) or while loading if passed
     const brokerId = account?.broker_id || "unknown";
 
     const getBadgeColor = (bid: string) => {
         switch (bid) {
-            case 'binance': return 'bg-[#FCD535]/10 text-[#FCD535] border-[#FCD535]/20';
-            case 'bybit': return 'bg-orange-500/10 text-orange-500 border-orange-500/20';
-            case 'bingx': return 'bg-blue-500/10 text-blue-500 border-blue-500/20';
-            default: return 'bg-white/10 text-gray-400 border-white/10';
+            case 'binance': return 'bg-amber-400/10 text-caution border-border/20';
+            case 'bybit': return 'bg-orange-500/10 text-caution border-orange-500/20';
+            case 'bingx': return 'bg-blue-500/10 text-link border-blue-500/20';
+            default: return 'bg-secondary text-muted-foreground border-border';
         }
     };
 
-    if (!account) return <span className="text-gray-500">Unknown ({accountId?.substring(0, 6)})</span>;
+    if (!account) return <span className="text-muted-foreground">Unknown ({accountId?.substring(0, 6)})</span>;
 
     return (
         <span className="flex items-center gap-2">
             <span className={`text-xs px-2 py-0.5 rounded border font-bold uppercase ${getBadgeColor(brokerId)}`}>
                 {brokerId}
             </span>
-            <span className="font-semibold text-white text-sm">{account.label || "Account"}</span>
-            <span className="text-xs text-gray-500 uppercase">({account.environment || "live"})</span>
+            <span className="font-semibold text-foreground text-sm">{account.label || "Account"}</span>
+            <span className="text-xs text-muted-foreground uppercase">({account.environment || "live"})</span>
         </span>
     );
 }

@@ -8,8 +8,8 @@ export function ProtectedRoute() {
     // Wait for auth check to complete before deciding
     if (isLoading) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-gray-50">
-                <Loader2 className="w-8 h-8 animate-spin text-[#1E1B4B]" />
+            <div className="min-h-screen flex items-center justify-center bg-secondary">
+                <Loader2 className="w-8 h-8 animate-spin text-foreground" />
             </div>
         );
     }

@@ -78,8 +78,8 @@ function LiveTradingConfirmBody({
         {
             label: "Money at risk",
             value: demo
-                ? <span className="font-bold text-blue-500">DEMO exchange — no real money</span>
-                : <span className="font-bold text-red-500">LIVE — real money</span>,
+                ? <span className="font-bold text-link">DEMO exchange — no real money</span>
+                : <span className="font-bold text-loss">LIVE — real money</span>,
         },
         ...details,
     ];
@@ -122,7 +122,7 @@ function LiveTradingConfirmBody({
             </label>
 
             {error && (
-                <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-500">
+                <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-loss">
                     {error}
                 </p>
             )}

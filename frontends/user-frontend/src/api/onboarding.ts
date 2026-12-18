@@ -11,7 +11,7 @@ export interface OnboardingDeploymentPrefill {
 export interface OnboardingState {
     current_step: string;
     steps_completed: string[];
-    data: Record<string, any>;
+    data: {experience_level?:string;risk_tolerance?:string;risk_level?:string;strategy_preference?:string;strategy_id?:string;capital_allocation?:number;allocation_value?:number;allocation_type?:"fixed_amount"|"percent_balance"};
     status: 'not_started' | 'in_progress' | 'completed';
     deployment_prefill?: OnboardingDeploymentPrefill | null;
 }
@@ -24,7 +24,7 @@ export interface OnboardingBlueprint {
 
 export interface StepSubmission {
     step: string;
-    data: Record<string, any>;
+    data: Record<string,unknown>;
 }
 
 export interface Strategy {
@@ -32,7 +32,6 @@ export interface Strategy {
     name: string;
     description: string;
     tags: string[];
-    performance_chart_url?: string; // Placeholder for sparkline data or image URL
     // Add other strategy fields as needed
 }
 

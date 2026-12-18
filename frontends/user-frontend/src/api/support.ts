@@ -25,3 +25,8 @@ export async function replyToTicket(ticketId: string, message: string): Promise<
         { message: message.trim() });
     return parseTicket(data);
 }
+
+export async function listCategories(): Promise<string[]> {
+    const { data } = await apiClient.get<{categories:string[]}>("/api/support/categories");
+    return data.categories;
+}

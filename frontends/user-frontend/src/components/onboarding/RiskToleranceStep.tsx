@@ -18,10 +18,10 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
             <div className="text-center space-y-4">
-                <h2 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400">
+                <h2 className="text-3xl font-bold text-foreground">
                     Define Your Risk Appetite
                 </h2>
-                <p className="text-gray-400 max-w-lg mx-auto">
+                <p className="text-muted-foreground max-w-lg mx-auto">
                     This setting controls your position sizes, stop-losses, and leverage limits.
                 </p>
             </div>
@@ -32,8 +32,7 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                     title="Low Risk (Conservative)"
                     description="Smaller position sizes and tighter limits. Capital preservation is the priority; losses are still possible."
                     icon={Anchor}
-                    color="text-emerald-400"
-                    accentColor="emerald"
+                    color="text-gain"
                     onClick={() => handleSelect('low')}
                     isSelected={selected === 'low'}
                     isLoading={isLoading}
@@ -43,8 +42,7 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                     title="Medium Risk (Balanced)"
                     description="Middle setting between Conservative and Aggressive, with moderate position sizes and limits."
                     icon={TrendingUp}
-                    color="text-blue-400"
-                    accentColor="blue"
+                    color="text-link"
                     onClick={() => handleSelect('medium')}
                     isSelected={selected === 'medium'}
                     isLoading={isLoading}
@@ -54,16 +52,15 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
                     title="High Risk (Aggressive)"
                     description="Larger position sizes and wider limits. Expect significant swings and the possibility of large losses."
                     icon={AlertTriangle}
-                    color="text-rose-400"
-                    accentColor="rose"
+                    color="text-loss"
                     onClick={() => handleSelect('high')}
                     isSelected={selected === 'high'}
                     isLoading={isLoading}
                 />
             </div>
 
-            <div className="flex items-center gap-3 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-sm text-yellow-200/80">
-                <AlertTriangle className="w-5 h-5 flex-shrink-0 text-yellow-500" />
+            <div className="flex items-center gap-3 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-sm text-caution">
+                <AlertTriangle className="w-5 h-5 flex-shrink-0 text-caution" />
                 <p>
                     Regardless of your choice, the bot will never exceed the absolute Hard Check limits defined by your exchange account.
                 </p>
@@ -72,7 +69,7 @@ export function RiskToleranceStep({ onNext, isLoading, defaultValue }: RiskToler
     );
 }
 
-function RiskCard({ value, title, description, icon: Icon, color, onClick, isSelected, isLoading }: any) {
+function RiskCard({ value, title, description, icon: Icon, color, onClick, isSelected, isLoading }: {value:string;title:string;description:string;icon:import("lucide-react").LucideIcon;color:string;isSelected?:boolean;isLoading:boolean;onClick:()=>void}) {
     // accentColor is used for dynamic class names, but Tailwind needs full class names to scan.
     // We'll map them explicitly or assume they are safe-listed. safest is to use standard colors or style objects.
     // For simplicity here, I'll use inline styles or specific mappings if I knew the full tailwind config, but let's stick to known classes.
@@ -95,20 +92,20 @@ function RiskCard({ value, title, description, icon: Icon, color, onClick, isSel
             w-full flex items-center gap-6 p-6 rounded-xl border transition-all text-left group
             ${isSelected
                     ? `${getSelectedClasses()} shadow-lg`
-                    : 'border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20'
+                    : 'border-border bg-secondary hover:bg-secondary hover:border-border'
                 }
         `}
         >
-            <div className={`p-4 rounded-full bg-white/5 ${color} group-hover:scale-110 transition-transform`}>
+            <div className={`p-4 rounded-full bg-secondary ${color} group-hover:scale-110 transition-transform`}>
                 <Icon className="w-6 h-6" />
             </div>
 
             <div className="flex-1">
-                <h3 className="text-lg font-bold text-white mb-1 flex items-center gap-3">
+                <h3 className="text-lg font-bold text-foreground mb-1 flex items-center gap-3">
                     {title}
                     {isSelected && <Check className="w-5 h-5" />}
                 </h3>
-                <p className="text-sm text-gray-400">{description}</p>
+                <p className="text-sm text-muted-foreground">{description}</p>
             </div>
         </button>
     );

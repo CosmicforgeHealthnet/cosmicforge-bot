@@ -33,10 +33,10 @@ function formatTick(val: number): string {
 
 interface Props {
     timeframe?: string;
-    darkBackground?: boolean;
+
 }
 
-export function CumulativePnlChart({ timeframe = 'ALL', darkBackground = false }: Props) {
+export function CumulativePnlChart({ timeframe = 'ALL' }: Props) {
     const CHART_HEIGHT = 256;
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [measuredWidth, setMeasuredWidth] = useState(0);
@@ -92,24 +92,24 @@ export function CumulativePnlChart({ timeframe = 'ALL', darkBackground = false }
         staleTime: 60_000,
     });
 
-    const items = data?.items ?? [];
+    const items = useMemo(()=>data?.items ?? [],[data?.items]);
     const chartData = useMemo(() => buildChartData(items), [items]);
     const lastPnl = chartData[chartData.length - 1]?.cumPnl ?? 0;
     const isPositive = lastPnl >= 0;
-    const lineColor = isPositive ? '#22c55e' : '#ef4444';
-
-    const gridColor = darkBackground ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
-    const labelColor = darkBackground ? '#6b7280' : '#9ca3af';
-    const tooltipBg = darkBackground ? '#1a1f2e' : '#ffffff';
-    const tooltipBorder = darkBackground ? '#2d3748' : '#e5e7eb';
+    const lineColor = isPositive ? 'var(--positive)' : 'var(--negative)';
+    const gridColor = 'var(--line)';
+    const labelColor = 'var(--muted)';
+    const tooltipBg = 'var(--panel)';
+    const tooltipBorder = 'var(--line)';
 
     return (
         <div ref={containerRef} className="w-full min-w-0" style={{ minHeight: CHART_HEIGHT }}>
+            {items.length>0&&<p className="text-xs">Closed trades · first {items.length} in period · USD</p>}
             {isLoading ? (
                 <div className="h-[256px] flex items-center justify-center">
                     <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
                 </div>
-            ) : isError ? (
+            ) : isError || items.some(item=>item.net_pnl==null) ? (
                 <div className="h-[256px] flex items-center justify-center text-sm text-muted-foreground">
                     Failed to load chart data.
                 </div>

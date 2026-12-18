@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link,useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { BotInstance } from "../api/client";
@@ -29,12 +29,14 @@ function botLabel(bot: BotInstance): string {
 }
 
 export default function MyBots() {
+    const navigate=useNavigate();
+    const [search,setSearch]=useState("");
     const queryClient = useQueryClient();
     const [filterStatus, setFilterStatus] = useState("all");
     const [filterMode, setFilterMode] = useState("all"); // paper/live
 
     // Dialog State
-    const [confirmAction, setConfirmAction] = useState<{ type: 'stop' | 'delete', id: string } | null>(null);
+    const [confirmAction, setConfirmAction] = useState<{ type: 'stop' | 'delete' | 'archive', id: string } | null>(null);
     // A bot that is not positively paper/demo is only started after an explicit
     // confirmation. Held by id so a bot missing from the list still gets the dialog.
     const [liveStartId, setLiveStartId] = useState<string | null>(null);
@@ -76,6 +78,7 @@ export default function MyBots() {
 
     // Filtering
     const filteredBots = bots.filter((bot) => {
+        if(![botLabel(bot),...bot.symbols??[]].join(" ").toLowerCase().includes(search.trim().toLowerCase()))return false;
         if (filterStatus !== 'all' && bot.status !== filterStatus) return false;
         // "live" lists everything that is not positively paper (unknown mode included).
         if (filterMode === 'paper' && !isPaperMode(bot.mode)) return false;
@@ -86,7 +89,6 @@ export default function MyBots() {
     // Stats Calculation
     const activeBots = bots.filter(b => b.status === 'active').length;
     // PnL calculation would need real data field in BotInstance (e.g. realized_pnl). 
-    // The interface has total_trades but not PnL. I'll omit PnL or mock it if not available.
     // The interface I defined didn't have PnL. I'll stick to what I have.
 
     // Mutations. networkMode "always": an action clicked while offline fails
@@ -127,6 +129,18 @@ export default function MyBots() {
             setConfirmAction(null);
             setActionError(`Could not stop bot: ${errorMessage(err, 'Failed to stop bot instance')}`);
         }
+    });
+
+    const archiveMutation=useMutation({
+        networkMode:"always",
+        mutationFn:async(id:string)=>{
+            const latest=await api.getBotDetails(id);
+            if(latest.status!=="stopped")throw new Error("Only a stopped bot can be archived.");
+            await api.archiveBotInstance(id);
+        },
+        onMutate:()=>setActionError(null),
+        onError:(err:Error)=>setActionError(err.message),
+        onSettled:()=>{setConfirmAction(null);queryClient.invalidateQueries({queryKey:["botInstances"]})}
     });
 
     const deleteMutation = useMutation({
@@ -195,7 +209,7 @@ export default function MyBots() {
                         type="button"
                         onClick={() => setStopAllOpen(true)}
                         disabled={stoppableBots.length === 0 || stopAllRunning}
-                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold border border-red-500/40 text-red-500 hover:bg-red-500/10 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold border border-red-500/40 text-loss hover:bg-red-500/10 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                         <Square className="w-4 h-4" /> Stop all bots
                     </button>
@@ -210,7 +224,7 @@ export default function MyBots() {
 
             {/* Action error (server message) */}
             {actionError && (
-                <div role="alert" className="flex items-start justify-between gap-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
+                <div role="alert" className="flex items-start justify-between gap-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-loss">
                     <div className="flex items-start gap-2">
                         <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
                         <span>{actionError}</span>
@@ -241,7 +255,7 @@ export default function MyBots() {
                         {stopAllResults.map((result) => (
                             <li key={result.id} className="flex flex-wrap justify-between gap-2">
                                 <span className="font-mono text-xs">{result.label}</span>
-                                <span className={result.ok ? 'text-green-500' : 'text-red-500 font-bold'}>
+                                <span className={result.ok ? 'text-gain' : 'text-loss font-bold'}>
                                     {result.ok ? 'Stopped' : `Failed: ${result.message}`}
                                 </span>
                             </li>
@@ -253,7 +267,7 @@ export default function MyBots() {
                 </div>
             )}
 
-            {/* Stats Overview */}
+            {!isLoading&&!isError&&(
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {/* For PnL we might need a separate endpoint or field. Placeholder for now. */}
                 <div className="bg-card border border-border p-6 rounded-2xl flex items-center justify-between shadow-sm">
@@ -261,7 +275,7 @@ export default function MyBots() {
                         <div className="text-muted-foreground text-sm font-medium mb-1">Active Instances</div>
                         <div className="text-3xl font-bold">{activeBots} <span className="text-muted-foreground text-lg font-normal">/ {bots.length}</span></div>
                     </div>
-                    <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500">
+                    <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center text-link">
                         <Activity className="w-6 h-6" />
                     </div>
                 </div>
@@ -269,24 +283,25 @@ export default function MyBots() {
                 <div className="bg-card border border-border p-6 rounded-2xl flex items-center justify-between shadow-sm">
                     <div>
                         <div className="text-muted-foreground text-sm font-medium mb-1">Total Trades (All Time)</div>
-                        <div className="text-3xl font-bold">{bots.reduce((acc, b) => acc + (b.performance?.trades_count || b.total_trades || 0), 0)}</div>
+                        <div className="text-3xl font-bold">{bots.some(b=>b.performance?.trades_count==null&&b.total_trades==null)?"—":bots.reduce((acc,b)=>acc+(b.performance?.trades_count??b.total_trades??0),0)}</div>
                     </div>
-                    <div className="w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center text-green-500">
+                    <div className="w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center text-gain">
                         <TrendingUp className="w-6 h-6" />
                     </div>
                 </div>
                 <div className="bg-card border border-border p-6 rounded-2xl flex items-center justify-between shadow-sm">
                     <div>
                         <div className="text-muted-foreground text-sm font-medium mb-1">Error State</div>
-                        <div className="text-3xl font-bold text-red-500">{bots.filter(b => b.status === 'error').length}</div>
+                        <div className="text-3xl font-bold text-loss">{bots.filter(b => b.status === 'error').length}</div>
                     </div>
-                    <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center text-red-500">
+                    <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center text-loss">
                         <AlertTriangle className="w-6 h-6" />
                     </div>
                 </div>
             </div>
 
-            {/* Controls */}
+            )}
+            <input className="w-full p-3" aria-label="Search bots" placeholder="Find by name, symbol or short ID" value={search} onChange={e=>setSearch(e.target.value)}/>
             <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-card border border-border p-2 rounded-xl">
                 <div className="flex bg-muted/50 p-1 rounded-lg w-full md:w-auto overflow-x-auto">
                     {['all', 'active', 'paused', 'stopped', 'error'].map(status => (
@@ -295,7 +310,7 @@ export default function MyBots() {
                             onClick={() => setFilterStatus(status)}
                             className={`px-4 py-1.5 rounded-md text-sm font-bold capitalize transition-all whitespace-nowrap ${filterStatus === status
                                 ? 'bg-background shadow text-foreground'
-                                : 'text-muted-foreground hover:text-foreground hover:bg-white/5'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
                                 }`}
                         >
                             {status}
@@ -305,7 +320,7 @@ export default function MyBots() {
 
                 <div className="flex items-center gap-2 w-full md:w-auto">
                     <select
-                        value={filterMode}
+                        aria-label="Execution mode" value={filterMode}
                         onChange={(e) => setFilterMode(e.target.value)}
                         className="bg-muted/50 border-transparent rounded-lg px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-primary/20"
                     >
@@ -319,16 +334,16 @@ export default function MyBots() {
             {/* List */}
             <div className="space-y-4">
                 {isLoading ? (
-                    [1, 2, 3].map(i => <div key={i} className="h-24 bg-card/50 animate-pulse rounded-xl border border-white/5" />)
+                    [1, 2, 3].map(i => <div key={i} className="h-24 bg-card/50 animate-pulse rounded-xl border border-border" />)
                 ) : isError ? (
                     <div role="alert" className="text-center py-16 border border-red-500/30 bg-red-500/5 rounded-2xl">
-                        <AlertTriangle className="w-10 h-10 text-red-500 mx-auto mb-4" />
+                        <AlertTriangle className="w-10 h-10 text-loss mx-auto mb-4" />
                         <h3 className="text-xl font-bold mb-2">Could not load your bots</h3>
                         <p className="text-muted-foreground mb-2">{errorMessage(botsError, 'The bot list is unavailable.')}</p>
                         <p className="text-muted-foreground text-sm mb-6">
                             Bots that were already running may still be running. Check your exchange account if in doubt.
                         </p>
-                        <button type="button" onClick={() => refetch()} className="text-primary font-bold hover:underline">
+                        <button type="button" onClick={() => refetch()} className="text-link font-bold hover:underline">
                             Try again
                         </button>
                     </div>
@@ -342,19 +357,20 @@ export default function MyBots() {
                             onStart={handleStart}
                             onPause={(id) => pauseMutation.mutate(id)}
                             onStop={(id) => setConfirmAction({ type: 'stop', id })}
+                            onArchive={(id)=>setConfirmAction({type:"archive",id})}
                             onDelete={(id) => setConfirmAction({ type: 'delete', id })}
-                            onViewLogs={(id) => console.log("View logs", id)} // Placeholder for now
-                            isProcessing={startMutation.isPending || pauseMutation.isPending || stopAllRunning}
+                            onViewLogs={(id) => navigate(`/dashboard/bots/${encodeURIComponent(id)}?tab=logs`)}
+                            isProcessing={archiveMutation.isPending || startMutation.isPending || pauseMutation.isPending || stopAllRunning}
                         />
                     ))
                 ) : (
-                    <div className="text-center py-20 border-2 border-dashed border-white/5 rounded-2xl">
+                    <div className="text-center py-20 border-2 border-dashed border-border rounded-2xl">
                         <div className="w-16 h-16 bg-muted/50 rounded-full flex items-center justify-center mx-auto mb-4">
                             <Activity className="w-8 h-8 text-muted-foreground opacity-50" />
                         </div>
                         <h3 className="text-xl font-bold mb-2">No bot instances found</h3>
-                        <p className="text-muted-foreground mb-6">You haven't deployed any strategies yet.</p>
-                        <Link to="/dashboard/auto-pilot" className="text-primary font-bold hover:underline">
+                        <p className="text-muted-foreground mb-6">{bots.length?"Try a different search or filter.":"You haven't deployed any strategies yet."}</p>
+                        <Link to="/dashboard/auto-pilot" className="text-link font-bold hover:underline">
                             Deploy Auto Pilot
                         </Link>
                     </div>
@@ -417,12 +433,21 @@ export default function MyBots() {
             />
 
             <ConfirmationDialog
+                isOpen={confirmAction?.type==="archive"}
+                onClose={()=>setConfirmAction(null)}
+                onConfirm={()=>confirmAction && archiveMutation.mutate(confirmAction.id)}
+                title="Archive stopped bot?"
+                message={`Retire ${bots.find(b=>b.id===confirmAction?.id)?.name || confirmAction?.id} from this list and preserve the record. Exchange positions remain open. There is no restore action here.`}
+                confirmLabel="Archive"
+                isLoading={archiveMutation.isPending}
+            />
+            <ConfirmationDialog
                 isOpen={confirmAction?.type === 'delete'}
                 onClose={() => setConfirmAction(null)}
                 onConfirm={() => confirmAction && deleteMutation.mutate(confirmAction.id)}
                 title="Delete Bot Instance?"
-                message="Are you sure you want to remove this bot instance? All history and logs will be permanently deleted."
-                confirmLabel="Delete Forever"
+                message="Are you sure you want to remove this bot instance? This removes it from the list. You must still manage any open positions on the exchange."
+                confirmLabel="Remove bot"
                 isLoading={deleteMutation.isPending}
             />
         </div>

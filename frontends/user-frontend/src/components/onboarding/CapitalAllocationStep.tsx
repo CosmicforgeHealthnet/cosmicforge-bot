@@ -58,41 +58,41 @@ export function CapitalAllocationStep({ onNext, isLoading, defaultValue, riskPro
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500 max-w-lg mx-auto">
             <div className="text-center space-y-4">
-                <h2 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400">
+                <h2 className="text-3xl font-bold text-foreground">
                     Capital Deployment
                 </h2>
-                <p className="text-gray-400">
+                <p className="text-muted-foreground">
                     Configure your total budget and individual trade sizing.
                 </p>
             </div>
 
-            <div className="space-y-6 bg-white/5 p-8 rounded-2xl border border-white/10">
+            <div className="space-y-6 bg-secondary p-8 rounded-2xl border border-border">
 
                 {/* 1. Global Capital Allocation */}
-                <div className="space-y-3 pb-6 border-b border-white/5">
-                    <label className="text-sm font-medium text-gray-300 uppercase tracking-wider">Total Capital Budget</label>
+                <div className="space-y-3 pb-6 border-b border-border">
+                    <label className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Total Capital Budget</label>
                     <div className="relative">
                         <input
                             type="number"
-                            value={globalCapital}
+                            aria-label="Total capital budget" value={globalCapital}
                             onChange={(e) => {
                                 setGlobalCapital(e.target.value);
                                 if (error) setError(null);
                             }}
-                            className="w-full bg-black/20 border border-white/10 rounded-xl pl-4 pr-12 py-3 text-lg font-mono focus:outline-none focus:border-blue-500 transition-colors"
+                            className="w-full bg-black/20 border border-border rounded-xl pl-4 pr-12 py-3 text-lg font-mono focus:outline-none focus:border-blue-500 transition-colors"
                             placeholder="e.g. 1000"
                             min="0"
                         />
-                        <div className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 font-bold">
+                        <div className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground font-bold">
                             USDT
                         </div>
                     </div>
-                    <p className="text-xs text-gray-500">The maximum amount of capital this bot can manage.</p>
+                    <p className="text-xs text-muted-foreground">The maximum amount of capital this bot can manage.</p>
                 </div>
 
                 {/* 2. Trade Amount Type */}
                 <div className="space-y-3">
-                    <label className="text-sm font-medium text-gray-300 uppercase tracking-wider">Trade Amount Per Position</label>
+                    <label className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Trade Amount Per Position</label>
 
                     {/* Toggle */}
                     <div className="flex p-1 bg-black/40 rounded-lg">
@@ -100,7 +100,7 @@ export function CapitalAllocationStep({ onNext, isLoading, defaultValue, riskPro
                             onClick={() => { setType('fixed_amount'); setAmount('100'); setError(null); }}
                             className={`
                                 flex-1 py-2 px-4 rounded-md text-sm font-medium transition-all
-                                ${type === 'fixed_amount' ? 'bg-blue-600 text-white shadow-lg' : 'text-gray-400 hover:text-white'}
+                                ${type === 'fixed_amount' ? 'bg-blue-600 text-white shadow-lg' : 'text-muted-foreground hover:text-white'}
                             `}
                         >
                             Fixed Amount
@@ -109,7 +109,7 @@ export function CapitalAllocationStep({ onNext, isLoading, defaultValue, riskPro
                             onClick={() => { setType('percent_balance'); setAmount('5'); setError(null); }}
                             className={`
                                 flex-1 py-2 px-4 rounded-md text-sm font-medium transition-all
-                                ${type === 'percent_balance' ? 'bg-blue-600 text-white shadow-lg' : 'text-gray-400 hover:text-white'}
+                                ${type === 'percent_balance' ? 'bg-blue-600 text-white shadow-lg' : 'text-muted-foreground hover:text-white'}
                             `}
                         >
                             % of Balance
@@ -120,17 +120,17 @@ export function CapitalAllocationStep({ onNext, isLoading, defaultValue, riskPro
                     <div className="relative">
                         <input
                             type="number"
-                            value={amount}
+                            aria-label="Trade amount per position" value={amount}
                             onChange={(e) => {
                                 setAmount(e.target.value);
                                 if (error) setError(null);
                             }}
-                            className="w-full bg-black/20 border border-white/10 rounded-xl pl-4 pr-12 py-3 text-lg font-mono focus:outline-none focus:border-blue-500 transition-colors"
+                            className="w-full bg-black/20 border border-border rounded-xl pl-4 pr-12 py-3 text-lg font-mono focus:outline-none focus:border-blue-500 transition-colors"
                             placeholder={type === 'fixed_amount' ? "100" : "5"}
                             step={type === 'percent_balance' ? "0.1" : "1"}
                             min="0"
                         />
-                        <div className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500">
+                        <div className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground">
                             {type === 'fixed_amount' ? <DollarSign className="w-5 h-5" /> : <Percent className="w-5 h-5" />}
                         </div>
                     </div>
@@ -138,22 +138,22 @@ export function CapitalAllocationStep({ onNext, isLoading, defaultValue, riskPro
 
                 {/* Dynamic Preview / Info */}
                 <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-4 flex items-start gap-3">
-                    <Info className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                    <Info className="w-5 h-5 text-link flex-shrink-0 mt-0.5" />
                     <div className="text-sm">
-                        <p className="text-blue-200 font-medium mb-1">
+                        <p className="text-link font-medium mb-1">
                             {type === 'fixed_amount'
                                 ? `Each trade will use exactly $${parseFloat(amount) || 0}.`
                                 : `Each trade will use ${amount}% of your available balance.`
                             }
                         </p>
                         {type === 'percent_balance' && globalCapital && (
-                            <p className="text-blue-300/70 text-xs">
-                                Based on your budget of ${globalCapital}, initial trades would be ~<span className="text-white font-mono font-bold">${((parseFloat(amount) / 100) * parseFloat(globalCapital)).toFixed(2)}</span>.
+                            <p className="text-link text-xs">
+                                Based on your budget of ${globalCapital}, initial trades would be ~<span className="text-foreground font-mono font-bold">${((parseFloat(amount) / 100) * parseFloat(globalCapital)).toFixed(2)}</span>.
                             </p>
                         )}
                         {type === 'fixed_amount' && globalCapital && (
-                            <p className="text-blue-300/70 text-xs">
-                                With a budget of ${globalCapital}, you can open approx <span className="text-white font-mono font-bold">{Math.floor(parseFloat(globalCapital) / (parseFloat(amount) || 1))}</span> concurrent trades.
+                            <p className="text-link text-xs">
+                                With a budget of ${globalCapital}, you can open approx <span className="text-foreground font-mono font-bold">{Math.floor(parseFloat(globalCapital) / (parseFloat(amount) || 1))}</span> concurrent trades.
                             </p>
                         )}
                     </div>
@@ -161,7 +161,7 @@ export function CapitalAllocationStep({ onNext, isLoading, defaultValue, riskPro
 
                 {/* Validation Warning */}
                 {error && (
-                    <div className="flex items-start gap-2 text-red-400 text-sm bg-red-500/10 p-3 rounded-lg border border-red-500/20">
+                    <div className="flex items-start gap-2 text-loss text-sm bg-red-500/10 p-3 rounded-lg border border-red-500/20">
                         <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
                         <span>{error}</span>
                     </div>

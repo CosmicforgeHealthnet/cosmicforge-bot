@@ -17,8 +17,8 @@ export function WelcomeStep({ onStart, isLoading }: WelcomeStepProps) {
                 className="mb-8 relative"
             >
                 <div className="absolute inset-0 bg-blue-500/30 blur-3xl rounded-full" />
-                <div className="relative bg-gradient-to-br from-blue-500/20 to-purple-500/20 p-6 rounded-2xl border border-white/10 backdrop-blur-sm">
-                    <Sparkles className="w-16 h-16 text-blue-400" />
+                <div className="relative bg-gradient-to-br from-blue-500/20 to-purple-500/20 p-6 rounded-2xl border border-border backdrop-blur-sm">
+                    <Sparkles className="w-16 h-16 text-link" />
                 </div>
             </motion.div>
 
@@ -27,18 +27,18 @@ export function WelcomeStep({ onStart, isLoading }: WelcomeStepProps) {
                 initial={{ y: 20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: 0.2, duration: 0.6 }}
-                className="text-4xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 mb-6"
+                className="text-4xl md:text-5xl font-bold text-foreground mb-6"
             >
-                Welcome to CosmicForge
+                Welcome to CF TradeX
             </motion.h1>
 
             <motion.p
                 initial={{ y: 20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: 0.4, duration: 0.6 }}
-                className="text-lg text-gray-400 max-w-xl mb-12 leading-relaxed"
+                className="text-lg text-muted-foreground max-w-xl mb-12 leading-relaxed"
             >
-                Let's set up your personal trading bot assistant. We'll guide you through customizing your experience level, risk tolerance, and trading strategy in just a few simple steps.
+                Choose your experience level, risk preferences and budget. You’ll review the account and trading limits before deployment.
             </motion.p>
 
             {/* Action Button */}
@@ -53,7 +53,7 @@ export function WelcomeStep({ onStart, isLoading }: WelcomeStepProps) {
                 className="group relative px-8 py-4 bg-blue-600 hover:bg-blue-500 text-white rounded-full font-semibold transition-all shadow-[0_0_20px_rgba(37,99,235,0.3)] hover:shadow-[0_0_30px_rgba(37,99,235,0.5)] flex items-center gap-3"
             >
                 {isLoading ? (
-                    <span className="w-6 h-6 border-2 border-white/50 border-t-white rounded-full animate-spin" />
+                    <span className="w-6 h-6 border-2 border-border border-t-white rounded-full animate-spin" />
                 ) : (
                     <>
                         Start Setup

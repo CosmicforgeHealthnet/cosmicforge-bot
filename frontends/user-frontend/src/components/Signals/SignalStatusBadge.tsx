@@ -8,59 +8,59 @@ interface SignalStatusBadgeProps {
 const statusMeta: Record<string, { label: string; className: string; Icon: typeof Clock3 }> = {
   PENDING_ENTRY: {
     label: "Pending Entry",
-    className: "border-amber-400/30 bg-amber-400/10 text-amber-200",
+    className: "border-amber-400/30 bg-amber-400/10 text-caution",
     Icon: Clock3,
   },
   ACTIVE: {
     label: "Active",
-    className: "border-cyan-400/30 bg-cyan-400/10 text-cyan-200",
+    className: "border-cyan-400/30 bg-cyan-400/10 text-link",
     Icon: TrendingUp,
   },
   EXPIRED: {
     label: "Expired",
-    className: "border-slate-500/30 bg-slate-500/10 text-slate-300",
+    className: "border-border/30 bg-secondary/10 text-muted-foreground",
     Icon: TimerOff,
   },
   TP1_HIT: {
     label: "TP1 Hit / Partial",
-    className: "border-sky-400/30 bg-sky-400/10 text-sky-200",
+    className: "border-sky-400/30 bg-sky-400/10 text-link",
     Icon: TrendingUp,
   },
   TP2_HIT: {
     label: "TP2 Hit / Win",
-    className: "border-emerald-400/30 bg-emerald-400/10 text-emerald-200",
+    className: "border-emerald-400/30 bg-emerald-400/10 text-gain",
     Icon: CheckCircle2,
   },
   TP3_HIT: {
     label: "TP3 Hit / Strong Win",
-    className: "border-green-300/30 bg-green-300/10 text-green-100",
+    className: "border-green-300/30 bg-green-300/10 text-gain",
     Icon: CheckCircle2,
   },
   SL_HIT: {
     label: "Stop Loss Hit",
-    className: "border-red-400/30 bg-red-400/10 text-red-200",
+    className: "border-red-400/30 bg-red-400/10 text-loss",
     Icon: ShieldX,
   },
   CANCELLED: {
     label: "Cancelled",
-    className: "border-zinc-500/30 bg-zinc-500/10 text-zinc-300",
+    className: "border-border/30 bg-secondary/10 text-muted-foreground",
     Icon: XCircle,
   },
   INVALIDATED: {
     label: "Invalidated",
-    className: "border-orange-400/30 bg-orange-400/10 text-orange-200",
+    className: "border-orange-400/30 bg-orange-400/10 text-caution",
     Icon: OctagonAlert,
   },
 };
 
-export function formatSignalStatus(status: string): string {
+function formatSignalStatus(status: string): string {
   return statusMeta[status]?.label || status.replace(/_/g, " ");
 }
 
 export function SignalStatusBadge({ status, compact = false }: SignalStatusBadgeProps) {
   const meta = statusMeta[status] || {
     label: formatSignalStatus(status),
-    className: "border-white/10 bg-white/5 text-gray-300",
+    className: "border-border bg-secondary text-muted-foreground",
     Icon: Clock3,
   };
   const Icon = meta.Icon;

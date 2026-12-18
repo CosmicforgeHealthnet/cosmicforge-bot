@@ -17,11 +17,11 @@ const StatusBadge = ({ status }: { status: string }) => {
         case 'running':
             return <Badge variant="secondary" className="animate-pulse bg-blue-500 text-white">Running</Badge>;
         case 'pending':
-            return <Badge variant="outline" className="text-yellow-600 border-yellow-600">Pending</Badge>;
+            return <Badge variant="outline" className="text-caution border-yellow-600">Pending</Badge>;
         case 'failed':
             return <Badge variant="destructive">Failed</Badge>;
         case 'cancelled':
-            return <Badge variant="secondary" className="text-gray-500">Cancelled</Badge>;
+            return <Badge variant="secondary" className="text-muted-foreground">Cancelled</Badge>;
         default:
             return <Badge variant="secondary">{status}</Badge>;
     }
@@ -30,15 +30,16 @@ const StatusBadge = ({ status }: { status: string }) => {
 const PnLText = ({ value }: { value: number }) => {
     const isPositive = value >= 0;
     return (
-        <span className={isPositive ? "text-green-600 font-medium" : "text-red-600 font-medium"}>
-            {isPositive ? "+" : ""}{value.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+        <span className={isPositive ? "text-gain font-medium" : "text-loss font-medium"}>
+            {isPositive ? "+" : ""}{value.toLocaleString(undefined,{maximumFractionDigits:8})+' USDT'}
         </span>
     );
 };
 
 export default function BacktestList() {
     const navigate = useNavigate();
-    const [page] = useState(1);
+    const [page,setPage]=useState(1);
+    const [status,setStatus]=useState("");
 
     // Helper for date formatting since date-fns is missing
     const formatDate = (dateStr: string) => {
@@ -50,14 +51,14 @@ export default function BacktestList() {
     };
 
     const { data, isLoading, isError, refetch, isFetching } = useQuery({
-        queryKey: ['backtests', page],
-        queryFn: () => BacktestAPI.list({ page, size: 20 }),
+        queryKey: ['backtests', page,status],
+        queryFn: () => BacktestAPI.list({ page, size: 20,status:status||undefined }),
         refetchInterval: 5000 // Auto-refresh list
     });
 
     return (
         <div className="space-y-6 container mx-auto px-4 py-8">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap gap-3 justify-between items-center">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight">Simulation History</h1>
                     <p className="text-muted-foreground mt-2">
@@ -65,14 +66,18 @@ export default function BacktestList() {
                     </p>
                 </div>
                 <Button onClick={() => navigate('/dashboard/backtests/new')}>
-                    <Plus className="mr-2 h-4 w-4" /> Run Simulation
+                    <Plus className="mr-2 h-4 w-4" /> Review setup
                 </Button>
             </div>
 
             <Card>
-                <CardHeader className="flex flex-row items-center justify-between">
+                <CardHeader className="flex flex-row flex-wrap gap-2 items-center justify-between">
                     <CardTitle>History</CardTitle>
-                    <Button variant="ghost" size="sm" onClick={() => refetch()} disabled={isFetching}>
+                    <select aria-label="Simulation status" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}} className="p-2">
+                        <option value="">All statuses</option>
+                        {["pending","processing","completed","cancelled","failed"].map(value=><option key={value}>{value}</option>)}
+                    </select>
+                    <Button variant="ghost" size="sm" aria-label="Refresh history" onClick={() => refetch()} disabled={isFetching}>
                         <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
                     </Button>
                 </CardHeader>
@@ -80,13 +85,13 @@ export default function BacktestList() {
                     {isLoading ? (
                         <div className="flex justify-center p-8">Loading...</div>
                     ) : isError ? (
-                        <div className="flex items-center text-red-500 p-4 bg-red-50 rounded-md">
+                        <div className="flex items-center text-loss p-4 bg-red-500/10 rounded-md">
                             <AlertCircle className="mr-2 h-5 w-5" />
                             Failed to load backtests.
                         </div>
                     ) : !data || data.items.length === 0 ? (
                         <div className="text-center py-12 text-muted-foreground">
-                            No simulations found. Run one!
+                            No matching historical simulations.
                         </div>
                     ) : (
                         <Table>
@@ -140,7 +145,7 @@ export default function BacktestList() {
                                         </TableCell>
                                         <TableCell className="text-right">
                                             {run.status === 'completed' ? (
-                                                <span>{(run.metrics.win_rate * 100).toFixed(1)}%</span>
+                                                <span>{run.metrics.total_trades?run.metrics.win_rate.toFixed(1)+"%":"—"}</span>
                                             ) : '-'}
                                         </TableCell>
                                         <TableCell className="text-right">
@@ -151,6 +156,11 @@ export default function BacktestList() {
                             </TableBody>
                         </Table>
                     )}
+                {data&&data.total>20&&<div className="flex items-center justify-between">
+                    <Button disabled={page<=1} onClick={()=>setPage(page-1)}>Previous</Button>
+                    Page {page} of {Math.ceil(data.total/data.size)}
+                    <Button disabled={page*data.size>=data.total} onClick={()=>setPage(page+1)}>Next</Button>
+                    </div>}
                 </CardContent>
             </Card>
         </div>

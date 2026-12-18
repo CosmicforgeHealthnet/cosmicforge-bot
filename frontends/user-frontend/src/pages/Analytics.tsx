@@ -1,6 +1,7 @@
 
+import {notify} from "@/components/UI/feedback";
 import React, { useState } from 'react';
-import { motion } from 'framer-motion'; // Assuming framer-motion is used
+import { useReducedMotion, motion } from 'framer-motion'; // Assuming framer-motion is used
 import { useSearchParams } from 'react-router-dom';
 import { useAnalyticsStream } from '@/hooks/useAnalyticsStream'; // Keep streaming hook
 import { api } from '@/api/client';
@@ -10,44 +11,49 @@ import {
 } from 'lucide-react';
 
 // Sub-page components
+import {AccountReports} from "./analytics/AccountReports";
 import { AnalyticsOverview } from '@/pages/analytics/AnalyticsOverview';
 import { TradesView } from '@/pages/analytics/TradesView';
 import { Benchmarks } from '@/pages/analytics/Benchmarks';
 import { TaxReport } from '@/pages/analytics/TaxReport';
 
-const VALID_TABS = ['overview', 'trades', 'benchmarks', 'tax'] as const;
+const VALID_TABS = ['overview', 'trades', 'benchmarks', 'tax','reports'] as const;
 type AnalyticsTab = typeof VALID_TABS[number];
 
 export default function Analytics() {
-    const [searchParams] = useSearchParams();
+    const reduceMotion = useReducedMotion();
+    const [searchParams,setParams] = useSearchParams();
     const tabParam = searchParams.get('tab');
     const initialTab: AnalyticsTab = VALID_TABS.includes(tabParam as AnalyticsTab)
         ? (tabParam as AnalyticsTab)
         : 'overview';
 
     const [timeframe, setTimeframe] = useState<'1M' | '3M' | 'YTD' | 'ALL'>('YTD');
-    const [activeTab, setActiveTab] = useState<AnalyticsTab>(initialTab);
+    const activeTab = initialTab;
+    const setActiveTab = (tab:AnalyticsTab)=>setParams({tab});
     const [isExporting, setIsExporting] = useState(false);
+    const exportButton = React.useRef<HTMLButtonElement>(null);
     const [showExportMenu, setShowExportMenu] = useState(false);
     
     // Real-time SSE streaming for instant updates (global listener)
     useAnalyticsStream();
 
-    const handleExport = async (format: string) => {
+    const handleExport = async (format: "overview" | "pdf" | "xlsx" | "csv") => {
         try {
             setIsExporting(true);
             setShowExportMenu(false);
+            exportButton.current?.focus();
             const blob = await api.exportAnalytics(timeframe, format);
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `analytics_${timeframe}_${new Date().toISOString().slice(0, 10)}.${format}`;
+            a.download = `analytics_${format === "overview" ? "overview_" : ""}${timeframe}_${new Date().toISOString().slice(0, 10)}.${format === "overview" ? "pdf" : format}`;
             document.body.appendChild(a);
             a.click();
             window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
-        } catch (error) {
-            console.error('Export failed:', error);
+        } catch {
+            notify("Export unavailable. Check your connection and retry.");
         } finally {
             setIsExporting(false);
         }
@@ -55,7 +61,7 @@ export default function Analytics() {
 
     return (
         <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={reduceMotion ? false : { opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
             className="max-w-[1600px] mx-auto space-y-8"
@@ -68,7 +74,7 @@ export default function Analytics() {
                         <p>Comprehensive insights into your trading performance.</p>
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
+                {activeTab!=="reports"&&activeTab!=="tax"&&<div className="flex flex-wrap items-center gap-2">
                     <div className="flex bg-muted rounded-lg p-1">
                         {(['1M', '3M', 'YTD', 'ALL'] as const).map((tf) => (
                             <button
@@ -91,8 +97,19 @@ export default function Analytics() {
                         <Printer className="w-4 h-4" />
                         <span>Print</span>
                     </button>
-                    <div className="relative">
+                    <div className="relative"
+                        onBlur={event => {
+                            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setShowExportMenu(false);
+                        }}
+                        onKeyDown={event => {
+                            if (event.key === "Escape") {
+                                setShowExportMenu(false);
+                                exportButton.current?.focus();
+                            }
+                        }}>
                         <button
+                            ref={exportButton}
+                            aria-expanded={showExportMenu}
                             onClick={() => setShowExportMenu(!showExportMenu)}
                             disabled={isExporting}
                             className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg shadow hover:shadow-lg transition-all disabled:opacity-70"
@@ -115,29 +132,34 @@ export default function Analytics() {
                                     </button>
                                     <button onClick={() => handleExport('pdf')} className="w-full text-left px-4 py-3 hover:bg-muted text-sm transition-colors flex items-center gap-2">
                                         <Printer className="w-4 h-4 text-muted-foreground" />
-                                        <span>Export as PDF</span>
+                                        <span>Trade report PDF</span>
+                                    </button>
+                                    <button onClick={() => handleExport('overview')} className="w-full text-left px-4 py-3 hover:bg-muted text-sm flex items-center gap-2">
+                                        <FileText className="w-4 h-4 text-muted-foreground" />
+                                        <span>Overview PDF</span>
                                     </button>
                                 </div>
                             </>
                         )}
                     </div>
-                </div>
+                </div>}
             </div>
 
             {/* Navigation Tabs */}
             <div className="border-b border-border">
-                <div className="flex gap-8">
+                <div className="flex flex-wrap gap-4">
                     {[
                         { id: 'overview', label: 'Overview', icon: TrendingUp },
                         { id: 'trades', label: 'Trade History', icon: List },
                         { id: 'benchmarks', label: 'Benchmarks', icon: BarChart3 },
+                        { id:'reports',label:'Account reports',icon:FileText },
                         { id: 'tax', label: 'Tax Reporting', icon: Landmark },
                     ].map((tab) => (
                         <button
                             key={tab.id}
-                            onClick={() => setActiveTab(tab.id as any)}
+                            onClick={() => setActiveTab(tab.id as AnalyticsTab)}
                             className={`flex items-center gap-2 pb-4 text-sm font-medium transition-colors border-b-2 ${activeTab === tab.id
-                                ? 'border-primary text-primary'
+                                ? 'border-primary text-link'
                                 : 'border-transparent text-muted-foreground hover:text-foreground'
                                 }`}
                         >
@@ -153,6 +175,7 @@ export default function Analytics() {
                 {activeTab === 'overview' && <AnalyticsOverview timeframe={timeframe} />}
                 {activeTab === 'trades' && <TradesView timeframe={timeframe} />}
                 {activeTab === 'benchmarks' && <Benchmarks timeframe={timeframe} />}
+                {activeTab==='reports'&&<AccountReports/>}
                 {activeTab === 'tax' && <TaxReport />}
             </div>
         </motion.div>

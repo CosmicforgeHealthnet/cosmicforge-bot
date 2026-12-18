@@ -58,7 +58,7 @@ export function TradesView({ timeframe }: { timeframe: string }) {
                         Use{' '}
                         <button
                             onClick={() => handleTabChange('completed')}
-                            className="text-primary underline underline-offset-2 hover:no-underline"
+                            className="text-link underline underline-offset-2 hover:no-underline"
                         >
                             Completed Trades
                         </button>{' '}

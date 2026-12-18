@@ -13,7 +13,7 @@ export interface PnLRealized {
     profitable_trades: number;
     losing_trades: number;
     currency: string;
-    filters: Record<string, any>;
+    filters: Record<string, unknown>;
 }
 
 export interface PnLUnrealizedAccount {
@@ -46,7 +46,7 @@ export interface PnLTotal {
 export type PnLSummaryResponse = PnLTotal;
 
 export interface PnLBreakdownItem {
-    group_key: string; // broker_account_id, bot_instance_id, or symbol
+    broker_account?: string; bot_instance?: string; symbol?: string;
     total_pnl: number;
     total_fees: number;
     net_pnl: number;
@@ -211,7 +211,7 @@ export interface TaxReport {
     disclaimer: string;
     summary: TaxReportSummary;
     trades: TaxReportTrade[];
-    by_symbol: any[]; // Simplified
+    by_symbol: {symbol:string;total_pnl:number;total_fees:number}[];
     currency: string;
     generated_at: string;
     method: string;
@@ -229,11 +229,9 @@ export interface BenchmarkComparison {
 }
 
 export interface SharpeRatio {
-    sharpe_ratio: number;
-    annualized_return: number;
-    volatility: number;
-    period_days: number;
-    risk_free_rate: number;
+    value:number;
+    sample_size:number;
+    data_quality_flag:string;
 }
 
 export interface BenchmarkOption {
@@ -267,7 +265,7 @@ export const ReportsAPI = {
 
     // Trade Stats
     getWinRate: async (params?: { broker_account_id?: string; days?: number }) => {
-        const response = await apiClient.get<any>("/api/v1/reports/stats/win-rate", { params });
+        const response = await apiClient.get<{win_rate:number;total_trades:number}>("/api/v1/reports/stats/win-rate", { params });
         return response.data;
     },
     getTradeSummary: async (params?: { broker_account_id?: string; bot_instance_id?: string; days?: number }) => {
@@ -282,7 +280,7 @@ export const ReportsAPI = {
         const response = await apiClient.get<SymbolPerformance>("/api/v1/reports/stats/by-symbol", { params });
         return response.data;
     },
-    getTimeSeriesPerformance: async (params?: { interval?: string; days?: number }) => {
+    getTimeSeriesPerformance: async (params?: { interval?: string; days?: number; broker_account_id?:string }) => {
         const response = await apiClient.get<TimeSeriesPerformance>("/api/v1/reports/stats/time-series", { params });
         return response.data;
     },
@@ -328,11 +326,11 @@ export const ReportsAPI = {
         const response = await apiClient.get<{ benchmarks: BenchmarkOption[] }>("/api/v1/reports/benchmark/available");
         return response.data;
     },
-    getBenchmarkComparison: async (params?: { benchmark_symbol?: string; days?: number }) => {
+    getBenchmarkComparison: async (params?: { broker_account_id?:string; benchmark_symbol?: string; days?: number }) => {
         const response = await apiClient.get<BenchmarkComparison>("/api/v1/reports/benchmark/comparison", { params });
         return response.data;
     },
-    getSharpeRatio: async (params?: { days?: number; risk_free_rate?: number }) => {
+    getSharpeRatio: async (params?: { broker_account_id?:string; days?: number; risk_free_rate?: number }) => {
         const response = await apiClient.get<SharpeRatio>("/api/v1/reports/benchmark/sharpe-ratio", { params });
         return response.data;
     }

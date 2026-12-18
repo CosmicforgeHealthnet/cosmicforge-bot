@@ -1,63 +1,18 @@
-import { useState, useEffect } from 'react';
-import { DollarSign, ArrowUpRight, PieChart, TrendingUp, Activity, Loader2, Download, FileText, Hash, Wallet, AlertTriangle } from 'lucide-react';
+import { DollarSign, ArrowUpRight, PieChart, TrendingUp, Activity, Hash, Wallet, AlertTriangle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { EquityCurve } from '@/components/analytics/EquityCurve';
 import { api } from '@/api/client';
-import { API_BASE, apiFetch } from '@/api/http';
+
 
 interface AnalyticsOverviewProps {
     timeframe: string;
 }
 
 export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
-    const [isExporting, setIsExporting] = useState(false);
-    const [exportMenuOpen, setExportMenuOpen] = useState(false);
-
     const query = useQuery({
         queryKey: ['analytics-overview', timeframe],
         queryFn: () => api.getAnalyticsOverview(timeframe),
     });
-
-    const handleExportPDF = async () => {
-        setIsExporting(true);
-        setExportMenuOpen(false);
-        try {
-            // Absolute API URL: a relative path would hit the frontend's own origin.
-            const response = await apiFetch(`${API_BASE}/api/analytics/export/pdf?timeframe=${encodeURIComponent(timeframe)}`);
-
-            if (!response.ok) throw new Error('Export failed');
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `analytics_overview_${timeframe}_${new Date().toISOString().split('T')[0]}.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
-            document.body.removeChild(a);
-        } catch (error) {
-            console.error('Export failed:', error);
-            alert('Failed to export PDF. Please try again.');
-        } finally {
-            setIsExporting(false);
-        }
-    };
-
-    // Close dropdown when clicking outside
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            const target = event.target as HTMLElement;
-            if (exportMenuOpen && !target.closest('.relative')) {
-                setExportMenuOpen(false);
-            }
-        };
-
-        document.addEventListener('click', handleClickOutside);
-        return () => document.removeEventListener('click', handleClickOutside);
-    }, [exportMenuOpen]);
-
-
 
     const data = query.data;
 
@@ -100,59 +55,24 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
 
     return (
         <div className="space-y-6">
-            {/* Export Button */}
-            <div className="flex justify-end mb-4">
-                <div className="relative">
-                    <button
-                        onClick={() => setExportMenuOpen(!exportMenuOpen)}
-                        disabled={isExporting}
-                        className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    >
-                        {isExporting ? (
-                            <>
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                <span>Exporting...</span>
-                            </>
-                        ) : (
-                            <>
-                                <Download className="w-4 h-4" />
-                                <span>Export</span>
-                            </>
-                        )}
-                    </button>
-
-                    {exportMenuOpen && !isExporting && (
-                        <div className="absolute right-0 mt-2 w-48 bg-card border border-border rounded-lg shadow-lg z-10">
-                            <button
-                                onClick={handleExportPDF}
-                                className="w-full flex items-center gap-2 px-4 py-2 hover:bg-muted text-left rounded-t-lg transition-colors"
-                            >
-                                <FileText className="w-4 h-4" />
-                                <span>Export as PDF</span>
-                            </button>
-                        </div>
-                    )}
-                </div>
-            </div>
-
             {/* KPI Cards — 6 across */}
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
                 {/* Net Profit */}
                 <div className="bg-card border border-border rounded-xl p-5">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Net Profit</span>
-                        <DollarSign className="w-4 h-4 text-green-500" />
+                        <DollarSign className="w-4 h-4 text-gain" />
                     </div>
-                    <div className={`text-xl font-bold font-mono ${(data.total_profit ?? 0) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                        {(data.total_profit ?? 0) >= 0 ? '+' : ''}${(data.total_profit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    <div className={`text-xl font-bold font-mono ${(data.total_profit ?? 0) >= 0 ? 'text-gain' : 'text-loss'}`}>
+                        {data.total_profit!=null&&data.total_profit>=0?'+':''}{data.total_profit==null?"—":<>${(data.total_profit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</>}
                     </div>
                     <div className="flex items-center gap-1 text-xs mt-1 text-muted-foreground">
                         {data.profit_change_pct == null ? (
                             <span>vs prev period: N/A</span>
                         ) : (
                             <>
-                                <ArrowUpRight className={`w-3 h-3 ${data.profit_change_pct < 0 ? 'rotate-180 text-red-500' : 'text-green-500'}`} />
-                                <span className={data.profit_change_pct >= 0 ? 'text-green-500' : 'text-red-500'}>
+                                <ArrowUpRight className={`w-3 h-3 ${data.profit_change_pct < 0 ? 'rotate-180 text-loss' : 'text-gain'}`} />
+                                <span className={data.profit_change_pct >= 0 ? 'text-gain' : 'text-loss'}>
                                     {data.profit_change_pct > 0 ? '+' : ''}{data.profit_change_pct.toFixed(1)}%
                                 </span>
                             </>
@@ -163,18 +83,18 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                 <div className="bg-card border border-border rounded-xl p-5">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Win Rate</span>
-                        <PieChart className="w-4 h-4 text-blue-500" />
+                        <PieChart className="w-4 h-4 text-link" />
                     </div>
-                    <div className="text-xl font-bold">{(data.win_rate ?? 0).toFixed(1)}%</div>
-                    <div className="text-xs text-muted-foreground mt-1">{data.wins ?? 0}W / {data.losses ?? 0}L</div>
+                    <div className="text-xl font-bold">{data.win_rate==null?"—":<>{(data.win_rate ?? 0).toFixed(1)}%</>}</div>
+                    <div className="text-xs text-muted-foreground mt-1">{data.wins ?? "—"}W / {data.losses ?? "—"}L</div>
                 </div>
                 {/* Profit Factor */}
                 <div className="bg-card border border-border rounded-xl p-5">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Profit Factor</span>
-                        <TrendingUp className="w-4 h-4 text-purple-500" />
+                        <TrendingUp className="w-4 h-4 text-link" />
                     </div>
-                    <div className="text-xl font-bold">{(data.profit_factor ?? 0).toFixed(2)}</div>
+                    <div className="text-xl font-bold">{data.profit_factor==null?"—":<>{(data.profit_factor ?? 0).toFixed(2)}</>}</div>
                     <div className="text-xs text-muted-foreground mt-1">Gross profit / loss</div>
                 </div>
                 {/* Total Trades */}
@@ -183,17 +103,17 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Total Trades</span>
                         <Hash className="w-4 h-4 text-sky-500" />
                     </div>
-                    <div className="text-xl font-bold">{data.total_trades ?? 0}</div>
+                    <div className="text-xl font-bold">{data.total_trades ?? "—"}</div>
                     <div className="text-xs text-muted-foreground mt-1">Fills recorded</div>
                 </div>
                 {/* Fees */}
                 <div className="bg-card border border-border rounded-xl p-5">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Total Fees</span>
-                        <Wallet className="w-4 h-4 text-orange-400" />
+                        <Wallet className="w-4 h-4 text-caution" />
                     </div>
                     <div className="text-xl font-bold font-mono text-foreground">
-                        ${(data.fees_total ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        {data.fees_total==null?"—":<>${(data.fees_total ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</>}
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">Trading costs</div>
                 </div>
@@ -201,10 +121,10 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                 <div className="bg-card border border-border rounded-xl p-5">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Max Drawdown</span>
-                        <Activity className="w-4 h-4 text-red-500" />
+                        <Activity className="w-4 h-4 text-loss" />
                     </div>
-                    <div className="text-xl font-bold text-red-500">
-                        {(data.max_drawdown ?? 0).toFixed(2)}%
+                    <div className="text-xl font-bold text-loss">
+                        {data.max_drawdown==null?"—":<>{(data.max_drawdown ?? 0).toFixed(2)}%</>}
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">Peak-to-trough</div>
                 </div>
@@ -222,11 +142,11 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         {(!data.monthly_pnl || data.monthly_pnl.length === 0) ? (
                             <p className="text-sm text-muted-foreground">No monthly data available.</p>
                         ) : (
-                            data.monthly_pnl.map((item: any) => (
+                            data.monthly_pnl.map((item) => (
                                 <div key={item.month} className="space-y-1">
                                     <div className="flex justify-between text-sm">
                                         <span>{item.month}</span>
-                                        <span className={item.value >= 0 ? 'text-green-500' : 'text-red-500'}>
+                                        <span className={item.value >= 0 ? 'text-gain' : 'text-loss'}>
                                             {item.value >= 0 ? '+' : ''}${item.value.toLocaleString()}
                                         </span>
                                     </div>
@@ -253,9 +173,10 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                         <div className="flex flex-col items-center">
                             <div className="relative w-48 h-48 mb-6">
                                 <svg viewBox="0 0 100 100" className="w-full h-full transform -rotate-90">
-                                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="#e2e8f0" strokeWidth="20" />
-                                    {(data.asset_allocation ?? []).slice(0, 3).map((item: any, i: number, arr: any[]) => {
-                                        const total = (data.asset_allocation ?? []).reduce((acc: number, curr: any) => acc + curr.value_usdt, 0);
+                                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="var(--line)" strokeWidth="20" />
+                                    {(data.asset_allocation ?? []).map((item, i, arr) => {
+                                        const total = (data.asset_allocation ?? []).reduce((acc: number, curr) => acc + curr.value_usdt, 0);
+                                        if(!(total>0))return null;
                                         const val = item.value_usdt;
                                         const pct = (val / total) * 100;
                                         const dashArray = `${(pct / 100) * 251} 251`;
@@ -281,12 +202,12 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                                 <div className="absolute inset-0 flex items-center justify-center flex-col">
                                     <span className="text-xs text-muted-foreground">Total Value</span>
                                     <span className="font-bold">
-                                        ${data.asset_allocation.reduce((acc: number, curr: any) => acc + curr.value_usdt, 0).toLocaleString()}
+                                        ${data.asset_allocation.reduce((acc: number, curr) => acc + curr.value_usdt, 0).toLocaleString()}
                                     </span>
                                 </div>
                             </div>
                             <div className="w-full space-y-3">
-                                {(data.asset_allocation ?? []).map((item: any, i: number) => (
+                                {(data.asset_allocation ?? []).map((item, i: number) => (
                                     <div key={i} className="flex justify-between items-center text-sm">
                                         <div className="flex items-center gap-2">
                                             <div
@@ -339,7 +260,7 @@ export function AnalyticsOverview({ timeframe }: AnalyticsOverviewProps) {
                                 <div className="text-2xl font-bold text-muted-foreground">N/A</div>
                             ) : (
                                 <>
-                                    <div className="text-2xl font-bold text-green-500">{data.risk_metrics.sortino_ratio.toFixed(2)}</div>
+                                    <div className="text-2xl font-bold text-gain">{data.risk_metrics.sortino_ratio.toFixed(2)}</div>
                                     <div className="h-1 w-full bg-green-500/20 rounded-full mt-2">
                                         <div className="h-full bg-green-500 rounded-full" style={{ width: `${Math.min(data.risk_metrics.sortino_ratio * 20, 100)}%` }} />
                                     </div>
