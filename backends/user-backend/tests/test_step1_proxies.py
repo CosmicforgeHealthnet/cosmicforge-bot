@@ -223,3 +223,15 @@ def test_every_proxy_reads_the_bot_backend_url_from_one_place():
     for name in ("analytics_proxy", "analytics_reporting", "events_proxy", "reports_proxy", "risk_profiles_proxy", "monitoring_proxy"):
         module = importlib.import_module(f"app.api.{name}")
         assert getattr(module, "BOT_BACKEND_URL", proxy_utils.BOT_BACKEND_BASE_URL) == proxy_utils.BOT_BACKEND_BASE_URL, name
+
+
+@pytest.mark.parametrize("invalid", [{"risk_mode": "aggresive"}, {"strategy_id": "custom_strategy"}])
+def test_invalid_legacy_deployment_never_reaches_engine(upstream, invalid):
+    c = client(auto_pilot_proxy.router, prefix="/api/v1/auto-pilot")
+    payload = {"broker_account_ids": ["broker_1"], "risk_mode": "medium", "execution_mode": "paper",
+               "allocation": {"total_capital_budget": 1000, "trade_amount_per_position": 100},
+               "symbol_universe_mode": "auto", **invalid}
+    response = c.post("/api/v1/auto-pilot/deploy", json=payload, headers={"Authorization": "Bearer t"})
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == list(invalid)
+    assert not upstream.calls

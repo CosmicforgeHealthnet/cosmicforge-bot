@@ -88,7 +88,12 @@ for service in bot-backend user-backend admin-backend; do
 done
 for service in bot-trading user-backend admin-backend; do
   compose_at "$revision" run --rm --no-deps -T "$service" python -c \
-    'from app.core.config import settings; settings.assert_production_secrets(); assert settings.production and settings.BROKER_MUTATIONS_DISABLED'
+    'from app.core.config import settings
+from shared_lib.core.security.broker_security import assert_broker_encryption_configured
+settings.assert_production_secrets()
+assert_broker_encryption_configured()
+if not settings.production or not settings.BROKER_MUTATIONS_DISABLED or settings.LIVE_ORDER_SUBMISSION_ENABLED or settings.DEMO_ORDER_SUBMISSION_ENABLED:
+    raise SystemExit("Unsafe acceptance profile")'
 done
 compose_at "$revision" run --rm --no-deps -T migrate python -c '
 import os

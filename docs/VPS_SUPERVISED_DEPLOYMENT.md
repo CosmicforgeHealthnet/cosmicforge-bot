@@ -199,7 +199,7 @@ Enable the dedicated API vhosts after the internal acceptance check passes. Chec
 sudo nginx -t && sudo systemctl reload nginx
 curl -si -X OPTIONS https://api.cftradex.com/api/v1/auth/csrf \
   -H 'Origin: https://app.cftradex.com' -H 'Access-Control-Request-Method: GET'
-curl -si -X OPTIONS https://admin-api.cftradex.com/admin-api/api/admin/dashboard/summary \
+curl -si -X OPTIONS https://admin-api.cftradex.com/admin-api/api/admin/dashboard/stats \
   -H 'Origin: https://admin.cftradex.com' -H 'Access-Control-Request-Method: GET'
 curl -so /dev/null -w '%{http_code}\n' https://api.cftradex.com/api/v1/admin-auth/login
 ```
