@@ -999,3 +999,23 @@ def test_reused_pid_is_reaped_without_inventing_stop_time(db, monkeypatch):
     assert row["status"] == "ABANDONED"
     assert row["shutdown_reason"] == "PID_REUSED_NO_CLEAN_SHUTDOWN"
     assert row["stopped_at"] is None
+
+
+def test_api_can_join_active_trading_owner_but_still_checks_port_and_database(db, free_port, occupied_port):
+    hold_lease(db, pid=os.getpid())
+    assert preflight(port=free_port, db=db, api_only=True).status is PreflightStatus.READY
+    assert not preflight(port=occupied_port, db=db, api_only=True).may_start
+    assert not preflight(port=free_port, db=object(), api_only=True).may_start
+    # Neither the lease nor the duplicate scheduler check changed.
+    assert preflight(port=free_port, db=db).status is PreflightStatus.ALREADY_RUNNING
+
+
+def test_api_restart_does_not_create_a_trading_session_or_stop_the_active_run(monkeypatch):
+    import asyncio
+    from app import main
+
+    monkeypatch.setenv("PROCESS_ROLE", "api")
+    monkeypatch.setattr(main, "_open_runtime_session_once", lambda: pytest.fail("opened a trading session"))
+    monkeypatch.setattr(main.run_manager, "get_current", lambda: pytest.fail("touched owner's run"))
+    asyncio.run(main._startup_open_runtime_session())
+    asyncio.run(main._shutdown_run_manager())

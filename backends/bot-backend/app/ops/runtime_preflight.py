@@ -182,6 +182,7 @@ def preflight(
     port: int = DEFAULT_PORT,
     db: Any = None,
     host: str = "0.0.0.0",
+    api_only: bool = False,
 ) -> PreflightResult:
     """Classify the runtime situation. Read-only; acquires nothing."""
     try:
@@ -206,7 +207,6 @@ def preflight(
         with database.connect() as conn:
             conn.execute("SELECT 1").fetchone()
 
-        owner = current_owner(database, database_path, TRADING_SCHEDULER)
         free = port_is_free(port, host)
         listener_pid = None if free else port_listener_pid(port)
         listener_cmd = process_command(listener_pid)
@@ -219,6 +219,16 @@ def preflight(
             port_command=listener_cmd,
         )
 
+        # API replicas must still reach the database and own their listener.
+        # They never run a scheduler, acquire a lease or take over a dead owner.
+        if api_only:
+            return PreflightResult(
+                status=PreflightStatus.READY if free else PreflightStatus.PORT_OCCUPIED_BY_OTHER_PROCESS,
+                message="API listener available." if free else f"API port {port} is already in use.",
+                **base,
+            )
+
+        owner = current_owner(database, database_path, TRADING_SCHEDULER)
         # ── No lease held ───────────────────────────────────────────────────
         if owner is None:
             if free:
@@ -437,7 +447,9 @@ def enforce(
             port=port,
         )
 
-    result = result or preflight(port=port)
+    from app.ops import process_role
+
+    result = result or preflight(port=port, api_only=not process_role.runs_trading())
     if result.may_start:
         logger.info(
             "[PREFLIGHT] %s -- %s", result.status.value, result.message,

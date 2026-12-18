@@ -575,7 +575,10 @@ def _utc_now_iso() -> str:
 @_on_startup
 async def _startup_open_runtime_session():
     """Registered first: the runner asks for this id as soon as it starts."""
-    _open_runtime_session_once()
+    from app.ops import process_role
+
+    if process_role.runs_trading():
+        _open_runtime_session_once()
 
 
 @_on_startup
@@ -722,6 +725,12 @@ async def _shutdown_run_manager():
     """Fast shutdown - target ~1 second."""
     import signal
     import os
+
+    from app.ops import process_role
+
+    # An API replica has no trading session and must never stop the owner's run.
+    if not process_role.runs_trading():
+        return
 
     # Release ownership and close the runtime session BEFORE anything is
     # cancelled. Skipping this is what left leases with released_at NULL

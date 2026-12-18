@@ -12,6 +12,7 @@ x-vps-env: &vps-env
   DEMO_ORDER_SUBMISSION_ENABLED: ${VPS_DEMO_ENABLED:-false}
   BROKER_MUTATIONS_DISABLED: ${VPS_ACCEPTANCE:-true}
   API_DOCS_ENABLED: "false"
+  COSMICFORGE_RUNTIME_PORT: "8000"
 
 services:
   bot-trading:
