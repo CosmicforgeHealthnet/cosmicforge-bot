@@ -259,3 +259,17 @@ body:has(dialog[open]) {
   margin-left: 1rem;
   text-decoration: underline;
 }
+
+.rail {scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.rail .identity {height:64px}
+.rail .identity .cx-logo {max-width:153px}
+.rail nav {padding-top:12px}
+.rail nav a {min-height:40px;font-size:13px}
+.rail section {margin-bottom:16px}
+.desk-top header {border-bottom:0}
+.desk-top .finder {min-height:36px;font-size:13px}
+@media(min-width:1200px){
+  aside.rail:not(.compact){width:224px}
+  aside.rail nav a{min-height:clamp(34px,4.35vh,44px)}
+  .desk-top header {height:60px}
+}

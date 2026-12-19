@@ -18,7 +18,7 @@ class BinanceClient:
         self.client = BinanceFuturesClient(
             api_key=api_key,
             api_secret=api_secret,
-            base_url=base_url
+            base_url=base_url, validation_only=True,
         )
     
     
@@ -43,13 +43,9 @@ class BinanceClient:
                 if account_data.get("canWithdraw"):
                     capabilities.append("withdraw")
 
-                try:
-                    balance = self.client.account_balance()
-                    if balance:
-                        capabilities.append("balance")
-                except:
-                    pass
-                
+                if isinstance(account_data.get("assets"), list):
+                    capabilities.append("balance")
+
                 return {
                     "success": True,
                     "message": "Connection successful",
@@ -63,19 +59,30 @@ class BinanceClient:
                 }
                 
         except Exception as e:
-            error_msg = str(e)
-            
-            # Parse common errors
-            if "Invalid API-key" in error_msg or "API-key format invalid" in error_msg:
-                return {"success": False, "error": "Invalid API key or secret"}
-            elif "Signature for this request is not valid" in error_msg:
-                return {"success": False, "error": "Invalid API secret (signature mismatch)"}
-            elif "IP address not authorized" in error_msg:
-                return {"success": False, "error": "IP address not whitelisted"}
-            elif "timestamp" in error_msg.lower():
-                return {"success": False, "error": "Server time synchronization issue"}
+            # A requests exception can contain the signed URL. Return only
+            # fixed messages to the browser, audit log and account record.
+            message = str(e).lower()
+            if "database is locked" in message:
+                reason = "The account database is busy. Check the connection again."
+            elif "-2015" in message or "invalid api-key" in message:
+                reason = "Binance refused the API key, IP address or permissions (-2015)."
+            elif "-2014" in message or "api-key format" in message:
+                reason = "Invalid API key format (-2014)."
+            elif "-1022" in message or "signature for this request" in message:
+                reason = "Invalid API secret (signature mismatch)"
+            elif "ip address not authorized" in message:
+                reason = "IP address not whitelisted"
+            elif "-1021" in message or "timestamp" in message:
+                reason = "Server time synchronization issue"
+            elif "451" in message or "restricted location" in message:
+                reason = "Binance is unavailable for this server location."
+            elif any(x in message for x in ("429", "418", "budget", "rate_limit")):
+                reason = "Binance rate limit reached. Wait before retrying."
+            elif "timeout" in message or "timed out" in message:
+                reason = "Binance request timed out."
             else:
-                return {"success": False, "error": f"Connection failed: {error_msg}"}
+                reason = "Could not reach Binance or verify the account."
+            return {"success": False, "error": reason}
 
     def account(self) -> Dict[str, Any]:
         """Get account information including balances and positions"""

@@ -30,7 +30,7 @@ class BinanceFuturesClient:
         api_secret: str,
         base_url: str,
         recv_window: int = 5000,
-        *, http=None,
+        *, http=None, validation_only: bool = False,
     ):
         from shared_lib.broker.http_budget import client_http
         self.http = client_http("binance", http, lambda: requests)
@@ -47,6 +47,12 @@ class BinanceFuturesClient:
         self._exchange_info_cache: dict | None = None
         self._exchange_info_cache_ts: float = 0.0
         self._time_offset_ms: int = 0
+
+        # Account verification needs no symbol filters or market metadata.
+        # The signed read already corrects clock skew once on -1021.
+        self.read_timeout = 5 if validation_only else 20
+        if validation_only:
+            return
 
         try:
             set_exchange_info(self.exchange_info())
@@ -114,7 +120,7 @@ class BinanceFuturesClient:
     # ---------------- TIME SYNC ----------------
 
     def _public_get(self, path: str, params: dict | None = None) -> dict:
-        r = self.http.get(f"{self.base_url}{path}", params=params or {}, timeout=20)
+        r = self.http.get(f"{self.base_url}{path}", params=params or {}, timeout=self.read_timeout)
         if r.status_code >= 400:
             raise RuntimeError(f"Binance HTTP {r.status_code}: {r.text}")
         return r.json()
@@ -159,7 +165,7 @@ class BinanceFuturesClient:
         headers = {"X-MBX-APIKEY": self.api_key}
 
         if method == "GET":
-            r = self.http.get(url, headers=headers, timeout=20)
+            r = self.http.get(url, headers=headers, timeout=self.read_timeout)
         elif method == "POST":
             r = self.http.post(url, headers=headers, timeout=20)
         elif method == "DELETE":
@@ -183,7 +189,7 @@ class BinanceFuturesClient:
                 url = f"{self.base_url}{path}?{query}&signature={signature}"
 
                 if method == "GET":
-                    r = self.http.get(url, headers=headers, timeout=20)
+                    r = self.http.get(url, headers=headers, timeout=self.read_timeout)
                 elif method == "POST":
                     r = self.http.post(url, headers=headers, timeout=20)
                 elif method == "DELETE":

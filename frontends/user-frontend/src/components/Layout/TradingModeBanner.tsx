@@ -38,7 +38,7 @@ export function TradingModeBanner() {
         );
     }
 
-    if (!bots.length) return <p role="status" className="px-5 py-2 text-sm">No bots configured</p>;
+    if (!bots.length) return <span role="status" className="sr-only">No bots configured</span>;
     // Accounts not loaded => null => every broker-executing bot counts as real money.
     const accountList = brokerData?.accounts;
     const environments = !accountsError && Array.isArray(accountList) ? indexAccountEnvironments(accountList) : null;

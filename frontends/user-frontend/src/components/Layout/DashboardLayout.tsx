@@ -69,7 +69,7 @@ export function DashboardLayout() {
   const [query, filter] = useState("");
   const items = groups.flatMap(([, links]) => [...links]);
   const current =
-    items.find(([, path]) => path === pathname.split("/")[2])?.[0] ??
+    items.find(([, path]) => path === (pathname.split("/")[2] ?? ""))?.[0] ??
     "Workspace";
   useEffect(() => {
     drawer.current?.close();

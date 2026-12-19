@@ -1,9 +1,10 @@
+import {AccountSetup} from "./AccountSetup";
 import {CatiTrading} from "./CatiTrading";
 import { Link, useNavigate } from "react-router-dom";
 import {
     Activity, BarChart3,
     ArrowUpRight, ArrowDownRight,
-    Wallet, AlertCircle, Eye, EyeOff,
+    AlertCircle, Eye, EyeOff,
     Trophy, CheckCircle2, X
 } from "lucide-react";
 import { useState } from "react";
@@ -53,6 +54,11 @@ export function AdvancedDashboard() {
 
     const reconciliation = reconciliationData as ReconciliationResponse | undefined;
 
+    const accounts = brokerData?.accounts;
+    const showConnectBrokerCTA = !accounts?.some(a => a.status === 'connected');
+    if (!hideBalances && !brokerError && !isBrokersLoading && Array.isArray(accounts) && showConnectBrokerCTA) {
+        return <AccountSetup accounts={accounts}/>;
+    }
     const isLoading = isPortfolioLoading || isBrokersLoading;
 
     if (isLoading) {
@@ -64,7 +70,7 @@ export function AdvancedDashboard() {
     }
 
     if (hideBalances) return <section className="cx-box"><h1>Overview</h1><p>Financial details hidden</p><button className="cx-action" onClick={()=>setHideBalances(false)}>Show balances</button></section>;
-    if (portfolioError||brokerError) {
+    if (portfolioError||brokerError||!Array.isArray(accounts)) {
         return (
             <div className="space-y-4"><CatiTrading/>
                 <AlertCircle className="w-10 h-10 mb-2 text-loss" />
@@ -78,21 +84,6 @@ export function AdvancedDashboard() {
 
     const { summary, positions, recent_activity } = portfolioData || {};
     const allocation = summary?.environment ? portfolioData?.allocation : undefined;
-    // Check for connected vs draft accounts
-    const accounts = brokerData?.accounts || [];
-    const hasConnectedBrokers = accounts.some((a) => a.status === 'connected');
-    const hasDraftBrokers = accounts.some((a) => a.status === 'draft');
-
-    // Show CTA if no connected brokers.
-    const showConnectBrokerCTA = !hasConnectedBrokers;
-
-    // Customize CTA based on drafts
-    const ctaTitle = hasDraftBrokers ? "Resume Broker Setup" : "Connect Your First Broker";
-    const ctaDescription = hasDraftBrokers
-        ? "You have a broker setup in progress. Complete it to start tracking your portfolio."
-        : "Connect a supported account to review balances, trading permissions and available strategies.";
-    const ctaButtonText = hasDraftBrokers ? "Resume Setup" : "Connect Broker";
-
     // Fallback for visual stability if data is partial
     const totalEquity = summary?.environment ? summary.total_portfolio_value : undefined;
     // Unrealized PnL of the open positions: it is not a day change and is not labelled as one.
@@ -137,22 +128,6 @@ export function AdvancedDashboard() {
         <div className="space-y-6 animate-in fade-in duration-500 text-foreground">
             <div className="flex items-center justify-between flex-wrap gap-4"><h1>Portfolio overview</h1><Link className="cx-action" to="/dashboard/auto-pilot">Deploy bot</Link></div>
             <CatiTrading/>
-            {/* Empty State / Connect Broker CTA */}
-            {showConnectBrokerCTA && (
-                <div className="bg-gradient-to-br from-blue-500/10 to-purple-500/10 border border-blue-500/20 rounded-2xl p-8 flex flex-col items-center justify-center text-center space-y-4 shadow-xl">
-                    <div className="p-4 bg-blue-500/20 rounded-full mb-2">
-                        <Wallet className="w-8 h-8 text-link" />
-                    </div>
-                    <h2 className="text-2xl font-bold text-foreground">{ctaTitle}</h2>
-                    <p className="text-muted-foreground max-w-md">
-                        {ctaDescription}
-                    </p>
-                    <Link to="/dashboard/brokers" className="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg transition-all shadow-lg hover:shadow-blue-500/25">
-                        {ctaButtonText}
-                    </Link>
-                </div>
-            )}
-
             {!showConnectBrokerCTA && (
                 <>
                     {!portfolioEnvironment ? <p role="status">Account balances unavailable. No verified account reading.</p> : <p className="text-sm text-muted-foreground">{portfolioEnvironment} totals · settlement currency unspecified</p>}

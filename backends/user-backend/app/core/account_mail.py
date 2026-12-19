@@ -57,7 +57,7 @@ def code_bodies(purpose: str, code: str, minutes: int) -> tuple[str, str]:
 <p dir="ltr" style="font:bold 36px/46px 'Courier New',monospace;letter-spacing:6px;color:#1646bd;margin:0;white-space:nowrap">{escape(code)}</p>
 <p style="font-size:14px;line-height:20px;color:#334e80;margin:6px 0 0">{expiry}</p></td></tr></table>"""
     html = _frame(title, f"{title} for CF TradeX. Your code expires in {minutes} minutes.", intro, note, panel)
-    text = f"CF TradeX\n{title}\n\n{intro}\n\n{code}\n\n{expiry}.\n\n{note}\n\nNeed help? {_SUPPORT}"
+    text = f"CF TradeX\n{title}\n\n{intro}\n\nYour code is {code}.\n\n{expiry}.\n\n{note}\n\nNeed help? {_SUPPORT}"
     return html, text
 
 
@@ -66,6 +66,6 @@ def existing_account_bodies() -> tuple[str, str]:
     intro = ("Someone tried to create a CF TradeX account with this email address. "
              "No new account was created and nothing has changed.")
     note = ("If it was you, open CF TradeX and sign in with your existing password. "
-            "Choose “Forgot Password?” if you need to reset it. Otherwise, you can ignore this email.")
+            "Choose “Forgot password?” if you need to reset it. Otherwise, you can ignore this email.")
     return (_frame(title, "Your CF TradeX account is unchanged.", intro, note),
             f"CF TradeX\n{title}\n\n{intro}\n\n{note}\n\nNeed help? {_SUPPORT}")

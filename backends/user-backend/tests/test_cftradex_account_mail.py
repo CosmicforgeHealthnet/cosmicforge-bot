@@ -26,7 +26,7 @@ def test_account_templates(purpose, minutes, title):
 def test_existing_account_notice():
     for part in existing_account_bodies():
         assert "already have an account" in part
-        assert "sign in" in part and "Forgot Password" in part
+        assert "sign in" in part and "Forgot password" in part
         assert "No new account was created" in part
 
 

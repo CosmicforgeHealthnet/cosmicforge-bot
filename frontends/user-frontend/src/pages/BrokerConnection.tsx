@@ -5,7 +5,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useReducedMotion, motion, AnimatePresence } from "framer-motion";
 import {
-    Shield, Zap, Search, ChevronRight, Check, AlertTriangle, RefreshCw,
+    Shield, Zap, Search, ChevronRight, AlertTriangle, RefreshCw,
     Trash2, Globe, Clock, Lock, X, Building2, ShieldCheck,
     Plus, MoreVertical, CheckCircle2, ExternalLink, AlertCircle, Wallet
 } from "lucide-react";
@@ -15,6 +15,14 @@ import MultiAssetPanel from "../components/Broker/MultiAssetPanel";
 import { brokerEnvironment } from "../lib/brokerEnvironment";
 import { ConfirmationDialog } from "@/components/UI/ConfirmationDialog";
 
+
+import { brokerInitials, brokerIssue } from "../lib/brokerCheck";
+
+class VerificationIssue extends Error {}
+
+function BrokerMark({ id }: { id: string }) {
+    return <span aria-hidden="true" className="inline-flex items-center justify-center w-full h-full rounded-xl bg-primary/10 text-link font-bold text-base tracking-tight">{brokerInitials(id)}</span>;
+}
 
 // --- Components ---
 function CapitalSummary({ accountId }: { accountId: string }) {
@@ -81,6 +89,7 @@ export default function BrokerConnection() {
     const [pairingExpiresAt, setPairingExpiresAt] = useState<string | null>(null);
 
     // UI State
+    const [verificationError, setVerificationError] = useState<string | null>(null);
     const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
     // In-page notice (replaces window.alert) and confirmation dialog (replaces window.confirm).
     const [notice, setNotice] = useState<string | null>(null);
@@ -116,44 +125,42 @@ export default function BrokerConnection() {
         onSuccess: (data: { account_id: string }) => {
             setAccountId(data.account_id);
             setStep("input");
-        }
+        },
+        onError: () => showNotice("Unable to start a connection. Check your account limits and try again.")
     });
 
     const submitCredsMutation = useMutation({
-        mutationFn: (creds: Record<string,string>) => api.submitBrokerCredentials(accountId!, creds, environment),
-        onSuccess: () => {
+        retry: false,
+        gcTime: 0,
+        mutationFn: async ({ id, mode, values }: { id: string; mode: "demo" | "live"; values: Record<string,string> }) => {
+            const saved = await api.submitBrokerCredentials(id, values, mode);
+            if (!saved.success) throw new Error("Unable to save credentials");
             setCredentials({});
-            if (returnUrl) {
-                setTimeout(() => {
-                    navigate(returnUrl);
-                }, 1500);
-            } else {
-                setStep("permissions");
-            }
-            queryClient.invalidateQueries({ queryKey: ["broker-accounts"] });
-        },
-        onError: (error) => {
-            showNotice(`Failed to submit credentials: ${error.message}`);
-        }
-    });
-
-    const validateMutation = useMutation({
-        mutationFn: () => api.validateBrokerConnection(accountId!),
-        onSuccess: (data: { success: boolean; error?: string }) => {
-            if (data.success) {
-                setStep("success");
-                queryClient.invalidateQueries({ queryKey: ["broker-accounts"] });
-            } else {
-                showNotice(`Validation failed: ${data.error || "Unknown error"}`);
+            setStep("permissions");
+            const result = await api.validateBrokerConnection(id);
+            if (!result.success || result.status !== "connected") {
+                throw new VerificationIssue(brokerIssue(result.error, mode));
             }
         },
-        onError: (error) => {
-            showNotice(`Validation failed: ${error.message}`);
+        onSuccess: () => {
+            if (returnUrl) navigate(returnUrl);
+            else setStep("success");
+        },
+        onError: (error, { mode }) => {
+            setVerificationError(error instanceof VerificationIssue ? error.message : brokerIssue(error, mode));
+            setCredentials({});
+            setStep("permissions");
+        },
+        onSettled: () => {
+            void queryClient.invalidateQueries({queryKey:["broker-accounts"]});
+            void queryClient.invalidateQueries({queryKey:["broker-capital"]});
         }
     });
 
     // Added for Test Connection Button (Phase 6 requirement)
     const testConnectionMutation = useMutation({
+        retry: false,
+        gcTime: 0,
         mutationFn: () => api.testBrokerConnection({
             broker_id: selectedBrokerId!,
             credentials,
@@ -169,10 +176,10 @@ export default function BrokerConnection() {
                     showNotice("Connection Successful! You can now proceed to save.");
                 }
             } else {
-                showNotice(`Test failed: ${data.error}`);
+                showNotice(`Test failed. ${brokerIssue(data.error, environment)}`);
             }
         },
-        onError: (e) => showNotice(`Test Error: ${e instanceof Error ? e.message : "Request failed"}`)
+        onError: (e) => showNotice(`Test failed. ${brokerIssue(e, environment)}`)
     });
 
     // --- MT Pairing Logic (Magic Link) ---
@@ -269,7 +276,22 @@ export default function BrokerConnection() {
     };
 
     const handleSubmitCredentials = () => {
-        submitCredsMutation.mutate(credentials);
+        if (!accountId || !selectedBroker || submitCredsMutation.isPending || testConnectionMutation.isPending) return;
+        const values = { ...credentials };
+        for (const field of selectedBroker.auth_fields) {
+            if (field.type === "select" && !values[field.name]) {
+                const option = field.options?.[0];
+                values[field.name] = typeof option === "string" ? option : option?.value ?? "";
+            }
+            if (field.required && !values[field.name]?.trim()) {
+                showNotice(`Please enter ${field.label}.`);
+                return;
+            }
+            if (["api_key", "api_secret"].includes(field.name)) values[field.name] = values[field.name]?.trim() ?? "";
+        }
+        setNotice(null);
+        setVerificationError(null);
+        submitCredsMutation.mutate({id:accountId, mode:environment, values});
     };
 
 
@@ -312,6 +334,9 @@ export default function BrokerConnection() {
     };
 
     const resetFlow = () => {
+        setVerificationError(null);
+        setNotice(null);
+        submitCredsMutation.reset();
         setView("list");
         setStep("selection");
         setSelectedBrokerId(null);
@@ -355,65 +380,39 @@ export default function BrokerConnection() {
         const hasAccounts = accountsQuery.data?.accounts && accountsQuery.data.accounts.length > 0;
 
         return (
-            <div className="max-w-7xl mx-auto space-y-10 p-6" onClick={() => setActiveMenuId(null)}>
+            <div className="max-w-7xl mx-auto space-y-6" onClick={() => setActiveMenuId(null)}>
                 {overlays}
 
                 {/* Header Section */}
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-border/40">
                     <div>
-                        <h1 className="text-4xl font-extrabold tracking-tight text-foreground">
+                        <h1 className="text-3xl font-bold tracking-tight text-foreground">
                             Broker connections
                         </h1>
-                        <p className="text-muted-foreground mt-2 text-lg max-w-2xl">
+                        <p className="text-muted-foreground mt-2 text-sm max-w-2xl">
                             Review account environments, permissions and connection status before deploying.
                         </p>
                     </div>
                     <button
                         onClick={() => setView("connect")}
-                        className="group flex items-center gap-3 bg-primary text-primary-foreground px-6 py-3 rounded-full font-semibold shadow-xl shadow-primary/25 hover:shadow-2xl hover:shadow-primary/40 hover:-translate-y-0.5 transition-all text-sm"
+                        className="group flex items-center gap-3 bg-primary text-primary-foreground px-6 py-3 rounded-lg font-semibold hover:-translate-y-0.5 transition-all text-sm"
                     >
                         <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform" />
-                        Connect New Broker
+                        Add broker
                     </button>
                 </div>
 
                 {/* Status Cards */}
                 {catalogQuery.isError&&<button onClick={()=>catalogQuery.refetch()}>Broker catalog unavailable. Retry</button>}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div className="bg-card border border-border/50 rounded-2xl p-6 backdrop-blur-sm shadow-sm relative overflow-hidden group">
-                        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                            <ShieldCheck className="w-24 h-24 text-gain" />
-                        </div>
-                        <div className="flex items-center gap-3 mb-2 relative z-10">
-                            <div className="p-2 bg-green-500/10 rounded-lg">
-                                <ShieldCheck className="w-5 h-5 text-gain" />
-                            </div>
-                            <span className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Active</span>
-                        </div>
-                        <div className="text-4xl font-bold relative z-10">
-                            {accountsQuery.data?.accounts.filter((a: BrokerAccount) => a.status === 'connected').length ?? "—"}
-                        </div>
-                    </div>
-                    <div className="bg-card border border-border/50 rounded-2xl p-6 backdrop-blur-sm shadow-sm relative overflow-hidden group">
-                        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                            <Building2 className="w-24 h-24 text-link" />
-                        </div>
-                        <div className="flex items-center gap-3 mb-2 relative z-10">
-                            <div className="p-2 bg-blue-500/10 rounded-lg">
-                                <Building2 className="w-5 h-5 text-link" />
-                            </div>
-                            <span className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Supported</span>
-                        </div>
-                        <div className="text-4xl font-bold relative z-10">
-                            {catalogQuery.data?.brokers.length ?? "—"}
-                        </div>
-                    </div>
+                <div className="flex flex-wrap items-center gap-5 text-sm text-muted-foreground">
+                    <span className="inline-flex items-center gap-2"><ShieldCheck size={17}/> Connected <b className="text-foreground">{accountsQuery.data?.accounts.filter(a=>a.status==="connected").length ?? "—"}</b></span>
+                    <span className="inline-flex items-center gap-2"><Building2 size={17}/> Available brokers <b className="text-foreground">{catalogQuery.data?.brokers.filter(b=>b.is_available).length ?? "—"}</b></span>
                 </div>
 
                 {/* Accounts List */}
                 <div className="space-y-6">
                     <h2 className="text-xl font-bold flex items-center gap-2">
-                        <Globe className="w-5 h-5 text-link" /> Your Connections
+                        <Globe className="w-5 h-5 text-link" /> Your connections
                     </h2>
 
                     {accountsQuery.isError?<button onClick={()=>accountsQuery.refetch()}>Accounts unavailable. Retry</button>:accountsQuery.isLoading ? (
@@ -444,30 +443,20 @@ export default function BrokerConnection() {
                                     key={account.id}
                                     className="group bg-card hover:bg-accent/5 border border-border/50 rounded-2xl p-5 flex flex-col md:flex-row md:flex-wrap items-center justify-between gap-6 hover:shadow-lg hover:border-primary/20 transition-all cursor-default"
                                 >
-                                    <div className="flex items-center gap-5 w-full md:w-auto">
+                                    <div className="flex items-center gap-4 w-full md:flex-1 md:w-auto md:min-w-72">
                                         <div className="w-16 h-16 rounded-2xl bg-card shadow-sm flex items-center justify-center shrink-0 p-3 relative overflow-hidden">
-                                            {/* We could use real logos here if available */}
-                                            {catalogQuery.data?.brokers.find((b: Broker) => b.id === account.broker_id)?.logo ? (
-                                                <img src={catalogQuery.data?.brokers.find((b: Broker) => b.id === account.broker_id)?.logo} alt={account.broker_id} className="w-full h-full object-contain" />
-                                            ) : (
-                                                <Building2 className="w-8 h-8 text-black/20" />
-                                            )}
-
+                                            <BrokerMark id={account.broker_id} />
                                             <div className={`absolute bottom-0 left-0 right-0 h-1 ${account.status === 'connected' ? 'bg-green-500' : 'bg-yellow-500'}`} />
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center justify-between mb-1">
-                                                <h3 className="font-bold text-lg truncate text-accent-foreground">{account.label || "Broker Account"}</h3>
-                                                <div className="flex items-center gap-2">
-                                                    {account.environment === 'testnet' || account.environment === 'demo' ? (
-                                                        <span className="bg-purple-500/10 text-link px-2 py-0.5 rounded text-[10px] uppercase font-bold border border-purple-500/20">TESTNET</span>
-                                                    ) : null}
-                                                </div>
+                                                <h3 className="font-bold text-lg truncate text-accent-foreground">{account.label || account.broker_id.toUpperCase()}</h3>
+
                                             </div>
                                             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
                                                 <div className="flex items-center gap-1.5">
                                                     <div className={`w-2 h-2 rounded-full ${account.status === 'connected' ? 'bg-green-500 animate-pulse' : account.status === 'restricted' ? 'bg-yellow-500' : 'bg-red-500'}`} />
-                                                    <span className="capitalize font-medium text-foreground">{account.status}</span>
+                                                    <span className="font-medium text-foreground">{account.status === "invalid" ? "Verification failed" : account.status[0]?.toUpperCase()+account.status.slice(1)}</span>
                                                 </div>
                                                 <span className="text-border">|</span>
                                                 <span className="text-xs uppercase">{account.environment || "unknown · assume live"}</span>
@@ -475,10 +464,10 @@ export default function BrokerConnection() {
                                                 <span>{account.market_type || "Market unconfirmed"}</span>
                                             </div>
 
-                                            {(account.status === 'restricted' || account.status === 'error') && account.last_error_message && (
+                                            {(account.status === 'restricted' || account.status === 'error' || account.status === 'invalid') && (
                                                 <div className="mt-3 text-xs bg-red-500/10 border border-red-500/20 text-loss p-2 rounded-lg flex items-start gap-2">
-                                                    <span className="shrink-0 mt-0.5">⚠️</span>
-                                                    <span>{account.last_error_message}</span>
+                                                    <span className="shrink-0 mt-0.5"><AlertTriangle size={15}/></span>
+                                                    <span>{brokerIssue(account.last_error_message, account.environment ?? "unknown")}</span>
                                                 </div>
                                             )}
                                         </div>
@@ -626,11 +615,7 @@ export default function BrokerConnection() {
                             >
                                 <div className="p-5 flex items-center gap-5">
                                     <div className={`w-14 h-14 rounded-xl flex items-center justify-center shrink-0 border ${broker.is_available ? 'bg-card border-border/20 shadow-sm' : 'bg-muted border-transparent'}`}>
-                                        {broker.logo ? (
-                                            <img src={broker.logo} alt={broker.name} className="w-10 h-10 object-contain" />
-                                        ) : (
-                                            <Globe className="w-8 h-8 text-black/20" />
-                                        )}
+                                        <BrokerMark id={broker.id} />
                                     </div>
 
                                     <div className="flex-1">
@@ -710,11 +695,7 @@ export default function BrokerConnection() {
                 >
                     <div className="flex items-center gap-4 pb-6 border-b border-border/40">
                         <div className="w-12 h-12 rounded-xl bg-card border border-border/20 shadow-sm flex items-center justify-center shrink-0">
-                            {selectedBroker.logo ? (
-                                <img src={selectedBroker.logo} alt={selectedBroker.name} className="w-8 h-8 object-contain" />
-                            ) : (
-                                <Globe className="w-6 h-6 text-black/20" />
-                            )}
+                            <BrokerMark id={selectedBroker.id} />
                         </div>
                         <div>
                             <h2 className="text-xl font-bold">Connect {selectedBroker.name}</h2>
@@ -798,7 +779,7 @@ export default function BrokerConnection() {
                             showNotice(`Connection Failed: ${data.message}`);
                         }
                     } catch (e) {
-                        showNotice(`Test Error: ${e instanceof Error ? e.message : "Request failed"}`);
+                        showNotice(`Test failed. ${brokerIssue(e, environment)}`);
                     }
                 };
 
@@ -834,7 +815,7 @@ export default function BrokerConnection() {
                     >
                         <div className="flex items-center gap-4 pb-6 border-b border-border/40">
                             <div className="w-12 h-12 rounded-xl bg-card border border-border/20 shadow-sm flex items-center justify-center shrink-0">
-                                <img src={selectedBroker.logo} alt="IBKR" className="w-8 h-8 object-contain" />
+                                <BrokerMark id={selectedBroker.id} />
                             </div>
                             <div>
                                 <h2 className="text-xl font-bold">Connect Interactive Brokers</h2>
@@ -842,14 +823,14 @@ export default function BrokerConnection() {
                                     <span>Target Environment:</span>
                                     <div className="flex p-0.5 bg-muted/40 rounded-lg">
                                         <button
-                                            disabled={environmentLocked}
+                                            disabled={environmentLocked || submitCredsMutation.isPending || testConnectionMutation.isPending}
                                             onClick={() => setEnvironment("live")}
                                             className={`px-3 py-1 text-xs font-bold rounded-md transition-all ${environment === 'live' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:bg-muted/50'}`}
                                         >
                                             LIVE
                                         </button>
                                         {<button
-                                            disabled={environmentLocked}
+                                            disabled={environmentLocked || submitCredsMutation.isPending || testConnectionMutation.isPending}
                                             onClick={() => setEnvironment("demo")}
                                             className={`px-3 py-1 text-xs font-bold rounded-md transition-all ${environment === 'demo' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:bg-muted/50'}`}
                                         >
@@ -949,7 +930,7 @@ export default function BrokerConnection() {
 
                         <div className="flex gap-3 pt-4">
                             <button
-                                onClick={() => setStep("selection")}
+                                disabled={submitCredsMutation.isPending || testConnectionMutation.isPending} onClick={() => {setCredentials({});setStep("selection");}}
                                 className="px-6 h-12 rounded-xl text-sm font-semibold hover:bg-muted transition-colors text-muted-foreground"
                             >
                                 Back
@@ -983,24 +964,18 @@ export default function BrokerConnection() {
                 >
                     <div className="flex items-center gap-4 pb-6 border-b border-border/40">
                         <div className="w-12 h-12 rounded-xl bg-card border border-border/20 shadow-sm flex items-center justify-center shrink-0">
-                            {selectedBroker.logo ? (
-                                <img src={selectedBroker.logo} alt={selectedBroker.name} className="w-8 h-8 object-contain" />
-                            ) : (
-                                <Globe className="w-6 h-6 text-black/20" />
-                            )}
+                            <BrokerMark id={selectedBroker.id} />
                         </div>
                         <div>
                             <h2 className="text-xl font-bold">{selectedBroker.name}</h2>
-                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <span>Connecting to</span>
-                                <span className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono uppercase text-foreground">{environment}</span>
-                                <span>environment</span>
+                            <div className="text-sm text-muted-foreground">
+                                {environment === "demo" ? "DEMO · Virtual funds" : "LIVE · Real money"}
                             </div>
                         </div>
                     </div>
 
                     {/* Signup Prompt */}
-                    {selectedBroker.signup_url && (
+                    {!environmentLocked && selectedBroker.signup_url && (
                         <div className="bg-blue-500/5 border border-blue-500/10 rounded-xl p-4 flex gap-3 text-sm">
                             <AlertCircle className="w-5 h-5 text-link shrink-0" />
                             <div className="text-link">
@@ -1013,16 +988,16 @@ export default function BrokerConnection() {
                     )}
 
                     {/* Environment Toggle */}
-                    <div className="flex p-1 bg-muted/40 rounded-lg">
+                    <div className={environmentLocked ? "hidden" : "flex p-1 bg-muted/40 rounded-lg"}>
                         <button
-                            disabled={environmentLocked}
+                            disabled={environmentLocked || submitCredsMutation.isPending || testConnectionMutation.isPending}
                             onClick={() => setEnvironment("live")}
                             className={`flex-1 py-2 text-sm font-semibold rounded-md transition-all ${environment === 'live' ? 'bg-background shadow-sm text-foreground ring-1 ring-border/50' : 'text-muted-foreground hover:bg-muted/50'}`}
                         >
                             LIVE — real money
                         </button>
                         {<button
-                            disabled={environmentLocked}
+                            disabled={environmentLocked || submitCredsMutation.isPending || testConnectionMutation.isPending}
                             onClick={() => setEnvironment("demo")}
                             className={`flex-1 py-2 text-sm font-semibold rounded-md transition-all ${environment === 'demo' ? 'bg-background shadow-sm text-foreground ring-1 ring-border/50' : 'text-muted-foreground hover:bg-muted/50'}`}
                         >
@@ -1122,9 +1097,9 @@ export default function BrokerConnection() {
                             Your credentials are encrypted at rest.
                         </div>
 
-                        <div className="flex gap-3">
+                        <div className="grid gap-3 sm:flex sm:flex-wrap">
                             <button
-                                onClick={() => setStep("selection")}
+                                disabled={submitCredsMutation.isPending || testConnectionMutation.isPending} onClick={() => {setCredentials({});setStep("selection");}}
                                 className="px-6 h-12 rounded-xl text-sm font-semibold hover:bg-muted transition-colors text-muted-foreground"
                             >
                                 Back
@@ -1133,7 +1108,7 @@ export default function BrokerConnection() {
                             {/* Test Connection Button */}
                             <button
                                 onClick={() => testConnectionMutation.mutate()}
-                                disabled={testConnectionMutation.isPending || !Object.keys(credentials).length}
+                                disabled={testConnectionMutation.isPending || submitCredsMutation.isPending || !Object.keys(credentials).length}
                                 className="px-6 h-12 rounded-xl text-sm font-semibold bg-blue-500/10 text-link hover:bg-blue-500/20 transition-all border border-blue-500/20 disabled:opacity-50"
                             >
                                 {testConnectionMutation.isPending ? "Testing..." : "Test Connection"}
@@ -1141,8 +1116,8 @@ export default function BrokerConnection() {
 
                             <button
                                 onClick={handleSubmitCredentials}
-                                disabled={submitCredsMutation.isPending}
-                                className="flex-1 h-12 bg-primary text-primary-foreground rounded-xl font-semibold hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 disabled:opacity-70 flex items-center justify-center gap-2"
+                                disabled={submitCredsMutation.isPending || testConnectionMutation.isPending}
+                                className="order-first sm:order-last min-w-40 flex-1 h-12 bg-primary text-primary-foreground rounded-xl font-semibold hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 disabled:opacity-70 flex items-center justify-center gap-2"
                             >
                                 {submitCredsMutation.isPending ? "Securing Keys..." : "Save & Verify"}
                                 <ChevronRight className="w-4 h-4" />
@@ -1164,37 +1139,27 @@ export default function BrokerConnection() {
                 >
                     <div className="text-center space-y-2">
                         <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <RefreshCw className="w-8 h-8 text-link" />
+                            {verificationError ? <AlertTriangle className="w-8 h-8 text-caution" /> : <RefreshCw className="w-8 h-8 text-link animate-spin" />}
                         </div>
-                        <h2 className="text-xl font-bold">Verifying Connection</h2>
-                        <p className="text-sm text-muted-foreground max-w-xs mx-auto">
-                            We're checking your API keys and verifying permissions for <b>{environment.toUpperCase()}</b> trading.
-                        </p>
+                        <h2 className="text-xl font-bold">{verificationError ? "Connection not verified" : "Verifying connection"}</h2>
+                        <p className="font-semibold">{selectedBroker.name} · {environment.toUpperCase()}</p>
+                        {verificationError
+                            ? <p role="alert" className="text-sm text-loss max-w-sm mx-auto">{verificationError}</p>
+                            : <p role="status" className="text-sm text-muted-foreground max-w-sm mx-auto">Checking your credentials with the broker. This does not start a trading bot.</p>}
                     </div>
-
                     <div className="bg-muted/20 border border-border/40 rounded-xl p-5 space-y-3">
-                        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-2">Required Permissions</h3>
-                        {selectedBroker.required_permissions.map((perm: string) => (
-                            <div key={perm} className="flex items-center gap-3">
-                                <div className="w-6 h-6 rounded-full bg-green-500/10 flex items-center justify-center shrink-0">
-                                    <Check className="w-3.5 h-3.5 text-gain" />
-                                </div>
-                                <span className="font-medium text-sm">{perm}</span>
-                            </div>
-                        ))}
+                        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-2">Permissions needed</h3>
+                        <ul className="list-disc pl-5 text-sm space-y-2">
+                            {selectedBroker.required_permissions.map((perm) => <li key={perm}>{perm}</li>)}
+                        </ul>
                     </div>
-
-                    <button
-                        onClick={() => validateMutation.mutate()}
-                        disabled={validateMutation.isPending}
-                        className="w-full h-12 bg-primary text-primary-foreground rounded-xl font-semibold hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 disabled:opacity-70 flex items-center justify-center gap-2"
-                    >
-                        {validateMutation.isPending ? (
-                            <>
-                                <RefreshCw className="w-5 h-5 animate-spin" /> Verifying...
-                            </>
-                        ) : "Confirm & Connect"}
-                    </button>
+                    {verificationError && (
+                        <div className="flex flex-wrap gap-3 justify-center">
+                            <button onClick={resetFlow} className="cx-action">Check account status</button>
+                            <button onClick={() => {setVerificationError(null); submitCredsMutation.reset(); setStep("input");}}
+                                className="px-5 py-3 bg-primary text-primary-foreground rounded-xl font-semibold">Update credentials</button>
+                        </div>
+                    )}
                 </motion.div>
             );
         }
@@ -1212,9 +1177,9 @@ export default function BrokerConnection() {
                     </div>
 
                     <div>
-                        <h2 className="text-2xl font-bold">Account saved</h2>
+                        <h2 className="text-2xl font-bold">Broker connected</h2>
                         <p className="text-muted-foreground mt-2 max-w-sm mx-auto">
-                            Your <b>{selectedBroker?.name}</b> account was saved. Check its connection, environment and trading permissions before deployment.
+                            Your <b>{selectedBroker?.name}</b> {environment.toUpperCase()} account is connected. Trading permissions and bot activation are separate checks.
                         </p>
                     </div>
 
@@ -1234,7 +1199,7 @@ export default function BrokerConnection() {
     };
 
     return (
-        <div className="min-h-[80vh] flex flex-col items-center justify-center p-6">
+        <div className="flex flex-col items-center justify-center py-4">
             {overlays}
             <motion.div
                 initial={reduceMotion ? false : { opacity: 0, y: 20 }}
@@ -1242,21 +1207,22 @@ export default function BrokerConnection() {
                 className="w-full max-w-2xl"
             >
                 {/* Header / Back */}
-                <div className="mb-8">
+                <div className="mb-5">
                     <button
                         onClick={resetFlow}
+                        disabled={submitCredsMutation.isPending || testConnectionMutation.isPending}
                         className="mb-6 flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
                     >
-                        <X className="w-4 h-4" /> Cancel Connection
+                        <X className="w-4 h-4" /> {step === "success" || verificationError ? "Back to brokers" : "Cancel Connection"}
                     </button>
 
-                    <h1 className="text-3xl font-extrabold tracking-tight mb-2">Connect Broker</h1>
+                    <h1 className="text-3xl font-extrabold tracking-tight mb-2">{step === "permissions" || step === "success" ? "Broker verification" : environmentLocked ? "Update credentials" : "Connect broker"}</h1>
                     <div className="flex items-center gap-2 text-muted-foreground">
-                        <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${step === 'selection' ? 'bg-primary/20 text-link' : 'bg-muted'}`}>Step 1: Select</span>
+                        <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${step === 'selection' ? 'bg-primary/20 text-link' : 'bg-muted'}`}>1. Broker</span>
                         <ChevronRight className="w-3 h-3" />
-                        <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${step === 'input' ? 'bg-primary/20 text-link' : 'bg-muted'}`}>Step 2: Authenticate</span>
+                        <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${step === 'input' ? 'bg-primary/20 text-link' : 'bg-muted'}`}>2. Keys</span>
                         <ChevronRight className="w-3 h-3" />
-                        <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${step === 'permissions' ? 'bg-primary/20 text-link' : 'bg-muted'}`}>Step 3: Verify</span>
+                        <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${step === 'permissions' ? 'bg-primary/20 text-link' : 'bg-muted'}`}>3. Verify</span>
                     </div>
                 </div>
 
@@ -1269,7 +1235,7 @@ export default function BrokerConnection() {
                         />
                     </div>
 
-                    <div className="p-8">
+                    <div className="p-4 sm:p-7">
                         <AnimatePresence mode="wait">
                             {renderStepContent()}
                         </AnimatePresence>

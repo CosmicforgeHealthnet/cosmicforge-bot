@@ -605,7 +605,7 @@ export interface BrokerAccount {
     id: string;
     broker_id: string;
     market_type: string;
-    status: 'draft' | 'validating' | 'connected' | 'disconnected' | 'disabled' | 'restricted' | 'error';
+    status: 'draft' | 'validating' | 'invalid' | 'connected' | 'disconnected' | 'disabled' | 'restricted' | 'error';
     label?: string;
     masked_key?: string;
     last_validated_at?: string;
@@ -1294,6 +1294,7 @@ export const api = {
     startBrokerConnection: async (data: { broker_id: string, market_type: string, label?: string, environment?: string }): Promise<{ account_id: string, status: string }> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/connect`, {
             method: 'POST',
+            signal: AbortSignal.timeout(30000),
             headers: {
                 'Content-Type': 'application/json',
             },
@@ -1320,6 +1321,7 @@ export const api = {
     submitBrokerCredentials: async (accountId: string, credentials: Record<string,string|number|boolean>, environment?: string): Promise<{ success: boolean, status: string }> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/${accountId}/credentials`, {
             method: 'POST',
+            signal: AbortSignal.timeout(30000),
             headers: {
                 'Content-Type': 'application/json',
             },
@@ -1335,11 +1337,13 @@ export const api = {
     validateBrokerConnection: async (accountId: string): Promise<BrokerCheck> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/${accountId}/validate`, {
             method: 'POST',
+            signal: AbortSignal.timeout(30000),
             headers: {
                 'Content-Type': 'application/json',
             }
         });
-        if (!res.ok) throw new Error("Validation failed");
+        if (!res.ok) throw new Error(res.status === 401 ? "Session expired" :
+            [408, 504].includes(res.status) ? "Verification timed out" : "Validation failed");
         return res.json();
     },
 
@@ -1417,6 +1421,7 @@ export const api = {
     testBrokerConnection: async (data: { broker_id: string, credentials: Record<string,string|number|boolean>, environment: string }): Promise<BrokerCheck> => {
         const res = await apiFetch(`${API_BASE}/api/v1/brokers/test-connection`, {
             method: 'POST',
+            signal: AbortSignal.timeout(30000),
             headers: {
                 'Content-Type': 'application/json',
             },

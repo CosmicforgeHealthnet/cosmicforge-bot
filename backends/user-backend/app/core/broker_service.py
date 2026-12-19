@@ -1292,69 +1292,64 @@ def validate_and_activate_credential_v2(
     Returns:
         {"success": bool, "status": str, "error": Optional[str], "version": int}
     """
-    db  = get_db()
-    now = utc_now_iso()
+    db = get_db()
+    stale = {"success": False, "error": "Account or credentials changed. Refresh the broker list.", "version": version}
+
+    def snapshot(conn):
+        return conn.execute(
+            """SELECT a.broker_id, a.environment, a.status AS account_status,
+                      a.active_credential_version, c.id, c.encrypted_blob, c.status, c.updated_at
+               FROM broker_accounts a
+               LEFT JOIN broker_credentials_v2 c ON c.account_id=a.id AND c.version=?
+               WHERE a.id=? AND a.user_id=?""", (version, account_id, user_id)
+        ).fetchone()
 
     with db.connect() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        # Ownership check
-        acc_row = conn.execute(
-            "SELECT broker_id, environment, user_id FROM broker_accounts WHERE id = ? AND user_id = ?",
-            (account_id, user_id),
-        ).fetchone()
-        if not acc_row:
+        row = snapshot(conn)
+        if not row:
             return {"success": False, "error": "Account not found", "version": version}
-
-        broker_id   = acc_row["broker_id"]
-        environment = acc_row["environment"] or "live"
-
-        # Fetch the credential row we're promoting
-        cred_row = conn.execute(
-            """
-            SELECT id, encrypted_blob, status
-            FROM broker_credentials_v2
-            WHERE account_id = ? AND version = ?
-            """,
-            (account_id, version),
-        ).fetchone()
-        if not cred_row:
+        original = dict(row)
+        if original["id"] is None:
             return {"success": False, "error": f"Credential version {version} not found", "version": version}
+        if original["status"] not in ("validating", "active"):
+            return {"success": False, "error": f"Cannot validate credential in status={original['status']!r}",
+                    "version": version}
+        if original["account_status"] in ("disconnected", "disabled"):
+            return stale
 
-        if cred_row["status"] not in ("validating", "active"):
-            return {
-                "success": False,
-                "error": f"Cannot validate credential in status={cred_row['status']!r}",
-                "version": version,
-            }
-
-        # Decrypt
-        from shared_lib.core.security.broker_security import decrypt_credentials
-        decrypted = decrypt_credentials(cred_row["encrypted_blob"])
-        if not decrypted:
-            # Mark invalid immediately
-            conn.execute(
-                "UPDATE broker_credentials_v2 SET status='invalid', validation_error=?, updated_at=? "
-                "WHERE account_id=? AND version=?",
-                ("Decryption failed — key mismatch or data corruption", now, account_id, version),
-            )
-            conn.execute(
-                "UPDATE broker_accounts SET status='invalid', validation_error=?, updated_at=? WHERE id=?",
-                ("Credential decryption failed. Re-submit credentials.", now, account_id),
-            )
-            return {"success": False, "error": "Decryption failed", "version": version}
-
-        # Live exchange validation
+    # A production venue read reserves its rate budget using another database
+    # connection. Holding BEGIN IMMEDIATE here would block our own reservation.
+    broker_id = original["broker_id"]
+    environment = original["environment"] or "live"
+    from shared_lib.core.security.broker_security import decrypt_credentials
+    decrypted = decrypt_credentials(original["encrypted_blob"])
+    permission = None
+    if not decrypted:
+        validation = {"success": False, "error": "Decryption failed. Re-submit credentials."}
+    else:
         with validation_caller(user_id=user_id):
             validation = _test_broker_connection(broker_id, decrypted, environment)
-        permission = None
         if validation["success"]:
             permission = _evaluate_key_permissions(broker_id, environment, decrypted, account_id, user_id, version)
+            if permission["decision"].startswith("REJECTED"):
+                validation = {"success": False, "error": f"{permission['decision']}: {permission['message']}"}
+
+    # Recheck ownership, environment, credential identity and state under the
+    # write lock. Discard delayed results if the owner changed keys or disconnected.
+    now = utc_now_iso()
+    with db.connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        current = snapshot(conn)
+        if not current or dict(current) != original:
+            return stale
+        if conn.execute(
+            "SELECT 1 FROM broker_credentials_v2 WHERE account_id=? AND version>? LIMIT 1",
+            (account_id, version),
+        ).fetchone():
+            return stale
+        if permission is not None:
             conn.execute("UPDATE broker_credentials_v2 SET permissions_json=? WHERE account_id=? AND version=?",
                          (json.dumps(permission["evidence"]), account_id, version))
-            if permission["decision"].startswith("REJECTED"):
-                # e.g. REJECTED_WITHDRAW_PERMISSION: never activate this key.
-                validation = {"success": False,
-                              "error": f"{permission['decision']}: {permission['message']}"}
 
         if not validation["success"]:
             err_msg = validation.get("error", "Unknown validation error")

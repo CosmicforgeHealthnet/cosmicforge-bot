@@ -267,39 +267,39 @@ function EnvironmentBadge({ account }: { account: Account }) {
   return <Badge className="border-red-500/40 bg-red-500/15 text-loss">Environment unknown — treated as real money</Badge>;
 }
 
-function SignalPanel({ signal }: { signal: LatestSignal | null | undefined }) {
+function SignalPanel({ signal, strategy }: { signal: LatestSignal | null | undefined; strategy?: string | null }) {
   if (!signal || signal.state !== 'SIGNAL') {
     return (
       <div className="rounded-lg bg-secondary p-3">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Latest strategy signal</h3>
-        <p className="mt-2 font-medium">{signal ? 'No signal' : 'No signal information yet'}</p>
+        <p className="text-sm">{signal ? 'No signal' : 'No signal information yet'}</p>
         {signal?.decision_time_ms != null && <p className="text-xs text-muted-foreground">Last decision {formatTime(signal.decision_time_ms)}</p>}
         <div className="mt-1"><ReasonText reason={signal?.reason} /></div>
       </div>
     );
   }
   return (
-    <div className="rounded-lg bg-secondary p-3">
-      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Latest strategy signal</h3>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <span className="font-semibold">{signal.symbol || 'Unknown symbol'}</span>
+    <div className="signal-brief rounded-lg bg-secondary p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <strong className="text-lg">{signal.symbol || 'Unknown symbol'}</strong>
         {signal.side && (
           <Badge className={signal.side === 'LONG' ? 'border-green-500/30 bg-green-500/10 text-gain' : 'border-red-500/30 bg-red-500/10 text-loss'}>
             {signal.side}
           </Badge>
         )}
-        {typeof signal.score === 'number' && <span className="text-xs text-muted-foreground">score {signal.score}</span>}
-        <Badge className={signal.tradable_now ? 'border-green-500/30 bg-green-500/10 text-gain' : 'border-border/40 bg-secondary/10 text-muted-foreground'}>
-          {signal.tradable_now ? 'Entry window open' : 'Entry window closed'}
-        </Badge>
+        <span className="ml-auto text-xs text-muted-foreground">{signal.tradable_now ? 'Entry window open' : 'Entry window closed'}</span>
       </div>
-      <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
-        <div><dt className="text-xs text-muted-foreground">Entry reference</dt><dd className="font-mono">{num(signal.entry_reference)}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Stop</dt><dd className="font-mono">{num(signal.stop)}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Target</dt><dd className="font-mono">{num(signal.target)}</dd></div>
+      <dl>
+        <div><dt>Entry reference</dt><dd>{num(signal.entry_reference)}</dd></div>
+        <div><dt>Stop</dt><dd>{num(signal.stop)}</dd></div>
+        <div><dt>Target</dt><dd>{num(signal.target)}</dd></div>
       </dl>
-      <p className="mt-2 text-xs text-muted-foreground">Decided {formatTime(signal.decision_time_ms)}</p>
-      <div className="mt-1"><ReasonText reason={signal.reason} /></div>
+      <p className="text-xs text-muted-foreground">Signal generated {formatTime(signal.decision_time_ms)}</p>
+      <details>
+        <summary>Signal details</summary>
+        {strategy && <p>{readable(strategy)}</p>}
+        {typeof signal.score === 'number' && <p>Score {signal.score.toFixed(2)}</p>}
+        <ReasonText reason={signal.reason} />
+      </details>
     </div>
   );
 }
@@ -570,7 +570,7 @@ function AccountCard({ account }: { account: Account }) {
 // ---------------------------------------------------------------- panel
 
 /** Customer trading status. Raw configuration and broker payloads belong in operator diagnostics. */
-export function CatiTrading() {
+export function CatiTrading({ setup = false }: {setup?: boolean} = {}) {
   const query = useQuery<DashboardState>({
     queryKey: ['cati-dashboard'],
     queryFn: async ({signal}) => (await apiClient.get<DashboardState>('/api/v1/cati/runtime/dashboard', {signal})).data,
@@ -580,15 +580,19 @@ export function CatiTrading() {
   const state = query.isError ? undefined : query.data;
   const accounts = state?.accounts ?? [];
 
+  if (setup && state && Array.isArray(state.accounts) && !accounts.length && state.real_money_trading_possible === false) {
+    return <section aria-label="Market signal">
+      <div className="signal-heading"><h2>Latest strategy signal</h2><AppLink className="text-link" to="/dashboard/signals">All signals</AppLink></div>
+      <div className="mt-2 text-xs text-muted-foreground">Market analysis only. No account can trade real money.</div>
+      <SignalPanel signal={state.latest_signal} strategy={state.strategy}/>
+    </section>;
+  }
   return (
     <section className="mb-6 rounded-xl border border-border bg-card p-5 text-foreground" aria-label="Bot trading status">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Bot trading status</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            What the bot is doing on each connected exchange account, and why it may not be trading.
-            {state?.strategy && <Code>{state.strategy}</Code>}
-          </p>
+
         </div>
         <AppLink className="rounded-lg border border-border px-3 py-2 text-sm hover:bg-secondary" to="/dashboard/bots">My bots</AppLink>
       </div>
@@ -614,7 +618,8 @@ export function CatiTrading() {
           </div>
 
           <div className="mt-3">
-            <SignalPanel signal={state.latest_signal} />
+            <h3 className="mb-2 text-sm font-semibold">Latest strategy signal</h3>
+            <SignalPanel signal={state.latest_signal} strategy={state.strategy}/>
           </div>
 
           {accounts.length === 0 ? (
