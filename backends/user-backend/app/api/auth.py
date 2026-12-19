@@ -24,6 +24,7 @@ from app.core.security import (
     encrypt_totp_secret, match_totp_counter,
 )
 from app.core.config import settings
+from app.core.account_mail import code_bodies, existing_account_bodies
 from app.core.session_cookies import (
     USER_REALM, clear_cookies, issue_session_cookies, refresh_token_from, token_body,
 )
@@ -358,8 +359,8 @@ def _consume_code_attempt(conn, table: str, user_id: Optional[str], max_attempts
 
 # --- One-time code delivery ---
 _CODE_EMAILS = {
-    "verification": ("Your CosmicForge verification code", "verify your email address", OTP_EXPIRE_MINUTES),
-    "password reset": ("Your CosmicForge password reset code", "reset your password", RESET_EXPIRE_MINUTES),
+    "verification": ("Your CF TradeX verification code", OTP_EXPIRE_MINUTES),
+    "password reset": ("Your CF TradeX password reset code", RESET_EXPIRE_MINUTES),
 }
 
 
@@ -387,21 +388,18 @@ def _run_in_background(fn) -> None:
 def _deliver_code(email: str, purpose: str, code: str) -> None:
     """Email a one-time code. Never raises, never blocks the request, and never
     logs the code outside local development."""
-    subject, action, minutes = _CODE_EMAILS[purpose]
-    if not _smtp_configured():
+    subject, minutes = _CODE_EMAILS[purpose]
+    if not os.getenv("CFTRADEX_RESEND_API_KEY", "").strip() and not _smtp_configured():
         if settings.production:
             logger.error(
                 "[AUTH] SMTP is not configured: a %s code was NOT delivered. "
-                "Set SMTP_HOST, SMTP_USER and SMTP_PASSWORD.", purpose)
+                "Set CFTRADEX_RESEND_API_KEY or configure SMTP.", purpose)
         else:
             # Local development convenience only.
             logger.info("[AUTH] SMTP not configured (non-production): %s code for %s is %s", purpose, email, code)
         return
 
-    text = (f"Your code to {action} is {code}. It expires in {minutes} minutes. "
-            "If you did not request it, you can ignore this email.")
-    html = (f"<p>Your code to {action} is:</p><p style=\"font-size:24px;letter-spacing:4px\"><b>{code}</b></p>"
-            f"<p>It expires in {minutes} minutes. If you did not request it, you can ignore this email.</p>")
+    html, text = code_bodies(purpose, code, minutes)
 
     def _send() -> None:
         try:
@@ -418,12 +416,8 @@ def _deliver_code(email: str, purpose: str, code: str) -> None:
         logger.error("[AUTH] %s email could not be queued: %s", purpose, type(exc).__name__)
 
 
-_ACCOUNT_EXISTS_SUBJECT = "Someone tried to create a CosmicForge account with your email address"
-_ACCOUNT_EXISTS_TEXT = (
-    "Someone, possibly you, just tried to create a new CosmicForge account with this email address. "
-    "You already have an account, so no new account was created and nothing has changed.\n\n"
-    "If it was you: sign in with your existing password, or use 'Forgot password' on the sign-in page "
-    "to set a new one.\n\nIf it was not you, you can ignore this email.")
+_ACCOUNT_EXISTS_SUBJECT = "Someone tried to create a CF TradeX account with your email address"
+_ACCOUNT_EXISTS_HTML, _ACCOUNT_EXISTS_TEXT = existing_account_bodies()
 
 
 def _deliver_account_exists_notice(email: str) -> None:
@@ -432,13 +426,13 @@ def _deliver_account_exists_notice(email: str) -> None:
     The sign-up response is the same as for a new address, so this mail is the only place the answer
     "you already have an account" is given -- to the mailbox owner only. Fire-and-forget like
     ``_deliver_code``: never raises, never blocks the request."""
-    if not _smtp_configured():
+    if not os.getenv("CFTRADEX_RESEND_API_KEY", "").strip() and not _smtp_configured():
         if settings.production:
             logger.error("[AUTH] SMTP is not configured: an existing-account notice was NOT delivered.")
         else:
             logger.info("[AUTH] SMTP not configured (non-production): existing-account notice not sent")
         return
-    html = "".join(f"<p>{part}</p>" for part in _ACCOUNT_EXISTS_TEXT.split("\n\n"))
+    html = _ACCOUNT_EXISTS_HTML
 
     def _send() -> None:
         try:

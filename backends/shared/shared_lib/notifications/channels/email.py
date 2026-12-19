@@ -14,9 +14,14 @@ class EmailChannel:
     @staticmethod
     def send(recipient: str, subject: str, body_html: str, body_text: str = None) -> bool:
         """
-        Sends email via SMTP using env vars.
+        Send through the configured Resend API or the existing SMTP transport.
         Returns True if successful.
         """
+        key = os.getenv("CFTRADEX_RESEND_API_KEY", "").strip()
+        if key:
+            # One transport per message. A timeout may already have delivered it.
+            from .resend_mail import send_resend
+            return send_resend(key, recipient, subject, body_html, body_text)
         smtp_host = os.getenv("SMTP_HOST")
         smtp_port = os.getenv("SMTP_PORT", "587")
         smtp_user = os.getenv("SMTP_USER")
@@ -56,9 +61,9 @@ class EmailChannel:
                 server.login(smtp_user, smtp_pass)
                 server.sendmail(sender_email, recipient, msg.as_string())
             
-            logger.info(f"EmailChannel: Sent to {recipient}")
+            logger.info("EmailChannel: Sent via SMTP")
             return True
             
         except Exception as e:
-            logger.error(f"EmailChannel: Failed to send to {recipient}: {e}")
+            logger.error("EmailChannel: Failed to send via SMTP (%s)", type(e).__name__)
             return False

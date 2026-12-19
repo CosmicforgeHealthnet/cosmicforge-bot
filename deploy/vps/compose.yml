@@ -36,6 +36,11 @@ services:
     pids_limit: 512
     environment: *vps-env
   user-backend:
+    # Only the portal API handles account mail. Never inject this credential
+    # into the trading worker, migration job or the shared runtime volume.
+    env_file:
+      - path: /etc/cosmicforge-trading/secrets/user-mail.env
+        required: false
     cpus: 0.75
     mem_limit: 1536m
     pids_limit: 512
