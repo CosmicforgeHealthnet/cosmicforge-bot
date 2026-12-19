@@ -185,10 +185,10 @@ export function TradingOverview({
   const broker =
     issue?.broker_id === "binance" ? "Binance" : issue?.broker_id.toUpperCase();
   const mode = issue?.environment?.toUpperCase();
-  const accountLabel = issue
-    ? [broker, mode].filter(Boolean).join(" · ")
-    : linked
-      ? linked + " connected"
+  const accountLabel = linked
+    ? linked + " connected"
+    : issue
+      ? [broker, mode].filter(Boolean).join(" · ")
       : accounts?.length
         ? "Review accounts"
         : "Connect broker";
@@ -222,6 +222,14 @@ export function TradingOverview({
           </Link>
         </div>
       </div>
+      {summary?.environment && (
+        <section className="md-kpis" aria-label="Account overview">
+          <div><small>{summary.environment} equity{partial ? " · partial" : ""}</small><strong>{summary.total_portfolio_value == null || !Number.isFinite(summary.total_portfolio_value) ? "—" : summary.total_portfolio_value.toLocaleString(undefined,{maximumFractionDigits:2})}</strong></div>
+          <div><small>Unrealized P&amp;L</small><strong className={summary.total_unrealized_pnl == null ? "" : summary.total_unrealized_pnl < 0 ? "md-down" : summary.total_unrealized_pnl > 0 ? "md-up" : ""}>{summary.total_unrealized_pnl == null || !Number.isFinite(summary.total_unrealized_pnl) ? "—" : summary.total_unrealized_pnl.toLocaleString(undefined,{maximumFractionDigits:2,signDisplay:"exceptZero"})}</strong></div>
+          <div><small>Open positions</small><strong>{summary.open_positions_count ?? "—"}</strong></div>
+          <Link to="/dashboard/portfolio">Portfolio <ArrowUpRight size={15}/></Link>
+        </section>
+      )}
       <div className="md-board">
         <MarketChart />
         <aside className="md-stack">
@@ -235,7 +243,7 @@ export function TradingOverview({
                 {accounts ? accountLabel : "Brokers unavailable"}
               </span>
               <b className={issue ? "attention" : ""}>
-                {issue ? issueLabel : linked ? "Brokers" : "Set up"}{" "}
+                {issue ? (linked ? "Review pending setup" : issueLabel) : linked ? "Brokers" : "Set up"}{" "}
                 <ChevronRight size={14} />
               </b>
             </Link>
