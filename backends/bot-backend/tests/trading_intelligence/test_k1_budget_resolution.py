@@ -68,3 +68,11 @@ def test_the_runtime_sizes_a_percentage_bot_from_the_broker_equity(world, monkey
     assert out["capital_budget"] == pytest.approx(equity * 0.10)
     assert stage.call_args.kwargs["capital_budget"] == pytest.approx(equity * 0.10)   # not 10 "USDT"
     assert out["families"][0]["execution"]["status"]                                # it went on to execute
+
+
+def test_customer_per_position_cap_survives_balance_fluctuation():
+    boundary = _boundary(("percent_balance", 100.0), cap=80.0, leverage=2.0)
+    R.resolve_capital_budget(boundary, 20.0)
+    assert boundary.limits.max_position_notional == pytest.approx(40.0)
+    R.resolve_capital_budget(boundary, 500.0)
+    assert boundary.limits.max_position_notional == pytest.approx(80.0)
