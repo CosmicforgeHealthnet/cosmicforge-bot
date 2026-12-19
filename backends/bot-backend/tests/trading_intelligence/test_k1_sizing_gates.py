@@ -354,3 +354,14 @@ def test_the_new_and_the_uncovered_refusals_have_a_customer_description(code):
     entry_ = registry.describe(code)
     assert entry_["severity"] in (registry.WAITING, registry.BLOCKED, registry.ATTENTION) and entry_["message"]
     assert code in P.REFUSAL_REASONS or not code.startswith(("LIQUIDATION", "POSITION_MODE"))
+
+
+def test_eighty_quote_units_per_position_with_ten_position_slots():
+    symbols = [f"TEST{i}USDT" for i in range(11)]
+    out = P.authorize(snapshot(), limits(max_position_notional=80.0, max_positions=10),
+                      [entry(s, distance=0.01) for s in symbols],
+                      {s: rule(s) for s in symbols}, brake_state=NO_BRAKE)
+    assert len(out.accepted) == 10
+    assert all(a.notional <= 80.0 + 1e-8 for a in out.accepted)
+    assert sum(a.notional for a in out.accepted) == pytest.approx(800.0)
+    assert any(r.reason == P.POSITION_LIMIT for r in out.refused)

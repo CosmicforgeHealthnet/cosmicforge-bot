@@ -78,6 +78,8 @@ export interface DeploymentPreview {
     effective_budget?: string;
     money?: MoneyView;
     minimum_deployable_budget?: string;
+    sizing_advisory?: string;
+    max_position_usdt?: string | null;
     exchange_minimum_notional?: string;
     exchange_minimum_notional_largest?: string;
     stop_distance_assumptions?: {

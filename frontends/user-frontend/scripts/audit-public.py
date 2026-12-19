@@ -4,7 +4,7 @@ import json
 import sys
 import urllib.request
 from urllib.error import HTTPError
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 import xml.etree.ElementTree as ET
 
 base = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:4173'
@@ -75,9 +75,11 @@ for url in urls:
     if route=='/':
         assert graph['SoftwareApplication']['applicationCategory']=='FinanceApplication'
     for a in doc.select('a'):
-        link=urlparse(a['href'])
-        if link.fragment:
-            assert any(attrs.get('id')==link.fragment for _,attrs in doc.tags),link
+        link = urlparse(urljoin(url, a['href']))
+        if (link.scheme, link.netloc) != (root.scheme, root.netloc):
+            continue
+        if link.fragment and link.path == route:
+            assert any(attrs.get('id') == link.fragment for _, attrs in doc.tags), link
         if link.path.startswith('/'):
             links.add(link.path)
     print(route, title, '•', ', '.join(graph))

@@ -1,10 +1,12 @@
+import { accountUrl, website } from "@/site/destinations";
+import { useContext } from "react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Check } from "lucide-react";
-import { api } from "@/api/client";
+import { api } from "@/api/public";
 import { useMarketing } from "@/context/MarketingContext";
-import { useAuth } from "@/auth/AuthContext";
+import { AuthContext } from "@/auth/AuthContext";
 
 export function Plans() {
   const { data, isLoading, isError, refetch } = useQuery({
@@ -12,7 +14,7 @@ export function Plans() {
     queryFn: api.getPublicPricing,
   });
   const { trackEvent, createPricingIntent } = useMarketing();
-  const { isAuthenticated } = useAuth();
+  const isAuthenticated = useContext(AuthContext)?.isAuthenticated ?? false;
   const navigate = useNavigate();
   const [selected, choose] = useState("month");
   const plans = data?.plans ?? [];
@@ -93,7 +95,9 @@ export function Plans() {
                           encodeURIComponent(plan.id),
                       );
                     void createPricingIntent(plan.id);
-                    navigate("/register?plan=" + encodeURIComponent(plan.id));
+                    const signup = "/register?plan=" + encodeURIComponent(plan.id);
+                    if (website) window.location.assign(accountUrl(signup));
+                    else navigate(signup);
                   }}
                 >
                   <Check size={17} />

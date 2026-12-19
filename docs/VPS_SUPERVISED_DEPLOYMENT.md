@@ -363,6 +363,8 @@ mv -T "$review" "$state/venue-review"
 
 Confirm the eight green checks, main-only environment, matched image controls, free disk for builds and backups, and a healthy existing database. Prevent conflicting main pushes during this one-time transition. Only installations requiring the manual fallback need a current venue record.
 
+If the CI jobs already passed and only the deployment job failed, retain the exact main revision and rerun that job only. Use its job ID and `gh run rerun <run-id> --job <job-id>`. Only for the manual fallback, recheck venue exposure immediately before recording a fresh decision for the actual serving revision and exact target. A different target requires a new venue review even if the old record is younger than an hour. If the record expires before the swap, let the release fail closed. Wait for the unit and lock to clear, repeat the venue review and retry the deployment job. Never retimestamp an earlier decision.
+
 ```powershell
 if ($Probe.total_count -ne 1 -or $Probe.jobs[0].conclusion -ne 'success' -or
     (Get-TradeXVariable CFTRADEX_PUBLISH_PORTALS) -cne 'false' -or
@@ -590,27 +592,15 @@ curl -fsS -H 'Origin: https://admin.cftradex.com' https://admin-api.cftradex.com
 test "$(curl -sS -o /dev/null -w '%{http_code}' https://admin-api.cftradex.com/admin-api/api/admin/dashboard/stats)" = 401
 ```
 
-Use the PowerShell window after the approved admin-network and external gateway tests pass. Do not populate a token unless needed. Provide a scoped credential for this Vercel team and these two projects only at the CLI hidden prompt. Keep Git builds ignored and automatic domain assignment disabled. The release step requests both builds for the accepted SHA and checks their Git identity and the gateway before explicit promotion.
+### Release the website and portals together
 
-```powershell
-if ((Get-TradeXVariable VPS_AUTO_DEPLOY) -cne 'true' -or
-    (gh api "repos/$Repo/branches/main" --jq .commit.sha) -cne $Revision) { throw 'Recheck the deployed revision' }
-$SecretNames = @(gh api --paginate "repos/$Repo/environments/$EnvName/secrets?per_page=100" --jq '.secrets[].name')
-if ($SecretNames -notcontains 'CFTRADEX_VERCEL_TOKEN') {
-    gh secret set CFTRADEX_VERCEL_TOKEN -R $Repo --env $EnvName
-}
-gh variable set CFTRADEX_PUBLISH_PORTALS --body true -R $Repo
-try { Start-TradeXRelease } catch {
-    gh variable set CFTRADEX_PUBLISH_PORTALS --body false -R $Repo
-    throw
-}
-foreach ($Domain in 'app.cftradex.com','admin.cftradex.com') {
-    $Result = Invoke-WebRequest "https://$Domain/" -MaximumRedirection 0
-    if ($Result.StatusCode -ne 200 -or [string]$Result.Headers['Content-Type'] -notmatch 'text/html') { throw "Check $Domain" }
-}
-```
+Keep the existing production environment and its secret binding `CFTRADEX_VERCEL_TOKEN`. An inability to list secrets does not establish that one is missing. The protected job needs Vercel team access to read project settings, stage and inspect deployments, and promote the accepted SHA on all three projects. First use also requires creation and configuration of `cosmicforge-bot-website`, GitHub installation access to this repository, and permission to attach the apex and www domains. Never print secret values or provide a Vercel token to the build.
 
-Check the Actions deployment log for both verified aliases. Promotions are sequential, so inspect both if either fails. Confirm sign-in, user refresh, admin MFA and dashboard requests from the custom domains with existing test accounts. Use a trusted account and verify session cookies are `Secure`, `HttpOnly` and `SameSite=Strict`. Keep tokens and cookie values out of the acceptance transcript.
+Include the reviewed VPS Compose overlay and Nginx origin map in the host cutover above. The release service compares the overlay byte for byte with the approved host copy. Check that the gateway accepts a credentialless GET to /public/pricing and a JSON POST preflight to /public/session from https://cftradex.com. It must reject that origin on /api/v1/auth/csrf and reject https://www.cftradex.com on /public/pricing. Keep the restricted admin gateway and all broker mutation gates unchanged.
+
+After approval, the existing `VPS_AUTO_DEPLOY` and `CFTRADEX_PUBLISH_PORTALS` switches must both be true for automatic publication. Only successful CI for current main followed by protected VPS acceptance can publish. Keep Git builds ignored and automatic domain assignment disabled. The website project is located by team and name, then checked against the GitHub repository ID, branch and root directory. Domain conflicts or pending verification block promotion. Resolve any DNS challenge with the domain owner. Never force a transfer.
+
+Check the Actions log for all three verified aliases. Promotions are sequential, so inspect all three if one fails. The apex must serve its canonical HTML and www must return 308 to the apex with the same path and query. The user portal redirects its root to /dashboard. Confirm sign-in, user refresh, admin MFA and dashboard requests from the custom domains with existing test accounts. Use a trusted account and verify session cookies are `Secure`, `HttpOnly` and `SameSite=Strict`. Keep tokens and cookie values out of the acceptance transcript.
 
 Verify both TLS names and chains with ordinary certificate validation, then check session expiry, rate limits and authorization boundaries without submitting orders. Check live registration only with an authorized mailbox and existing service policy. Check session refresh, expiration and logout, a rejected request without CSRF, a user denied on the admin dashboard, a valid MFA challenge, rejected session reuse and alert delivery. Stop if unrelated traffic appears. Never test cancellation or flattening during acceptance.
 
@@ -634,6 +624,8 @@ bash /usr/local/lib/cosmicforge-trading/staging/rollback.sh "$target"
 ```
 
 The first failed cutover has no supervised rollback target. In that case the launcher stops the application stack and retains the database, backups, images and history. DEMO activation remains separate from this work. LIVE submission stays closed.
+
+After installing the reviewed launcher bundle for this revision, a failed release returns one `CFTRADEX_RELEASE_DIAGNOSTIC` code in the Actions deployment step. `VENUE_REVIEW_REVISION_MISMATCH` identifies a different serving-to-target pair. `VENUE_REVIEW_EXPIRED` identifies a review older than one hour. `MAIN_REVISION_MISMATCH` identifies a superseded commit. `HOST_BUNDLE` identifies failure while checking the reviewed host files. The code names the last check or known outcome and does not replace the operator's journal or acceptance verdict. Raw logs remain root-only. The launcher retains its original exit status and restricted SSH command.
 
 Inspect `last_result.json`, `history.jsonl`, `rollback-mode`, `drain-*.jsonl`, `verdict-*.json` and `health-check-*.json` under the root-only deployment state. Check the host unit with `systemctl status "cosmicforge-release-$revision.service"` while active and `journalctl -u "cosmicforge-release-$revision.service" --no-pager -n 100` on the host. Do not share raw logs. Preserve backups, old images, volumes, the SQLite runtime database and the revocation anchor. A later failed swap automatically tries the previous supervised, schema-compatible image set. A stale release, missing prerequisites or incompatible upgrade must stop before swapping. Treat `REJECTED_NO_SAFE_BASELINE` and `ROLLBACK_FAILED` as incidents. Do not restart the old unsealed process. Investigate and deploy a corrected tested descendant.
 

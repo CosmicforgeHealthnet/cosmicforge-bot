@@ -1,7 +1,7 @@
 import { metadata } from "./site/metadata";
 import { StaticRouter } from "react-router-dom";
 import { renderToString } from "react-dom/server";
-import { Site } from "./App";
+import { Site } from "@/App";
 import { pages, origin, legal } from "./site/catalog";
 export { pages, origin, legal };
 

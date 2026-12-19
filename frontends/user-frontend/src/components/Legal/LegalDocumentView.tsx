@@ -1,7 +1,7 @@
 import {useSearchParams} from "react-router-dom";
 import type {ReactNode} from "react";
 import {useQuery} from "@tanstack/react-query";
-import { getCurrentDocuments,getPublishedVersion } from "@/api/legal";
+import { getCurrentDocuments,getPublishedVersion } from "@/api/public";
 import { draftBannerText, isDraft, parseLegalBody, type LegalDocument } from "@/utils/legalDocuments";
 
 /** Renders the stored body blocks of a legal document. */

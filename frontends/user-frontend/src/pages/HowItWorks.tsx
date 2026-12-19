@@ -9,7 +9,7 @@ import {
   Check,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/api/client";
+import { api } from "@/api/public";
 import { steps } from "@/site/catalog";
 const symbols = [
   UserCheck,

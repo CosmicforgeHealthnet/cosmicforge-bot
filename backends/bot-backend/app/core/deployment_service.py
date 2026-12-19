@@ -262,6 +262,7 @@ def evaluate(db, user_id: str, request: C.DeploymentRequest, *, now_ms: Optional
         out.update(effective_budget=str(budget), budget={"type": request.budget.type, "value": request.budget.value},
                    risk_profile=profile.as_dict(), money=risk_levels.as_json(money),
                    minimum_deployable_budget=str(minimum_budget),
+                   max_position_usdt=request.advanced.max_position_usdt,
                    exchange_minimum_notional=str(min_notional),
                    exchange_minimum_notional_largest=str(minimums["largest"]),
                    stop_distance_assumptions=risk_levels.as_json(assumptions),
@@ -273,7 +274,7 @@ def evaluate(db, user_id: str, request: C.DeploymentRequest, *, now_ms: Optional
         if state is not None and budget > state["equity"]:
             blockers.append(C.blocker(C.BUDGET_EXCEEDS_BALANCE, budget=str(budget), account_equity=str(state["equity"])))
         if budget < minimum_budget:
-            blockers.append(C.blocker(C.BUDGET_TOO_SMALL_FOR_LEVEL, minimum_deployable_budget=str(minimum_budget)))
+            out["sizing_advisory"] = "Some orders may be below the venue minimum at this risk capital. Ineligible orders are skipped."
         # the typical position range, through the same sizing the engine runs
         if assumptions["typical_pct"] is not None:
             stops = {"tight": assumptions["tightest_pct"] / 100, "typical": assumptions["typical_pct"] / 100,
@@ -287,13 +288,12 @@ def evaluate(db, user_id: str, request: C.DeploymentRequest, *, now_ms: Optional
                                            "leverage": v["leverage"], "approved": v["approved"], "reason": v["reason"]}
                                        for k, v in sized.items()}
             if not sized["typical"]["approved"] and sized["typical"]["reason"] == risk_sizing.RISK_SIZE_BELOW_EXCHANGE_MINIMUM:
-                blockers.append(C.blocker(C.RISK_SIZE_BELOW_EXCHANGE_MINIMUM))
+                out["sizing_advisory"] = "The typical calculated order is below the venue minimum. Ineligible orders are skipped."
         else:
             out["typical_position"] = None
             out["typical_position_note"] = "STOP_DISTANCE_ASSUMPTION_REQUIRED"
         if request.advanced.max_position_usdt is not None and Decimal(request.advanced.max_position_usdt) < min_notional:
-            blockers.append(C.blocker(C.INVALID_ADVANCED_SETTINGS, field="max_position_usdt",
-                                      detail=f"below the exchange minimum notional {min_notional}"))
+            out["sizing_advisory"] = "Your position cap is below the typical exchange minimum. Only eligible instruments can trade."
         if request.advanced.daily_loss_limit_pct is not None and \
                 Decimal(request.advanced.daily_loss_limit_pct) > profile.daily_loss_pause_pct:
             blockers.append(C.blocker(C.INVALID_ADVANCED_SETTINGS, field="daily_loss_limit_pct",

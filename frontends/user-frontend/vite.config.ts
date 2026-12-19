@@ -3,8 +3,18 @@ import react from "@vitejs/plugin-react";
 import { existsSync, readFileSync } from "node:fs";
 import path from "path";
 
-// https://vitejs.dev/config/
+const website = process.env.CF_WEBSITE === "1";
+const target = website
+  ? "website"
+  : process.env.CF_PORTAL === "1"
+    ? "portal"
+    : "combined";
+if (target === "portal" && process.env.VITE_API_BASE !== "https://api.cftradex.com") {
+  throw new Error("The production portal requires the approved user API origin");
+}
 export default defineConfig({
+  define: { "import.meta.env.VITE_CF_TARGET": JSON.stringify(target) },
+  publicDir: website ? false : "public",
   plugins: [
     react(),
     {
@@ -44,15 +54,17 @@ export default defineConfig({
     },
   ],
   build: {
+    ...(website ? { outDir: "../website-frontend/dist", emptyOutDir: true } : {}),
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, "index.html"),
-        cati: path.resolve(__dirname, "cati.html"),
+        ...(website ? {} : { cati: path.resolve(__dirname, "cati.html") }),
       },
     },
   },
   resolve: {
     alias: {
+      ...(website ? { "@/App": path.resolve(__dirname, "src/Website.tsx") } : {}),
       "@": path.resolve(__dirname, "./src"),
     },
   },

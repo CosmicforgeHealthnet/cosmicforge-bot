@@ -273,3 +273,24 @@ body:has(dialog[open]) {
   aside.rail nav a{min-height:clamp(34px,4.35vh,44px)}
   .desk-top header {height:60px}
 }
+
+/* Workspace density: keep navigation predictable and content readable on every route. */
+.desk-body { padding: clamp(14px, 1.65vw, 24px); }
+.desk-body h1 { line-height: 1.2; }
+.desk-body h2, .desk-body h3 { line-height: 1.35; }
+.rail { scrollbar-width: thin; }
+.rail nav { padding-top: 6px; }
+.rail section { margin-bottom: 12px; }
+.rail nav a { min-height: 36px; }
+.rail nav a:focus-visible { outline-offset: -2px; }
+.desk-body :where(details > summary) { cursor: pointer; }
+.desk-body :where(details[open] > summary) { margin-bottom: 8px; }
+.desk-body :where(th) { white-space: nowrap; }
+@media (min-width:1200px) {
+  aside.rail:not(.compact) { width: 218px; }
+}
+@media (max-width:620px) {
+  .desk-body { padding: 12px; }
+  .desk-body :where(h1) { font-size: 24px; }
+  .desk-top header { height: 54px; }
+}

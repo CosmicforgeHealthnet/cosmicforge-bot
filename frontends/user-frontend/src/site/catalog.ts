@@ -45,6 +45,14 @@ export const pages: Record<string, [string, string]> = {
     "A guide to paper and demo trading",
     "Compare paper simulation, exchange demo accounts and live execution before deploying a crypto trading bot.",
   ],
+  "/guides/backtesting": [
+    "How to audit a crypto trading bot backtest",
+    "Check for look-ahead bias, test a strategy on unseen dates and compare gross and net results with a worked example and a downloadable worksheet.",
+  ],
+  "/tools/futures-fee-calculator": [
+    "Crypto futures fee and slippage calculator",
+    "Estimate round-trip trading costs in USDT. Change entry and exit fees, slippage and the number of trades to see how much a bot simulation leaves out.",
+  ],
   "/faq": [
     "Trading automation FAQ",
     "Answers about account setup, exchange keys, demo trading, security, bot operation, subscriptions and support.",

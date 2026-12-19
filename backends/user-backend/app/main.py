@@ -14,7 +14,7 @@ shared_path = Path(__file__).parent.parent.parent / "shared"
 sys.path.insert(0, str(shared_path))
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from app.core.public_cors import PortalCORSMiddleware
 from fastapi.responses import JSONResponse
 
 # Local imports
@@ -141,7 +141,8 @@ install_session_cookie_middleware(app)
 
 # CORS Middleware for frontend
 app.add_middleware(
-    CORSMiddleware,
+    PortalCORSMiddleware,
+    website_origin=os.getenv("PUBLIC_WEBSITE_ORIGIN"),
     # The portal's configured public address (FRONTEND_URL / PUBLIC_APP_URL /
     # CORS_ALLOWED_ORIGINS, read from the environment the .env was loaded into);
     # the development origins only outside production. FRONTEND_URL used to be
@@ -149,8 +150,9 @@ app.add_middleware(
     # configured address was silently ignored.
     allow_origins=browser_origins(settings),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "Idempotency-Key",
+                   "Last-Event-ID", "If-None-Match", "X-Requested-With", "Cache-Control", "Pragma"],
 )
 
 # Register API routers
