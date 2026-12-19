@@ -58,6 +58,7 @@ services:
       FRONTEND_URL: https://app.cftradex.com
       PUBLIC_APP_URL: https://app.cftradex.com
       CORS_ALLOWED_ORIGINS: https://app.cftradex.com,https://admin.cftradex.com
+      PUBLIC_WEBSITE_ORIGIN: https://cftradex.com
       FORWARDED_ALLOW_IPS: ${VPS_GATEWAY_BRIDGE_IP:?set the existing Docker bridge gateway}
   admin-backend:
     cpus: 0.75
@@ -114,3 +115,4 @@ services:
     mem_limit: 1g
     pids_limit: 512
     environment: *vps-env
+

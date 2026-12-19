@@ -197,12 +197,12 @@ export default function MyBots() {
     const stopAllFailures = stopAllResults ? stopAllResults.filter((r) => !r.ok).length : 0;
 
     return (
-        <div className="space-y-6 text-foreground animate-in fade-in duration-500 max-w-7xl mx-auto px-4 md:px-6 py-8">
+        <div className="space-y-4 text-foreground animate-in fade-in duration-300 max-w-7xl mx-auto">
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Bot Instances</h1>
-                    <p className="text-muted-foreground mt-1">Manage and monitor your active trading instances.</p>
+                    <h1 className="text-3xl font-bold tracking-tight">Bots</h1>
+
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                     <button
@@ -217,7 +217,7 @@ export default function MyBots() {
                         to="/dashboard/auto-pilot"
                         className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/90 transition-all shadow-lg hover:shadow-primary/20"
                     >
-                        <Plus className="w-5 h-5" /> Deploy New Bot
+                        <Plus className="w-5 h-5" /> Deploy bot
                     </Link>
                 </div>
             </div>
@@ -270,7 +270,7 @@ export default function MyBots() {
             {!isLoading&&!isError&&(
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {/* For PnL we might need a separate endpoint or field. Placeholder for now. */}
-                <div className="bg-card border border-border p-6 rounded-2xl flex items-center justify-between shadow-sm">
+                <div className="bg-card border border-border p-4 rounded-xl flex items-center justify-between">
                     <div>
                         <div className="text-muted-foreground text-sm font-medium mb-1">Active Instances</div>
                         <div className="text-3xl font-bold">{activeBots} <span className="text-muted-foreground text-lg font-normal">/ {bots.length}</span></div>
@@ -280,7 +280,7 @@ export default function MyBots() {
                     </div>
                 </div>
                 {/* Add more stats if API supports it */}
-                <div className="bg-card border border-border p-6 rounded-2xl flex items-center justify-between shadow-sm">
+                <div className="bg-card border border-border p-4 rounded-xl flex items-center justify-between">
                     <div>
                         <div className="text-muted-foreground text-sm font-medium mb-1">Total Trades (All Time)</div>
                         <div className="text-3xl font-bold">{bots.some(b=>b.performance?.trades_count==null&&b.total_trades==null)?"—":bots.reduce((acc,b)=>acc+(b.performance?.trades_count??b.total_trades??0),0)}</div>
@@ -289,7 +289,7 @@ export default function MyBots() {
                         <TrendingUp className="w-6 h-6" />
                     </div>
                 </div>
-                <div className="bg-card border border-border p-6 rounded-2xl flex items-center justify-between shadow-sm">
+                <div className="bg-card border border-border p-4 rounded-xl flex items-center justify-between">
                     <div>
                         <div className="text-muted-foreground text-sm font-medium mb-1">Error State</div>
                         <div className="text-3xl font-bold text-loss">{bots.filter(b => b.status === 'error').length}</div>
@@ -364,11 +364,11 @@ export default function MyBots() {
                         />
                     ))
                 ) : (
-                    <div className="text-center py-20 border-2 border-dashed border-border rounded-2xl">
+                    <div className="text-center py-10 border border-dashed border-border rounded-xl">
                         <div className="w-16 h-16 bg-muted/50 rounded-full flex items-center justify-center mx-auto mb-4">
                             <Activity className="w-8 h-8 text-muted-foreground opacity-50" />
                         </div>
-                        <h3 className="text-xl font-bold mb-2">No bot instances found</h3>
+                        <h3 className="text-xl font-bold mb-2">No bots yet</h3>
                         <p className="text-muted-foreground mb-6">{bots.length?"Try a different search or filter.":"You haven't deployed any strategies yet."}</p>
                         <Link to="/dashboard/auto-pilot" className="text-link font-bold hover:underline">
                             Deploy Auto Pilot

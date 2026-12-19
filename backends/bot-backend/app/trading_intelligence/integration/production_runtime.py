@@ -289,7 +289,10 @@ def _sync_with_client(db, account, auth, env, gate, client, factory, execute, re
     if execute:
         from .production_execution import idle_account
         idle = idle_account(db, account, positions)
-    orders = [] if idle else client.open_orders()
+    # Sealed infrastructure acceptance must distinguish skipped reads from
+    # actual empty venue books. This does not authorize trading.
+    inspect_idle = idle and env.value.upper() == "DEMO" and settings.BROKER_MUTATIONS_DISABLED
+    orders = [] if idle and not inspect_idle else client.open_orders()
     if not isinstance(orders, list):
         raise ValueError("BROKER_READ_SHAPE_INVALID")
     from app.platform_workers.account_fence import require as fence_check
@@ -328,7 +331,8 @@ def _sync_with_client(db, account, auth, env, gate, client, factory, execute, re
         raise
     now = int(time.time() * 1000)
     result = {**account_identity(account), "status": "SYNCED", "balance": balance, "positions": positions,
-              "orders": orders, "orders_read": "SKIPPED_IDLE_ACCOUNT" if idle else "ACCOUNT_WIDE",
+              "orders": orders, "orders_read": "SKIPPED_IDLE_ACCOUNT" if idle and not inspect_idle else "ACCOUNT_WIDE",
+              "idle_demo_onboarding": bool(inspect_idle and not bots and not orders),
               "account": account_document, "discovery": discovery, "reconciliation": reconciliation,
               "reconciliation_status": "SYNCED" if len(bots) == 1 else "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS" if bots else "ACCOUNT_OWNER_MAPPING_REQUIRED",
               "credential": "READY",
@@ -552,6 +556,22 @@ def status(db, *, user_id=None):
             "daily_loss_limit_source": "PER_BOT_EFFECTIVE_POLICY"}
 
 
+def _infrastructure_account_ready(account):
+    # A fresh, genuinely reconciled account retains the usual risk requirement.
+    if account.get("status") != "SYNCED":
+        return False
+    if account.get("reconciliation_status") == "SYNCED" and "equity" in (account.get("risk") or {}):
+        return True
+    # Only a flat, unconfigured DEMO account without unresolved local lineage
+    # gets the onboarding classification. Never describe it as trading-ready.
+    return (account.get("idle_demo_onboarding") is True
+            and account.get("environment") == "DEMO"
+            and account.get("reconciliation_status") == "ACCOUNT_OWNER_MAPPING_REQUIRED"
+            and account.get("orders_read") == "ACCOUNT_WIDE"
+            and account.get("orders") == []
+            and account.get("protection_uncertain") == [])
+
+
 def health_summary(db):
     """Public aggregate truth; no credentials or private account identifiers."""
     accounts = status(db)["accounts"]
@@ -564,6 +584,9 @@ def health_summary(db):
         "live_accounts": sum(a["environment"] == "LIVE" for a in accounts),
         "synced_accounts": sum(a.get("status") == "SYNCED" for a in accounts),
         "blocked_accounts": sum(str(a.get("execution_permission", "")).startswith("BLOCKED") for a in accounts),
+        "infrastructure_ready_accounts": sum(_infrastructure_account_ready(a) for a in accounts),
+        "idle_demo_onboarding_accounts": sum(_infrastructure_account_ready(a) and
+            a.get("reconciliation_status") == "ACCOUNT_OWNER_MAPPING_REQUIRED" for a in accounts),
         "risk_engine_health": "HEALTHY" if accounts and all(a.get("status") == "SYNCED" and "equity" in a.get("risk", {}) for a in accounts) else "AWAITING_ACCOUNT_RISK",
         "reconciliation_health": "SYNCED" if accounts and all(a.get("status") == "SYNCED" and a.get("reconciliation_status") == "SYNCED" for a in accounts) else "NOT_SYNCED"}
     with db.connect() as c:

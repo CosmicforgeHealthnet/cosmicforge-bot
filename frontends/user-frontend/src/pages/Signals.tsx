@@ -7,7 +7,6 @@ import {
   Clock3,
   RadioTower,
   ShieldCheck,
-  Sparkles,
   Trophy,
 } from "lucide-react";
 import {
@@ -50,7 +49,7 @@ function EmptyState({
   description: string;
 }) {
   return (
-    <div className="rounded-3xl border border-dashed border-border bg-secondary p-10 text-center">
+    <div className="rounded-xl border border-dashed border-border bg-secondary p-5 text-center">
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
         <RadioTower className="h-6 w-6" />
       </div>
@@ -68,7 +67,7 @@ function LoadingGrid() {
       {[0, 1, 2, 3, 4, 5].map((item) => (
         <div
           key={item}
-          className="h-56 animate-pulse rounded-2xl border border-border bg-secondary"
+          className="h-32 animate-pulse rounded-xl border border-border bg-secondary"
         />
       ))}
     </div>
@@ -87,7 +86,7 @@ function StatCard({
   Icon: typeof BarChart3;
 }) {
   return (
-    <div className="rounded-2xl border border-border bg-secondary/80 p-5 shadow-xl shadow-black/10">
+    <div className="rounded-xl border border-border bg-card p-4">
       <div className="flex items-center justify-between">
         <div className="text-sm text-muted-foreground">{label}</div>
         <div className="rounded-xl border border-cyan-300/20 bg-cyan-300/10 p-2 text-link">
@@ -299,32 +298,16 @@ export default function Signals() {
       initial={reduceMotion ? false : { opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45 }}
-      className="mx-auto max-w-[1600px] space-y-8"
+      className="mx-auto max-w-[1600px] space-y-4"
     >
-      <section className="relative overflow-hidden rounded-3xl border border-border bg-secondary p-6 shadow-2xl shadow-black/20 md:p-8">
-        <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-cyan-400/10 blur-3xl" />
-        <div className="absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-emerald-400/10 blur-3xl" />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-link">
-              <Sparkles className="h-3.5 w-3.5" />
-              Manual crypto ideas
-            </div>
-            <h1 className="mt-4 text-4xl font-black tracking-tight text-foreground md:text-5xl">
-              Crypto Signals
-            </h1>
-            <p className="mt-3 max-w-3xl text-muted-foreground">
-              Published crypto trade setups with entry, stop loss, take profit,
-              and a clear latest-entry window.
-            </p>
-          </div>
-          <div className="rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4 text-sm leading-6 text-caution lg:max-w-xl">
-            <div className="flex gap-3">
-              <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0" />
-              <p>{DISCLAIMER}</p>
-            </div>
-          </div>
+      <section className="flex flex-wrap gap-3 items-start justify-between">
+        <div><h1 className="text-2xl font-semibold tracking-tight">Crypto signals</h1>
+          <p className="text-sm text-muted-foreground">Entry, stop and target levels.</p>
         </div>
+        <details className="max-w-xl text-xs text-caution border border-amber-300/20 rounded-lg p-2">
+          <summary className="cursor-pointer font-medium flex items-center gap-2"><AlertTriangle size={15}/> Signals are not guaranteed outcomes · Risk details</summary>
+          <p className="mt-2">{DISCLAIMER}</p>
+        </details>
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">

@@ -94,7 +94,17 @@ def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: floa
     broker_ok = bool(accounts) and synced == accounts and health.get("reconciliation_health") == "SYNCED" \
         and sync_age is not None and sync_age <= max_broker_sync_age
     no_accounts = acceptance and type(accounts) is int and accounts == 0 and synced == 0
-    if no_accounts:
+    idle = health.get("idle_demo_onboarding_accounts")
+    infra = health.get("infrastructure_ready_accounts")
+    onboarding = (acceptance and type(accounts) is int and accounts > 0 and synced == accounts
+                  and type(idle) is int and 0 < idle <= accounts and type(infra) is int
+                  and infra == accounts and sync_age is not None and sync_age <= max_broker_sync_age
+                  and health.get("demo_system_gate") is False and health.get("live_system_gate") is False
+                  and health.get("broker_mutations_disabled") is True)
+    if onboarding:
+        add(OK, "broker_sync", f"sealed infrastructure ready; {idle} idle DEMO account(s) require bot configuration")
+        add(OK, "risk_engine", "active account risk verified; unconfigured DEMO accounts cannot trade")
+    elif no_accounts:
         add(OK, "broker_sync", "no accounts discovered during infrastructure acceptance")
         add(OK, "risk_engine", "account risk checks require at least one broker account")
     else:
@@ -129,7 +139,7 @@ def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: floa
         add(OK if demo else WARN, "demo_order_gate", demo)
         add(OK if (not live or allow_live_gate) else FAIL, "live_order_gate",
             f"{live}" + ("" if not live else " (real-money submission is ENABLED)"))
-    if health.get("status") != "ok" and not no_accounts:
+    if health.get("status") != "ok" and not (no_accounts or onboarding):
         add(WARN, "overall_status", health.get("status"))
     return checks
 

@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
     Activity, BarChart3,
     ArrowUpRight, ArrowDownRight,
-    AlertCircle, Eye, EyeOff,
+    AlertCircle,
     Trophy, CheckCircle2, X
 } from "lucide-react";
 import { useState } from "react";
@@ -84,10 +84,6 @@ export function AdvancedDashboard() {
 
     const { summary, positions, recent_activity } = portfolioData || {};
     const allocation = summary?.environment ? portfolioData?.allocation : undefined;
-    // Fallback for visual stability if data is partial
-    const totalEquity = summary?.environment ? summary.total_portfolio_value : undefined;
-    // Unrealized PnL of the open positions: it is not a day change and is not labelled as one.
-    const dayChange = summary?.environment ? summary.total_unrealized_pnl : undefined;
     const portfolioEnvironment = summary?.environment ?? null;
 
     // Allocation field names differ across backend versions (Cash/Invested vs USDT/Positions).
@@ -125,132 +121,67 @@ export function AdvancedDashboard() {
     }
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-500 text-foreground">
-            <TradingOverview accounts={accounts} summary={summary} partial={!!portfolioData?.account_errors?.length}/>
-            <h2 className="text-xl font-bold">Portfolio overview</h2>
+        <div className="space-y-4 animate-in fade-in duration-500 text-foreground">
+            <TradingOverview accounts={accounts} summary={summary} partial={!!portfolioData?.account_errors?.length} onHideBalances={()=>setHideBalances(true)}/>
             {!showConnectBrokerCTA && (
                 <>
+                    <h2 className="text-lg font-semibold">Portfolio breakdown</h2>
                     {!portfolioEnvironment ? <p role="status">Account balances unavailable. No verified account reading.</p> : <p className="text-sm text-muted-foreground">{portfolioEnvironment} totals · settlement currency unspecified</p>}
                     {!!portfolioData?.account_errors?.length && <p role="alert" className="text-caution">Some balances are unavailable. Totals exclude those accounts.</p>}
-                    {/* Top Metrics Row */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {/* Main Balance Card */}
-                        <div className="col-span-1 md:col-span-2 bg-secondary border border-border rounded-2xl p-6 relative overflow-hidden group shadow-xl shadow-black/20">
-                            <div className="absolute top-0 right-0 p-6 opacity-30">
-                                <div className="w-24 h-24 bg-primary/20 rounded-full blur-3xl -mr-10 -mt-10" />
-                            </div>
-                            <div className="relative z-10 flex flex-col justify-between h-full">
-                                <div className="flex justify-between items-start mb-6">
-                                    <div>
-                                        <h3
-                                            className="text-sm font-medium text-muted-foreground mb-1"
-                                            title="Broker-reported account value/equity. May include wallet balance, unrealized PnL, deposits, and broker-side adjustments."
-                                        >
-                                            Total Portfolio Value
-                                            {portfolioEnvironment === 'DEMO' && (
-                                                <span className="ml-2 text-xs px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-caution">DEMO — no real money</span>
-                                            )}
-                                            {portfolioEnvironment === 'LIVE' && summary?.mixed_environments && (
-                                                <span className="ml-2 text-xs text-muted-foreground">LIVE accounts only; DEMO balances are not included</span>
-                                            )}
-                                        </h3>
-                                        <div className="text-4xl font-mono font-bold text-foreground tracking-tight flex items-baseline gap-2">
-                                            {totalEquity?.toLocaleString(undefined,{maximumSignificantDigits:12})??"—"}
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => setHideBalances(!hideBalances)}
-                                        aria-label={hideBalances ? "Show balances" : "Hide balances"}
-                                        aria-pressed={hideBalances}
-                                        className="text-muted-foreground hover:text-foreground transition-colors"
-                                    >
-                                        {hideBalances ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                                    </button>
-                                </div>
-
-                                <div className="grid grid-cols-3 gap-8 pt-4 border-t border-border">
-                                    <div>
-                                        <div className="text-xs text-muted-foreground mb-1" title="Unrealized profit or loss of the positions open now">Open P&L (unrealized)</div>
-                                        <div className={`font-mono font-semibold ${(dayChange??0) >= 0 ? 'text-gain' : 'text-loss'}`}>
-                                            {dayChange?.toLocaleString(undefined,{maximumSignificantDigits:12})??"—"}
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div className="text-xs text-muted-foreground mb-1">Invested</div>
-                                        <div className="font-mono font-semibold text-foreground">{investedAmount?.toLocaleString(undefined,{maximumSignificantDigits:12})??"—"}</div>
-                                    </div>
-                                    <div>
-                                        <div className="text-xs text-muted-foreground mb-1">Cash</div>
-                                        <div className="font-mono font-semibold text-foreground">{cashAmount?.toLocaleString(undefined,{maximumSignificantDigits:12})??"—"}</div>
-                                    </div>
-                                </div>
-                            </div>
+                    {/* Compact portfolio metrics; account equity and positions appear in the top overview. */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-start">
+                        <div className="bg-card border border-border rounded-xl p-4">
+                            <h3 className="text-sm font-semibold mb-3">Funds</h3>
+                            <dl className="grid grid-cols-2 gap-3">
+                                <div><dt className="text-xs text-muted-foreground">Invested</dt><dd className="text-xl tabular-nums font-semibold break-words">{investedAmount?.toLocaleString(undefined,{maximumSignificantDigits:12})??"—"}</dd></div>
+                                <div><dt className="text-xs text-muted-foreground">Cash</dt><dd className="text-xl tabular-nums font-semibold break-words">{cashAmount?.toLocaleString(undefined,{maximumSignificantDigits:12})??"—"}</dd></div>
+                            </dl>
                         </div>
-
-                        {/* Bot Performance Summary */}
-                        <div className="bg-secondary border border-border rounded-2xl p-6 flex flex-col justify-between hover:border-border transition-colors shadow-lg">
-                            <div className="flex justify-between items-center mb-4">
-                                <span className="text-sm font-medium text-muted-foreground">Active Strategies</span>
-                                <Activity className="w-5 h-5 text-link" />
+                        <div className="bg-card border border-border rounded-xl p-4">
+                            <h3 className="text-sm font-semibold mb-3">Trade win rate</h3>
+                            <div className="text-xl tabular-nums font-semibold">
+                                {tradesError?<span className="text-sm text-muted-foreground" role="alert">Trade history unavailable</span>:isClosedTradesLoading ? '…' : perfSummary?.win_rate != null ? `${perfSummary.win_rate.toFixed(1)}%` : 'N/A'}
                             </div>
-                            <div className="flex items-end gap-2 mb-2">
-                                <div className="text-3xl font-bold text-foreground">{summary?.active_strategies || 0}</div>
-                                <span className="text-sm text-muted-foreground mb-1">running</span>
-                            </div>
-                            <div className="mt-4 flex gap-2">
-                                <div className="flex-1 bg-secondary rounded-lg p-2 text-center">
-                                    <div className="text-xs text-muted-foreground">Trade Win Rate</div>
-                                    <div className="text-sm font-bold text-foreground">
-                                        {tradesError?<p role="alert">Trade history unavailable</p>:isClosedTradesLoading ? '…' : perfSummary?.win_rate != null ? `${perfSummary.win_rate.toFixed(1)}%` : 'N/A'}
-                                    </div>
-                                </div>
-                                <div className="flex-1 bg-secondary rounded-lg p-2 text-center">
-                                    <div className="text-xs text-muted-foreground">Open Pos</div>
-                                    <div className="text-sm font-bold text-foreground">{summary?.open_positions_count || 0}</div>
-                                </div>
-                            </div>
+                            <Link to="/dashboard/analytics" className="text-xs text-link">Performance analytics</Link>
                         </div>
 
                         {/* PnL Reconciliation */}
-                        <div className="bg-secondary border border-border rounded-2xl p-6 flex flex-col justify-between hover:border-border transition-colors shadow-lg">
-                            <div className="flex justify-between items-center mb-4">
-                                <span className="text-sm font-medium text-muted-foreground">PnL Reconciliation</span>
+                        <div className="bg-card border border-border rounded-xl p-4 flex flex-col gap-2">
+                            <div className="flex justify-between items-center mb-1">
+                                <span className="text-sm font-semibold">PnL Reconciliation</span>
                                 <BarChart3 className="w-5 h-5 text-link" />
                             </div>
 
                             {isReconciliationLoading ? (
                                 <div className="text-sm text-muted-foreground">Loading…</div>
                             ) : reconciliation?.account ? (
-                                <div className="space-y-2.5">
-                                    <div className="flex justify-between items-center">
+                                <div className="space-y-2">
+                                    <div className="flex justify-between items-center gap-2">
                                         <span className="text-xs text-muted-foreground">Broker Equity</span>
-                                        <span className="text-sm font-mono font-semibold text-foreground">
+                                        <span className="text-sm tabular-nums whitespace-nowrap font-semibold text-foreground">
                                             {usdOrDash(reconciliation.account.equity)}
                                         </span>
                                     </div>
-                                    <div className="flex justify-between items-center">
+                                    <div className="flex justify-between items-center gap-2">
                                         <span className="text-xs text-muted-foreground">Wallet Balance</span>
-                                        <span className="text-sm font-mono font-semibold text-foreground">
+                                        <span className="text-sm tabular-nums whitespace-nowrap font-semibold text-foreground">
                                             {usdOrDash(reconciliation.account.wallet_balance)}
                                         </span>
                                     </div>
-                                    <div className="flex justify-between items-center">
+                                    <div className="flex justify-between items-center gap-2">
                                         <span className="text-xs text-muted-foreground">Unrealized PnL</span>
-                                        <span className={`text-sm font-mono font-semibold ${reconciliation.account.unrealized_pnl >= 0 ? 'text-gain' : 'text-loss'}`}>
+                                        <span className={`text-sm tabular-nums whitespace-nowrap font-semibold ${reconciliation.account.unrealized_pnl >= 0 ? 'text-gain' : 'text-loss'}`}>
                                             {usdOrDash(reconciliation.account.unrealized_pnl, true)}
                                         </span>
                                     </div>
                                     <div className="border-t border-border my-2" />
-                                    <div className="flex justify-between items-center">
+                                    <div className="flex justify-between items-center gap-2">
                                         <span className="text-xs text-muted-foreground" title="Closed realized PnL after fees from trade fills.">Completed Trades Net PnL</span>
-                                        <span className={`text-sm font-mono font-bold ${(reconciliation.trade_fills?.net_pnl ?? 0) >= 0 ? 'text-gain' : 'text-loss'}`}>
+                                        <span className={`text-sm tabular-nums whitespace-nowrap font-bold ${(reconciliation.trade_fills?.net_pnl ?? 0) >= 0 ? 'text-gain' : 'text-loss'}`}>
                                             {usdOrDash(reconciliation.trade_fills?.net_pnl,true)}
                                         </span>
                                     </div>
-                                    <div className="text-[11px] leading-snug text-muted-foreground pt-1">
-                                        {reconciliationExplanation(reconciliation.difference?.likely_explanation)}
-                                    </div>
+                                    <details className="text-xs leading-snug text-muted-foreground"><summary className="cursor-pointer text-link">How this is calculated</summary><p className="mt-1">{reconciliationExplanation(reconciliation.difference?.likely_explanation)}</p></details>
                                 </div>
                             ) : (
                                 <div className="text-sm text-muted-foreground">Reconciliation unavailable</div>
@@ -266,9 +197,9 @@ export function AdvancedDashboard() {
                     </div>
 
                     {/* Charts Section */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
                         {/* Cumulative closed-trade Net PnL Chart */}
-                        <div className="lg:col-span-2 bg-secondary border border-border rounded-2xl p-6 shadow-xl min-w-0 overflow-hidden">
+                        <div className="lg:col-span-2 bg-secondary border border-border rounded-xl p-4 min-w-0 overflow-hidden">
                             <div className="flex justify-between items-center mb-6">
                                 <div>
                                     <h2 className="text-lg font-bold text-foreground">Performance Overview</h2>
@@ -281,7 +212,7 @@ export function AdvancedDashboard() {
                         </div>
 
                         {/* Asset Allocation Donut */}
-                        <div className="bg-secondary border border-border rounded-2xl p-6 shadow-xl flex flex-col">
+                        <div className="bg-secondary border border-border rounded-xl p-4 flex flex-col">
                             <div className="flex justify-between items-center mb-6">
                                 <h2 className="text-lg font-bold text-foreground">Allocation</h2>
                             </div>
@@ -305,10 +236,10 @@ export function AdvancedDashboard() {
                     </div>
 
                     {/* Bottom Section - Tables */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
                         {/* Active Strategies Table */}
-                        <div className="lg:col-span-2 bg-secondary border border-border rounded-2xl overflow-hidden shadow-xl">
-                            <div className="p-6 border-b border-border flex justify-between items-center">
+                        <div className="lg:col-span-2 bg-secondary border border-border rounded-xl overflow-hidden">
+                            <div className="p-4 border-b border-border flex justify-between items-center">
                                 <h2 className="text-lg font-bold text-foreground">Open Positions</h2>
                                 <Link to="/dashboard/portfolio" className="text-xs text-link hover:underline transition-colors">View all</Link>
                             </div>
@@ -316,17 +247,17 @@ export function AdvancedDashboard() {
                                 <table className="w-full">
                                     <thead className="bg-secondary text-xs text-muted-foreground uppercase tracking-wider font-semibold">
                                         <tr>
-                                            <th className="px-6 py-4 text-left">Pair</th>
-                                            <th className="px-6 py-4 text-left">Side</th>
-                                            <th className="px-6 py-4 text-right">Entry Price</th>
-                                            <th className="px-6 py-4 text-right">Size</th>
-                                            <th className="px-6 py-4 text-right">P&L</th>
+                                            <th className="px-3 py-2.5 text-left">Pair</th>
+                                            <th className="px-3 py-2.5 text-left">Side</th>
+                                            <th className="px-3 py-2.5 text-right">Entry Price</th>
+                                            <th className="px-3 py-2.5 text-right">Size</th>
+                                            <th className="px-3 py-2.5 text-right">P&L</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-border">
                                         {positions?.map((pos) => (
                                             <tr key={`${pos.account_id}-${pos.symbol}`} className="hover:bg-secondary transition-colors group">
-                                                <td className="px-6 py-4">
+                                                <td className="px-3 py-2.5">
                                                     <div className="flex items-center gap-3">
                                                         <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center font-bold text-[10px] text-foreground">
                                                             {pos.symbol.substring(0, 3)}
@@ -337,16 +268,16 @@ export function AdvancedDashboard() {
                                                         </div>
                                                     </div>
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td className="px-3 py-2.5">
                                                     <span className={`text-xs font-semibold px-2 py-0.5 rounded ${pos.side === 'LONG' ? 'bg-green-500/10 text-gain' : 'bg-red-500/10 text-loss'}`}>
                                                         {pos.side}
                                                     </span>
                                                 </td>
-                                                <td className="px-6 py-4 text-right font-mono text-sm text-foreground">
+                                                <td className="px-3 py-2.5 text-right font-mono text-sm text-foreground">
                                                     {pos.entry_price != null ? `$${Number(pos.entry_price).toLocaleString()}` : 'N/A'}
                                                 </td>
-                                                <td className="px-6 py-4 text-right font-mono text-sm text-foreground">{pos.size}</td>
-                                                <td className="px-6 py-4 text-right">
+                                                <td className="px-3 py-2.5 text-right font-mono text-sm text-foreground">{pos.size}</td>
+                                                <td className="px-3 py-2.5 text-right">
                                                     <div className={`font-mono text-sm font-bold ${Number(pos.pnl ?? 0) >= 0 ? 'text-gain' : 'text-loss'}`}>
                                                         {usdOrDash(pos.pnl,true)}
                                                     </div>
@@ -369,7 +300,7 @@ export function AdvancedDashboard() {
                         </div>
 
                         {/* Portfolio Activity */}
-                        <div className="bg-secondary border border-border rounded-2xl p-6 shadow-xl">
+                        <div className="bg-secondary border border-border rounded-xl p-4">
                             <h2 className="text-lg font-bold text-foreground mb-6">Portfolio Activity</h2>
                             <div className="space-y-6">
                                 {recent_activity?.slice(0, 5).map((activity, i) => (
@@ -410,10 +341,10 @@ export function AdvancedDashboard() {
                     </div>
 
                     {/* Recent Closed Trades + Trading Performance */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
                         {/* Recent Closed Trades */}
-                        <div className="lg:col-span-2 bg-secondary border border-border rounded-2xl overflow-hidden shadow-xl">
-                            <div className="p-6 border-b border-border flex justify-between items-center">
+                        <div className="lg:col-span-2 bg-secondary border border-border rounded-xl overflow-hidden">
+                            <div className="p-4 border-b border-border flex justify-between items-center">
                                 <div>
                                     <h2 className="text-lg font-bold text-foreground">Recent Closed Trades</h2>
                                     <p className="text-xs text-muted-foreground mt-0.5">Last completed positions from trade history</p>
@@ -429,24 +360,24 @@ export function AdvancedDashboard() {
                                 <table className="w-full">
                                     <thead className="bg-secondary text-xs text-muted-foreground uppercase tracking-wider font-semibold">
                                         <tr>
-                                            <th className="px-6 py-4 text-left">Symbol</th>
-                                            <th className="px-6 py-4 text-left">Side</th>
-                                            <th className="px-6 py-4 text-left whitespace-nowrap">Closed</th>
-                                            <th className="px-6 py-4 text-right whitespace-nowrap">Realized PnL</th>
-                                            <th className="px-6 py-4 text-right whitespace-nowrap">Net PnL</th>
-                                            <th className="px-6 py-4 text-center">Result</th>
+                                            <th className="px-3 py-2.5 text-left">Symbol</th>
+                                            <th className="px-3 py-2.5 text-left">Side</th>
+                                            <th className="px-3 py-2.5 text-left whitespace-nowrap">Closed</th>
+                                            <th className="px-3 py-2.5 text-right whitespace-nowrap">Realized PnL</th>
+                                            <th className="px-3 py-2.5 text-right whitespace-nowrap">Net PnL</th>
+                                            <th className="px-3 py-2.5 text-center">Result</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-border">
                                         {tradesError?<tr><td colSpan={8} role="alert">Trade history unavailable</td></tr>:isClosedTradesLoading ? (
                                             Array.from({ length: 3 }).map((_, i) => (
                                                 <tr key={i} className="animate-pulse">
-                                                    <td className="px-6 py-4"><div className="h-3 bg-secondary rounded w-20" /></td>
-                                                    <td className="px-6 py-4"><div className="h-4 bg-secondary rounded w-12" /></td>
-                                                    <td className="px-6 py-4"><div className="h-3 bg-secondary rounded w-28" /></td>
-                                                    <td className="px-6 py-4 text-right"><div className="h-3 bg-secondary rounded w-16 ml-auto" /></td>
-                                                    <td className="px-6 py-4 text-right"><div className="h-3 bg-secondary rounded w-16 ml-auto" /></td>
-                                                    <td className="px-6 py-4"><div className="h-4 bg-secondary rounded w-16 mx-auto" /></td>
+                                                    <td className="px-3 py-2.5"><div className="h-3 bg-secondary rounded w-20" /></td>
+                                                    <td className="px-3 py-2.5"><div className="h-4 bg-secondary rounded w-12" /></td>
+                                                    <td className="px-3 py-2.5"><div className="h-3 bg-secondary rounded w-28" /></td>
+                                                    <td className="px-3 py-2.5 text-right"><div className="h-3 bg-secondary rounded w-16 ml-auto" /></td>
+                                                    <td className="px-3 py-2.5 text-right"><div className="h-3 bg-secondary rounded w-16 ml-auto" /></td>
+                                                    <td className="px-3 py-2.5"><div className="h-4 bg-secondary rounded w-16 mx-auto" /></td>
                                                 </tr>
                                             ))
                                         ) : recentClosedTrades.length > 0 ? (
@@ -456,27 +387,27 @@ export function AdvancedDashboard() {
                                                     className="hover:bg-secondary transition-colors cursor-pointer"
                                                     onClick={() => navigate('/dashboard/analytics?tab=trades&sub=completed')}
                                                 >
-                                                    <td className="px-6 py-4">
+                                                    <td className="px-3 py-2.5">
                                                         <div className="font-bold text-foreground text-sm">{pos.symbol}</div>
                                                         <div className="text-[10px] text-muted-foreground">{pos.broker_account_id || '—'}</div>
                                                     </td>
-                                                    <td className="px-6 py-4">
+                                                    <td className="px-3 py-2.5">
                                                         <span className={`text-xs font-semibold px-2 py-0.5 rounded ${pos.side === 'LONG' || pos.side === 'BUY' ? 'bg-green-500/10 text-gain' : 'bg-red-500/10 text-loss'}`}>
                                                             {pos.side}
                                                         </span>
                                                     </td>
-                                                    <td className="px-6 py-4 text-xs text-muted-foreground whitespace-nowrap">
+                                                    <td className="px-3 py-2.5 text-xs text-muted-foreground whitespace-nowrap">
                                                         {formatActivityDate(pos.closed_at)}
                                                     </td>
-                                                    <td className={`px-6 py-4 text-right font-mono text-sm font-semibold whitespace-nowrap ${pos.realized_pnl >= 0 ? 'text-gain' : 'text-loss'}`}>
+                                                    <td className={`px-3 py-2.5 text-right font-mono text-sm font-semibold whitespace-nowrap ${pos.realized_pnl >= 0 ? 'text-gain' : 'text-loss'}`}>
                                                         {pos.realized_pnl >= 0 ? '+' : '-'}${Math.abs(pos.realized_pnl).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                     </td>
-                                                    <td className={`px-6 py-4 text-right font-mono text-sm font-bold whitespace-nowrap ${(pos.net_pnl ?? pos.realized_pnl) >= 0 ? 'text-gain' : 'text-loss'}`}>
+                                                    <td className={`px-3 py-2.5 text-right font-mono text-sm font-bold whitespace-nowrap ${(pos.net_pnl ?? pos.realized_pnl) >= 0 ? 'text-gain' : 'text-loss'}`}>
                                                         {pos.net_pnl != null
                                                             ? ((pos.net_pnl >= 0 ? '+' : '-') + '$' + Math.abs(pos.net_pnl).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
                                                             : 'N/A'}
                                                     </td>
-                                                    <td className="px-6 py-4 text-center whitespace-nowrap">
+                                                    <td className="px-3 py-2.5 text-center whitespace-nowrap">
                                                         {pos.result === 'winner' && (
                                                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-500/10 text-gain border border-green-500/20">
                                                                 <Trophy className="w-3 h-3" /> Winner
@@ -518,7 +449,7 @@ export function AdvancedDashboard() {
                         </div>
 
                         {/* Trading Performance Summary */}
-                        <div className="bg-secondary border border-border rounded-2xl p-6 shadow-xl flex flex-col gap-5">
+                        <div className="bg-secondary border border-border rounded-xl p-4 flex flex-col gap-5">
                             <div className="flex justify-between items-center">
                                 <h2 className="text-lg font-bold text-foreground">Trading Performance</h2>
                                 <BarChart3 className="w-4 h-4 text-muted-foreground" />
@@ -566,7 +497,7 @@ export function AdvancedDashboard() {
                 <>
                     <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm" onClick={() => setShowReconciliation(false)} />
                     <div className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-md bg-card border-l border-border shadow-2xl flex flex-col overflow-hidden">
-                        <div className="flex items-center justify-between px-6 py-4 border-b border-border flex-shrink-0">
+                        <div className="flex items-center justify-between px-3 py-2.5 border-b border-border flex-shrink-0">
                             <div>
                                 <h2 className="text-lg font-bold">Reconciliation</h2>
                                 <p className="text-sm text-muted-foreground">Account vs closed-trade PnL</p>
@@ -576,7 +507,7 @@ export function AdvancedDashboard() {
                             </button>
                         </div>
 
-                        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
+                        <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-6">
                             {isReconciliationLoading ? (
                                 <div className="text-sm text-muted-foreground">Loading…</div>
                             ) : !reconciliation ? (

@@ -19,6 +19,7 @@ assert_main_tip() {
   vps_require_current_main "$revision"
 }
 
+release_diagnostic DEPLOYMENT_LOCK
 acquire_lock "build and deploy $revision"
 build_dir=
 cleanup() {
@@ -29,8 +30,10 @@ trap cleanup EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
 
+release_diagnostic SERVING_REVISION
 previous="$(cat "$STATE/current_tag")"
 valid_tag "$previous"
+release_diagnostic HOST_TOPOLOGY
 active_second_worker="$("$DOCKER" ps -q --filter label=com.docker.compose.project=cosmicforge-trading \
   --filter label=com.docker.compose.service=bot-trading-assigned)"
 if [ -n "$active_second_worker" ]; then
@@ -50,24 +53,29 @@ anchor="$(compose_at "$previous" ps -aq bot-trading)"
   grep -Fxq "/var/lib/cosmicforge-anchor ${COMPOSE_PROJECT_NAME}_golive-anchor" ||
   { echo "Unexpected existing revocation anchor; reconcile the reviewed host mount before deployment"; exit 2; }
 
+release_diagnostic GIT_PREFLIGHT
 assert_main_tip
+release_diagnostic CI_EVIDENCE
 "$PY" "$VPS_LIB/vps/verify-ci.py" "$@"
 # Only the host operator can attest to the venue state for the first handover.
 # A later deployment from a supervised, sealed baseline keeps the lock in place.
 if ! vps_accepted "$previous"; then
   require_venue_review "$previous" "$revision"
 fi
+release_diagnostic REVISION_LINEAGE
 high_water="$(cat "$STATE/vps-last-requested-revision" 2>/dev/null || echo 8a68d9869c7a90b4bddb84a6f7fe12504f190a3b)"
 git_read merge-base --is-ancestor "$high_water" "$revision" ||
   { echo "Refused: revision predates or diverges from $high_water"; exit 2; }
 
 if [ "$revision" = "$previous" ] && vps_accepted "$revision"; then
+  release_diagnostic ACCEPTED_RELEASE_HEALTH
   release_gate "$revision" bot-trading
   strict_health_check "$revision"
   echo "$revision is already serving"
   exit 0
 fi
 
+release_diagnostic HOST_BUNDLE
 build_dir="$(mktemp -d "$STATE/build.XXXXXXXX")"
 # Git archive has no checkout-local files. Docker's control file remains the
 # operator-reviewed copy, even when the commit changes deployment scripts.
@@ -76,6 +84,7 @@ for file in containers/backend.Dockerfile staging/{deploy,rollback,restore,lib}.
   cmp -s "$VPS_LIB/$file" "$build_dir/deploy/$file" ||
     { echo "Reviewed host file differs from the tested revision: deploy/$file"; exit 2; }
 done
+release_diagnostic IMAGE_BUILD
 for service in bot-backend user-backend admin-backend; do
   image="cosmicforge/$service:$revision"
   if vps_accepted "$revision"; then
@@ -86,6 +95,7 @@ for service in bot-backend user-backend admin-backend; do
       --label "org.opencontainers.image.revision=$revision" -t "$image" "$build_dir"
   fi
 done
+release_diagnostic SAFE_PROFILE
 for service in bot-trading user-backend admin-backend; do
   compose_at "$revision" run --rm --no-deps -T "$service" python -c \
     'from app.core.config import settings
@@ -95,6 +105,7 @@ assert_broker_encryption_configured()
 if not settings.production or not settings.BROKER_MUTATIONS_DISABLED or settings.LIVE_ORDER_SUBMISSION_ENABLED or settings.DEMO_ORDER_SUBMISSION_ENABLED:
     raise SystemExit("Unsafe acceptance profile")'
 done
+release_diagnostic DATABASE_TARGET
 compose_at "$revision" run --rm --no-deps -T migrate python -c '
 import os
 from urllib.parse import urlsplit
@@ -106,8 +117,10 @@ if (db.scheme, db.hostname, db.port or 5432, db.path) not in {
 '
 # The runner may have been canceled during the build. Revalidate before
 # authorizing database work. The existing deploy script owns recovery once started.
+release_diagnostic CI_EVIDENCE
 "$PY" "$VPS_LIB/vps/verify-ci.py" "$@"
 # Catch runs superseded while an image was building.
 vps_require_current_main "$revision"
+release_diagnostic DEPLOY_PREFLIGHT
 write_state vps-last-requested-revision "$revision"
 bash "$VPS_LIB/staging/deploy.sh" "$revision"

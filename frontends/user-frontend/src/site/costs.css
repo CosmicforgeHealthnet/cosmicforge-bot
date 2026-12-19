@@ -1,0 +1,82 @@
+.fee-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(18px, 4vw, 48px);
+  margin: 32px 0;
+  align-items: start;
+  max-width: 1020px;
+}
+.fee-grid fieldset,
+.fee-grid .fee-result {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: clamp(18px, 3vw, 32px);
+}
+.fee-grid legend,
+.fee-grid .fee-result h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+.fee-grid label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 16px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.fee-grid input {
+  background: var(--cf-canvas);
+  border: 1px solid var(--muted);
+  padding: 10px 12px;
+  border-radius: 8px;
+  min-width: 0;
+  width: 100%;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.fee-grid :focus-visible {
+  outline: 3px solid var(--cf-link);
+  outline-offset: 3px;
+}
+.fee-result {
+  background: var(--cf-surface);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.fee-result strong {
+  display: block;
+  font:
+    700 clamp(26px, 3vw, 42px)/1.2 Manrope,
+    sans-serif;
+  color: var(--cf-link);
+  margin: 12px 0 32px;
+}
+.fee-result dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.fee-result dd {
+  font-weight: 700;
+}
+.cx .guide-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 20px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.cx .guide-nav a {
+  color: var(--cf-link);
+  text-decoration: underline;
+}
+@media (max-width: 740px) {
+  .fee-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -32,26 +32,21 @@ export default function Profile() {
     };
 
     return (
-        <div className="max-w-4xl mx-auto space-y-8">
-            <h1 className="text-3xl font-bold text-foreground">My Profile</h1><section className="cx-box"><div className="flex items-center justify-between"><h2>Appearance</h2><Appearance/></div><p>Choose light, dark or your system setting for this browser.</p></section>
+        <div className="max-w-4xl mx-auto space-y-4">
+            <h1 className="text-2xl font-semibold text-foreground">Profile</h1><section className="cx-box"><div className="flex items-center justify-between"><h2>Appearance</h2><Appearance/></div><p>Choose light, dark or your system setting for this browser.</p></section>
 
-            <div className="bg-card rounded-2xl border border-border overflow-hidden shadow-sm">
-                <div className="h-32 bg-gradient-to-r from-[#2D3A8C] to-[#4752B3]" />
-                <div className="px-8 pb-8">
-                    <div className="relative -mt-16 mb-6">
-                        <div className="w-32 h-32 rounded-2xl bg-card p-2 shadow-lg inline-block">
-                            <div className="w-full h-full rounded-xl bg-secondary flex items-center justify-center text-link">
-                                <UserIcon className="w-12 h-12" />
-                            </div>
-                        </div>
+            <div className="bg-card rounded-xl border border-border overflow-hidden">
+                <div className="p-5">
+                    <div className="flex items-center gap-3 mb-5">
+                        <div className="w-12 h-12 rounded-lg bg-secondary flex items-center justify-center text-link shrink-0"><UserIcon className="w-6 h-6" /></div>
+                        <div className="min-w-0"><h2 className="font-semibold truncate">{userName || "Account details"}</h2><p className="text-sm text-muted-foreground truncate">{userEmail}</p></div>
                     </div>
-
-                    <div className="space-y-6">
-                        <div className="grid gap-6 md:grid-cols-2">
+                    <div className="space-y-4">
+                        <div className="grid gap-4 md:grid-cols-2">
                             {/* Email Field (Read-only) */}
                             <div className="space-y-2">
                                 <label className="text-sm font-medium text-muted-foreground">Email Address</label>
-                                <div className="flex items-center gap-3 p-3 bg-secondary rounded-lg border border-border text-foreground">
+                                <div className="flex items-center gap-3 break-all p-3 bg-secondary rounded-lg border border-border text-foreground">
                                     <Mail className="w-5 h-5 text-muted-foreground" />
                                     <span>{userEmail}</span>
                                 </div>
@@ -61,12 +56,12 @@ export default function Profile() {
                             <div className="space-y-2">
                                 <label className="text-sm font-medium text-muted-foreground">Display Name</label>
                                 {isEditing ? (
-                                    <form onSubmit={handleSubmit} className="flex gap-2">
+                                    <form onSubmit={handleSubmit} className="flex flex-wrap gap-2">
                                         <input
                                             type="text"
                                             value={name}
                                             onChange={(e) => setName(e.target.value)}
-                                            className="flex-1 p-2.5 rounded-lg border border-border focus:ring-2 focus:ring-[#2D3A8C] focus:border-transparent outline-none"
+                                            className="min-w-0 flex-1 p-2.5 rounded-lg border border-border focus:ring-2 focus:ring-[#2D3A8C] focus:border-transparent outline-none"
                                             aria-label="Display name" placeholder="Enter your name"
                                         />
                                         <div className="flex gap-2">

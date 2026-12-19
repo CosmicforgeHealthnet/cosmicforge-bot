@@ -422,15 +422,15 @@ export default function BrokerConnection() {
                             ))}
                         </div>
                     ) : !hasAccounts ? (
-                        <div className="text-center py-20 border-2 border-dashed border-border/40 rounded-3xl bg-muted/5 flex flex-col items-center justify-center group hover:bg-muted/10 transition-colors cursor-pointer" onClick={() => setView("connect")}>
-                            <div className="w-20 h-20 bg-muted/50 rounded-full flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                                <Plus className="w-10 h-10 text-muted-foreground/50" />
+                        <div className="text-center py-10 border border-dashed border-border/40 rounded-xl bg-muted/5 flex flex-col items-center justify-center group">
+                            <div className="w-12 h-12 bg-muted/50 rounded-lg flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                                <Plus className="w-6 h-6 text-muted-foreground/50" />
                             </div>
                             <h3 className="text-xl font-semibold mb-2">No brokers connected yet</h3>
                             <p className="text-muted-foreground max-w-sm mx-auto mb-8">
-                                Connect an exchange account to get started with automated trading strategies.
+                                Connect your exchange to set up a bot.
                             </p>
-                            <button className="text-link font-bold hover:underline flex items-center gap-2">
+                            <button type="button" onClick={() => setView("connect")} className="cx-action flex items-center gap-2">
                                 Connect now <ChevronRight className="w-4 h-4" />
                             </button>
                         </div>
@@ -441,10 +441,10 @@ export default function BrokerConnection() {
                                     initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     key={account.id}
-                                    className="group bg-card hover:bg-accent/5 border border-border/50 rounded-2xl p-5 flex flex-col md:flex-row md:flex-wrap items-center justify-between gap-6 hover:shadow-lg hover:border-primary/20 transition-all cursor-default"
+                                    className="group bg-card hover:bg-accent/5 border border-border/50 rounded-xl p-4 flex flex-col md:flex-row md:flex-wrap items-center justify-between gap-3 hover:shadow-lg hover:border-primary/20 transition-all cursor-default"
                                 >
                                     <div className="flex items-center gap-4 w-full md:flex-1 md:w-auto md:min-w-72">
-                                        <div className="w-16 h-16 rounded-2xl bg-card shadow-sm flex items-center justify-center shrink-0 p-3 relative overflow-hidden">
+                                        <div className="w-12 h-12 rounded-lg bg-card flex items-center justify-center shrink-0 p-3 relative overflow-hidden">
                                             <BrokerMark id={account.broker_id} />
                                             <div className={`absolute bottom-0 left-0 right-0 h-1 ${account.status === 'connected' ? 'bg-green-500' : 'bg-yellow-500'}`} />
                                         </div>
@@ -1172,8 +1172,8 @@ export default function BrokerConnection() {
                     animate={{ opacity: 1, scale: 1 }}
                     className="text-center py-8 space-y-6"
                 >
-                    <div className="w-24 h-24 bg-green-500 rounded-full flex items-center justify-center mx-auto shadow-2xl shadow-green-500/30">
-                        <CheckCircle2 className="w-12 h-12 text-foreground" />
+                    <div className="w-14 h-14 bg-green-500/15 text-gain rounded-xl flex items-center justify-center mx-auto">
+                        <CheckCircle2 className="w-7 h-7" />
                     </div>
 
                     <div>
@@ -1183,7 +1183,8 @@ export default function BrokerConnection() {
                         </p>
                     </div>
 
-                    <div className="pt-4">
+                    <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                        {environment.toUpperCase() === "DEMO" && <button type="button" className="cx-action" onClick={()=>navigate("/dashboard/auto-pilot")}>Configure bot</button>}
                         <button
                             onClick={resetFlow}
                             className="bg-card hover:bg-accent border border-border text-foreground px-8 py-3 rounded-xl font-medium transition-all"

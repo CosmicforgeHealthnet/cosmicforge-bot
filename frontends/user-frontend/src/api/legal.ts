@@ -1,12 +1,9 @@
 /** Legal documents and consent (/api/legal), Section H Step 8.2. */
 import { API_BASE, apiFetch, responseErrorMessage } from "./http";
-import type { LegalDocument, LegalStatus } from "@/utils/legalDocuments";
+import type { LegalStatus } from "@/utils/legalDocuments";
 
-export interface CurrentDocumentsResponse {
-  documents: LegalDocument[];
-  purpose: string | null;
-  unpublished: string[];
-}
+export { getCurrentDocuments, getPublishedVersion } from "./public";
+export type { CurrentDocumentsResponse } from "./public";
 
 export interface WithdrawResult {
   category: string;
@@ -16,24 +13,6 @@ export interface WithdrawResult {
 }
 
 const LEGAL = `${API_BASE}/api/legal`;
-
-/** Public: current published versions (optionally only those a purpose requires). */
-export async function getCurrentDocuments(
-  params: { purpose?: string; categories?: string[]; locale?: string } = {},
-): Promise<CurrentDocumentsResponse> {
-  const query = new URLSearchParams();
-  if (params.purpose) query.set("purpose", params.purpose);
-  if (params.locale) query.set("locale", params.locale);
-  for (const category of params.categories ?? [])
-    query.append("category", category);
-  const suffix = query.toString() ? `?${query.toString()}` : "";
-  const res = await fetch(`${LEGAL}/documents${suffix}`);
-  if (!res.ok)
-    throw new Error(
-      await responseErrorMessage(res, "Could not load legal documents"),
-    );
-  return res.json();
-}
 
 export async function getLegalStatus(): Promise<LegalStatus> {
   const res = await apiFetch(`${LEGAL}/status`);
@@ -90,13 +69,4 @@ export async function countryEligibility(code: string, signal: AbortSignal) {
   )
     throw new Error("Unknown country status");
   return String(result.status).toLowerCase();
-}
-
-export async function getPublishedVersion(id:string):Promise<LegalDocument>{
-    if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw new Error("Invalid version");
-    const result=await fetch(`${LEGAL}/documents/${encodeURIComponent(id)}`,{credentials:"omit"});
-    if(!result.ok)throw new Error("Document unavailable");
-    const doc:LegalDocument=await result.json();
-    if(doc.doc_id!==id)throw new Error("Version mismatch");
-    return doc;
 }

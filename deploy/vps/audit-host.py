@@ -46,7 +46,7 @@ def command(*args):
 
 def git(*args):
     return command("runuser", "-u", "cftrading", "--", "env",
-                   "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10",
+                   "GIT_SSH_COMMAND=ssh -i /opt/cosmicforge-trading/.ssh/github_deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10",
                    "git", "-C", "/opt/cosmicforge-trading/repo", *args)
 
 
@@ -152,7 +152,7 @@ def sealed(rows):
 
 def gateway_names():
     hosts = set()
-    for line in command("nginx", "-T").splitlines():
+    for line in command("docker", "exec", "cosmic_gateway_dev","nginx","-T").splitlines():
         parts = line.split("#", 1)[0].split(";", 1)[0].split()
         if parts and parts[0] == "server_name":
             hosts.update(parts[1:])
@@ -242,3 +242,4 @@ if __name__ == "__main__":
     if os.geteuid() or not re.fullmatch("[a-f0-9]{40}", args.revision) or args.run_id <= 0:
         parser.error("Use a trusted root session, exact main SHA and successful main run ID")
     print(json.dumps(audit(args.revision, args.run_id), indent=2))
+

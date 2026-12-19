@@ -146,7 +146,9 @@ def resolve_capital_budget(boundary, equity) -> Optional[float]:
     policy = getattr(boundary, "effective_policy", None)
     leverage = float(policy.max_leverage) if policy is not None else float(boundary.limits.max_leverage)
     cap = budget * leverage
-    current = boundary.limits.max_position_notional
+    if not hasattr(boundary, "configured_position_cap"):
+        boundary.configured_position_cap = boundary.limits.max_position_notional
+    current = boundary.configured_position_cap
     # Section K1 D3: the account caps are measured on min(budget, equity) (``AccountLimits.capital_basis``)
     boundary.limits = replace(boundary.limits, max_position_notional=min(cap, current) if current else cap,
                               capital_budget=budget)

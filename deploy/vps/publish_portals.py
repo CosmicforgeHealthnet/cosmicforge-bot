@@ -1,4 +1,4 @@
-"""Stage both linked Vercel projects for the accepted Git SHA before promoting either."""
+"""Stage all three Vercel projects for the accepted SHA before any promotion."""
 import argparse
 from html.parser import HTMLParser
 import json
@@ -17,17 +17,23 @@ PORTALS = {
 }
 
 
-def request(url, token, body=None):
+def request(url, token, body=None, method=None):
     data = json.dumps(body).encode() if body is not None else None
-    req = Request(url, data, {"Content-Type": "application/json"})
+    req = Request(url, data, {"Content-Type": "application/json"}, method=method)
     req.add_unredirected_header("Authorization", f"Bearer {token}")
     with urlopen(req, timeout=30) as response:
         return json.loads(response.read() or b"{}")
 
 
-def vercel(path, body=None):
+def vercel(path, body=None, method=None):
     delim = "&" if "?" in path else "?"
-    return request(f"https://api.vercel.com{path}{delim}teamId={TEAM}", os.environ["VERCEL_TOKEN"], body)
+    try:
+        return request(f"https://api.vercel.com{path}{delim}teamId={TEAM}", os.environ["VERCEL_TOKEN"], body, method)
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            verb = method or ("GET" if body is None else "POST")
+            raise RuntimeError(f"Vercel denied {verb} {path} (HTTP {exc.code}). Check team access for CFTRADEX_VERCEL_TOKEN") from None
+        raise
 
 
 def require_tip(sha):
@@ -38,6 +44,9 @@ def require_tip(sha):
 
 def require_staging(portal, project):
     config = vercel(f"/v9/projects/{project}")
+    if portal == "website" and (config.get("sourceFilesOutsideRootDirectory") is not True
+            or config.get("commandForIgnoringBuildStep") != "exit 0"):
+        raise RuntimeError("Website must use shared sources and ignore automatic builds")
     link = config["link"]
     if (config["id"] != project or config["accountId"] != TEAM or config["autoAssignCustomDomains"] is not False
             or config["rootDirectory"] != f"frontends/{portal}-frontend"
@@ -173,15 +182,104 @@ def check_gateway():
                 raise RuntimeError("Unexpected gateway denial") from exc
 
 
+WEBSITE = "cosmicforge-bot-website"
+APEX = "cftradex.com"
+
+
+def website_project():
+    """Only bootstrap in the existing team, from its existing GitHub installation."""
+    try:
+        config = vercel(f"/v9/projects/{WEBSITE}")
+    except HTTPError as exc:
+        if exc.code != 404:
+            raise
+        config = vercel("/v11/projects", {
+            "name": WEBSITE, "framework": None, "rootDirectory": "frontends/website-frontend",
+            "gitRepository": {"type": "github", "repo": REPOSITORY},
+            "commandForIgnoringBuildStep": "exit 0",
+        })
+        if (config["accountId"] != TEAM or config["name"] != WEBSITE
+                or str(config["link"]["repoId"]) != str(REPO_ID)
+                or config["rootDirectory"] != "frontends/website-frontend"):
+            raise RuntimeError("Unexpected website project identity")
+        vercel(f"/v9/projects/{config['id']}", {
+            "autoAssignCustomDomains": False, "sourceFilesOutsideRootDirectory": True,
+            "commandForIgnoringBuildStep": "exit 0", "nodeVersion": "22.x",
+        }, method="PATCH")
+    project = config["id"]
+    require_staging("website", project)
+    return project
+
+
+def website_domains(project):
+    for name in (APEX, "www." + APEX):
+        redirect = {} if name == APEX else {"redirect": APEX, "redirectStatusCode": 308}
+        try:
+            domain = vercel(f"/v9/projects/{project}/domains/{name}")
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise
+            domain = vercel(f"/v10/projects/{project}/domains", {"name": name, **redirect})
+        if (domain["name"] != name or domain["projectId"] != project or domain.get("gitBranch")
+                or domain.get("customEnvironmentId") or domain["verified"] is not True
+                or domain.get("redirect") != redirect.get("redirect")
+                or (redirect and domain.get("redirectStatusCode") != 308)):
+            raise RuntimeError(f"Check Vercel domain ownership, DNS verification and routing for {name}")
+
+
+def check_website_gateway():
+    origin = "https://" + APEX
+    base = "https://api.cftradex.com"
+    for path, method in (("/public/pricing", "GET"), ("/public/session", "OPTIONS")):
+        headers = {"Origin": origin}
+        if method == "OPTIONS":
+            headers.update({"Access-Control-Request-Method": "POST",
+                            "Access-Control-Request-Headers": "content-type"})
+        with urlopen(Request(base + path, method=method, headers=headers), timeout=15) as result:
+            h = result.headers
+            if (result.url != base + path or result.status not in (200, 204)
+                    or h.get("Access-Control-Allow-Origin") != origin
+                    or h.get("Access-Control-Allow-Credentials") or h.get("Set-Cookie")
+                    or (method == "GET" and not isinstance(json.load(result).get("plans"), list))
+                    or (method == "OPTIONS" and (h.get("Access-Control-Allow-Methods") != "POST"
+                        or "content-type" not in h.get("Access-Control-Allow-Headers", "").lower()
+                        or "*" in h.get("Access-Control-Allow-Headers", "")))):
+                raise RuntimeError("Public website gateway contract failed")
+    for path, source in (("/api/v1/auth/csrf", origin), ("/public/pricing", "https://www." + APEX)):
+        try:
+            with urlopen(Request(base + path, headers={"Origin": source}), timeout=15):
+                raise RuntimeError("Website origin isolation failed")
+        except HTTPError as exc:
+            if exc.code != 403 or exc.url != base + path:
+                raise
+
+
+def check_website_alias():
+    path = "/pricing?check=release"
+    try:
+        with build_opener(NoRedirect).open("https://www." + APEX + path, timeout=15):
+            raise RuntimeError("Missing www redirect")
+    except HTTPError as exc:
+        if exc.code != 308 or exc.headers.get("Location") != "https://" + APEX + path:
+            raise RuntimeError("Unexpected www redirect") from exc
+    url = "https://" + APEX + "/"
+    with urlopen(url, timeout=15) as response:
+        if (response.status != 200 or response.url != url
+                or b'rel="canonical" href="https://cftradex.com/"' not in response.read(500000)):
+            raise RuntimeError("Website HTML or canonical URL failed verification")
+
+
 def publish(sha):
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid commit")
     require_tip(sha)
     check_gateway()
+    check_website_gateway()
     for portal, (project, _) in PORTALS.items():
         require_staging(portal, project)
+    website = website_project()
     staged = {}
-    for portal, (project, domain) in PORTALS.items():
+    for portal, (project, domain) in {**PORTALS, "website": (website, APEX)}.items():
         result = vercel("/v13/deployments?forceNew=1", {
             "name": f"cosmicforge-bot-{portal}", "project": project, "target": "production",
             "gitSource": {"type": "github", "repoId": REPO_ID, "ref": "main", "sha": sha},
@@ -193,6 +291,8 @@ def publish(sha):
         wait_ready(project, deployment, sha)
     require_tip(sha)
     check_gateway()
+    check_website_gateway()
+    website_domains(website)
     for project, (deployment, domain) in staged.items():
         require_tip(sha)
         vercel(f"/v10/projects/{project}/promote/{deployment}", {})
@@ -209,7 +309,8 @@ def publish(sha):
             time.sleep(5)
         else:
             raise TimeoutError(f"Promotion unconfirmed for {domain}")
-
+    check_website_alias()
+    check_website_gateway()
     check_gateway()
     for portal in PORTALS:
         check_portal(portal)
@@ -230,6 +331,8 @@ if __name__ == "__main__":
                 for name in PORTALS:
                     check_portal(name)
                 check_gateway()
+                check_website_gateway()
+                check_website_alias()
             else:
                 check_session_boundary(admin=True)
         except HTTPError as exc:

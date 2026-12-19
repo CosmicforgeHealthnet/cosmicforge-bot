@@ -1,3 +1,4 @@
+import { publicRoutes } from "@/site/publicRoutes";
 import { VerificationGate } from "@/components/VerificationGate";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
@@ -6,8 +7,6 @@ import { MarketingProvider } from "@/context/MarketingProvider";
 import { ProtectedRoute } from "@/components/Auth/ProtectedRoute";
 import { PageHead } from "./site/PageHead";
 import { lazy, Suspense } from "react";
-import { Information } from "@/site/Information";
-import { pages } from "@/site/catalog";
 const DashboardLayout = lazy(() =>
   import("@/components/Layout/DashboardLayout").then((m) => ({
     default: m.DashboardLayout,
@@ -19,10 +18,6 @@ const Welcome = lazy(() => import("@/pages/Welcome"));
 const VerifyEmail = lazy(() => import("@/pages/VerifyEmail"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
-import LandingPage from "@/pages/LandingPage";
-import Features from "@/pages/Features";
-import HowItWorks from "@/pages/HowItWorks";
-import Pricing from "@/pages/Pricing";
 const SecuritySettings = lazy(() => import("@/pages/SecuritySettings"));
 const Notifications = lazy(() => import("@/pages/NotificationSettings"));
 const Profile = lazy(() => import("@/pages/Profile"));
@@ -45,7 +40,6 @@ const MyBots = lazy(() => import("@/pages/MyBots"));
 const BotDetails = lazy(() => import("@/pages/BotDetails"));
 const EditBot = lazy(() => import("@/pages/EditBot"));
 const Support = lazy(() => import("@/pages/Support"));
-import Status from "@/pages/Status";
 const DeveloperSettings = lazy(() => import("@/pages/DeveloperSettings"));
 const PaymentSuccess = lazy(() => import("@/pages/PaymentSuccess"));
 const Portfolio = lazy(() => import("@/pages/Portfolio"));
@@ -55,10 +49,6 @@ const CreateBacktest = lazy(() => import("@/pages/Backtesting/CreateBacktest"));
 const BacktestDetails = lazy(
   () => import("@/pages/Backtesting/BacktestDetails"),
 );
-import RiskDisclosure from "@/pages/legal/RiskDisclosure";
-import Terms from "@/pages/legal/Terms";
-import Privacy from "@/pages/legal/Privacy";
-import TrackRecord from "@/pages/TrackRecord";
 import { ErrorBoundary } from "@/components/System/ErrorBoundary";
 
 const queryClient = new QueryClient({
@@ -82,39 +72,8 @@ export function Site() {
           <MarketingProvider>
             <AuthProvider>
               <Routes>
-                {/* Public Routes */}
+                {publicRoutes}
                 <Route element={<PublicLayout />}>
-                  <Route path="/" element={<LandingPage />} />
-                  <Route path="/features" element={<Features />} />
-                  <Route path="/how-it-works" element={<HowItWorks />} />
-                  <Route path="/pricing" element={<Pricing />} />
-                  <Route path="/risk-disclosure" element={<RiskDisclosure />} />
-                  <Route path="/terms" element={<Terms />} />
-                  <Route path="/privacy" element={<Privacy />} />
-                  <Route path="/status" element={<Status />} />
-                  <Route path="/track-record" element={<TrackRecord />} />
-                  {Object.keys(pages)
-                    .filter(
-                      (p) =>
-                        ![
-                          "/",
-                          "/features",
-                          "/how-it-works",
-                          "/pricing",
-                          "/status",
-                          "/track-record",
-                          "/terms",
-                          "/privacy",
-                          "/risk-disclosure",
-                        ].includes(p),
-                    )
-                    .map((path) => (
-                      <Route
-                        key={path}
-                        path={path}
-                        element={<Information path={path} />}
-                      />
-                    ))}
                   <Route path="/login" element={<Login />} />
                   <Route path="/register" element={<Register />} />
                   <Route path="/verify-email" element={<VerifyEmail />} />
