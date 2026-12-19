@@ -89,6 +89,13 @@ def evaluate(http_status: Optional[int], body: Any, *, emergency_status: Optiona
             return _verdict(NOT_READY, "ACCOUNT_COUNTS_UNVERIFIED", http_status=http_status)
     accounts = int(body.get("discovered_accounts") or 0)
     synced = int(body.get("synced_accounts") or 0)
+    idle = body.get("idle_demo_onboarding_accounts")
+    infra = body.get("infrastructure_ready_accounts")
+    if (acceptance and accounts > 0 and synced == accounts and type(idle) is int
+            and 0 < idle <= accounts and type(infra) is int and infra == accounts):
+        return _verdict(READY, "SEALED_INFRASTRUCTURE_READY_DEMO_ONBOARDING",
+                        http_status=http_status, discovered_accounts=accounts,
+                        idle_demo_onboarding_accounts=idle)
     if accounts and (body.get("reconciliation_health") != "SYNCED" or synced != accounts):
         return _verdict(DEGRADED, "BROKER_RECONCILIATION_NOT_SYNCED", http_status=http_status,
                         synced_accounts=synced, discovered_accounts=accounts,
