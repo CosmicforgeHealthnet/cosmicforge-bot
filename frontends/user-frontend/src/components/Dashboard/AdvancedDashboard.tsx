@@ -2,7 +2,7 @@ import {TradingOverview} from "./AccountSetup";
 
 import { Link, useNavigate } from "react-router-dom";
 import {
-    Activity, BarChart3,
+    BarChart3,
     ArrowUpRight, ArrowDownRight,
     AlertCircle,
     Trophy, CheckCircle2, X
