@@ -105,8 +105,8 @@ def test_preview_shows_the_money_view_from_the_shared_library_and_can_deploy(db)
 
 def test_preview_blockers_are_stable_codes_with_explanations(db):
     small = svc.preview(db, ALICE, request(budget={"type": "fixed_amount", "value": "50"}), account_state_reader=balance())
-    assert [b["code"] for b in small["blockers"]] == [C.BUDGET_TOO_SMALL_FOR_LEVEL] and not small["can_deploy"]
-    assert small["blockers"][0]["message"] and small["blockers"][0]["action"]
+    assert small["blockers"] == [] and small["can_deploy"]
+    assert small["allocation_notional_cap"] == "50" and small["allocation_advisory"]
     rich = svc.preview(db, ALICE, request(budget={"type": "fixed_amount", "value": "9000"}), account_state_reader=balance())
     assert [b["code"] for b in rich["blockers"]] == [C.BUDGET_EXCEEDS_BALANCE]
     live = svc.preview(db, ALICE, request(broker_account_id="live-a"), account_state_reader=balance())
@@ -339,7 +339,8 @@ def test_the_minimum_notional_is_the_typical_instruments_not_the_single_largest(
     assert out["minimum_deployable_budget"] == "187.50"                     # 5 * 15 % / 0.40 %
     assert C.BUDGET_TOO_SMALL_FOR_LEVEL not in [b["code"] for b in out["blockers"]]
     small = svc.preview(db, ALICE, request(budget={"type": "fixed_amount", "value": "150"}, advanced={}), account_state_reader=balance())
-    assert C.BUDGET_TOO_SMALL_FOR_LEVEL in [b["code"] for b in small["blockers"]]
+    assert small["can_deploy"] and small["allocation_advisory"]
+    assert small["allocation_notional_cap"] == "150"
     monkeypatch.setattr(instruments.InstrumentCatalog, "list", lambda self, venue, environment: [])
     assert svc.exchange_minimum_notionals(db, account)["source"] == "DEFAULT"
 
@@ -403,3 +404,15 @@ def test_a_percentage_bot_shows_its_money_from_the_engines_equity_reading(db, mo
     assert payload["money_basis"]["effective_budget"] == "500" and payload["money_basis"]["observed_at"] == 42
     assert payload["money"]["risk_per_trade"] == svc.risk_levels.as_json(
         svc.risk_levels.money_view("balanced", "500"))["risk_per_trade"]
+
+
+def test_small_total_allocation_is_accepted_without_increasing_risk_or_position_cap(db):
+    req = request(budget={"type": "fixed_amount", "value": "80"},
+                  advanced={"max_position_usdt": "4", "symbols": []})
+    out = svc.preview(db, ALICE, req, account_state_reader=balance())
+    assert out["can_deploy"] and not out["blockers"]
+    assert out["allocation_notional_cap"] == "80"
+    assert out["money"]["risk_per_trade"] == "0.32"
+    assert out["allocation_advisory"]
+    result = svc.deploy(db, ALICE, req, service=service(db), account_state_reader=balance())
+    assert result["bot"]["budget"]["value"] == "80"

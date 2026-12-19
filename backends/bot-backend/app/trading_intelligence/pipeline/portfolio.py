@@ -151,7 +151,8 @@ class AccountLimits:
     max_entry_stop_distance: float      # the engine's widest entry stop (15 %): a refusal, never a clip
     max_position_notional: Optional[float] = None   # the customer's optional maximum position, quote units
     #: Section K1 D3: the bot's capital budget in quote units (a percentage already resolved against equity).
-    #: The account caps are measured on ``min(budget, equity)`` (``capital_basis``); None: on equity alone.
+    #: Allocated capital is also the gross exposure ceiling across positions and reservations.
+    #: None means no user allocation ceiling; legacy account leverage limits still apply.
     capital_budget: Optional[float] = None
 
     def __post_init__(self) -> None:
@@ -906,7 +907,9 @@ def authorize(snapshot: AccountSnapshot, limits: AccountLimits, intents: Union[I
 
     risk_factor = scale(OPEN_RISK_CAP, _factor(limits.max_open_risk * basis - sum(book.risk.values()),
                                                sum(c.quantity * c.distance for c in candidates)))
-    leverage_factor = scale(LEVERAGE_CAP, _factor(limits.max_leverage * basis - sum(book.notional.values()),
+    # A user allocation is a gross exposure cap, not a leverage multiplier.
+    gross_cap = min(basis, limits.max_leverage * basis) if limits.capital_budget is not None else limits.max_leverage * basis
+    leverage_factor = scale(LEVERAGE_CAP, _factor(gross_cap - sum(book.notional.values()),
                                                   sum(c.quantity * c.reference for c in candidates)))
     margin_factor = scale(INSUFFICIENT_MARGIN, _factor(book.usable_margin,
                                                        sum(c.quantity * c.reference / c.leverage for c in candidates)))
@@ -915,7 +918,7 @@ def authorize(snapshot: AccountSnapshot, limits: AccountLimits, intents: Union[I
     unreleased = _book(snapshot, limits, held)
     free = {"slots": limits.max_positions - len(unreleased.slots),
             "risk": limits.max_open_risk * basis - sum(unreleased.risk.values()),
-            "notional": limits.max_leverage * basis - sum(unreleased.notional.values()),
+            "notional": gross_cap - sum(unreleased.notional.values()),
             "margin": unreleased.usable_margin}
     increases: List[AuthorizedIntent] = []
     for c in candidates:

@@ -37,11 +37,11 @@ interface Props {
 
 const LEVELS: { id: RiskLevel; title: string; icon: typeof Shield; tone: string; active: string; text: string }[] = [
     { id: "conservative", title: "Conservative", icon: Shield, tone: "text-link", active: "bg-blue-400/10 border-blue-400",
-        text: "Smallest risk per trade and the tightest limits of the three. Losses are still possible." },
+        text: "Lower risk per trade and tighter limits." },
     { id: "balanced", title: "Balanced", icon: Activity, tone: "text-link", active: "bg-primary/10 border-primary",
-        text: "Between Conservative and Aggressive in risk per trade and limits." },
+        text: "Moderate risk and position limits." },
     { id: "aggressive", title: "Aggressive", icon: TrendingUp, tone: "text-caution", active: "bg-amber-400/10 border-amber-400",
-        text: "Largest risk per trade and the widest limits. Larger and faster losses are possible." },
+        text: "Higher risk and wider limits." },
 ];
 
 const PREVIEW_DEBOUNCE_MS = 450;
@@ -68,7 +68,7 @@ function BlockerList({ blockers }: { blockers: Blocker[] }) {
                         {typeof b.minimum_deployable_budget === "string" && (
                             <div className="text-loss text-xs mt-1">Minimum budget for this level: {formatUsdt(b.minimum_deployable_budget)}</div>
                         )}
-                        <div className="text-loss/40 text-[10px] mt-1 font-mono">{b.code}</div>
+                        <details className="mt-1 text-xs"><summary className="cursor-pointer">Technical details</summary><code>{b.code}</code></details>
                     </div>
                 </li>
             ))}
@@ -241,11 +241,11 @@ export function CatiDeployment({ accounts, initial }: Props) {
     }
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 space-y-8">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
+            <div className="min-w-0 space-y-4">
                 {/* Account */}
-                <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
-                    <h2 className="text-lg font-semibold text-foreground">1. Exchange account</h2>
+                <section className="bg-card border border-border rounded-xl p-4 space-y-3">
+                    <h2 className="text-lg font-semibold text-foreground">Exchange account</h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {accounts.map((account) => (
                             <button
@@ -265,40 +265,15 @@ export function CatiDeployment({ accounts, initial }: Props) {
                             </button>
                         ))}
                     </div>
-                    <p className="text-xs text-muted-foreground">One bot per exchange account. The bot trades in the account's own environment.</p>
-                </section>
-
-                {/* Risk level */}
-                <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
-                    <h2 className="text-lg font-semibold text-foreground">2. Risk level</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        {LEVELS.map((level) => (
-                            <button
-                                type="button"
-                                key={level.id}
-                                onClick={() => set("riskLevel", level.id)}
-                                aria-pressed={form.riskLevel === level.id}
-                                className={`text-left rounded-xl border p-4 transition-all ${form.riskLevel === level.id
-                                    ? level.active : "bg-secondary border-border hover:border-border"}`}
-                            >
-                                <level.icon className={`w-6 h-6 mb-3 ${level.tone}`} />
-                                <div className="font-bold text-foreground mb-1">{level.title}</div>
-                                <p className="text-xs text-muted-foreground">{level.text}</p>
-                            </button>
-                        ))}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                        A risk level sets how much of the budget one trade may lose at its stop and when the bot pauses. It does not
-                        guarantee a result or cap your loss.
-                    </p>
+                    <p className="text-xs text-muted-foreground">One bot per connected account.</p>
                 </section>
 
                 {/* Budget */}
-                <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
-                    <h2 className="text-lg font-semibold text-foreground">3. Budget</h2>
+                <section className="bg-card border border-border rounded-xl p-4 space-y-3">
+                    <h2 className="text-lg font-semibold text-foreground">Total allocation</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
-                            <span className="text-sm text-muted-foreground mb-2 block">Budget type</span>
+                            <span className="text-sm text-muted-foreground mb-2 block">Allocation type</span>
                             <div className="flex bg-secondary p-1 rounded-lg border border-border">
                                 {([["fixed_amount", "Fixed amount"], ["percent_balance", "% of balance"]] as [BudgetType, string][]).map(([id, label]) => (
                                     <button
@@ -316,7 +291,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                         </div>
                         <div>
                             <label htmlFor="deploy-budget" className="text-sm text-muted-foreground mb-2 block">
-                                {form.budgetType === "fixed_amount" ? "Budget (USDT)" : "Budget (% of account balance)"}
+                                {form.budgetType === "fixed_amount" ? "Total allocation (USDT)" : "Allocation (% of account equity)"}
                             </label>
                             <div className="relative">
                                 <input
@@ -332,7 +307,9 @@ export function CatiDeployment({ accounts, initial }: Props) {
                         </div>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                        The budget is the amount the risk level is applied to. It is not transferred anywhere and stays in your exchange account.
+                        {previewCurrent && preview.allocation_notional_cap
+                            ? "Maximum total exposure when the bot sizes new orders, including open positions and pending commitments. Funds stay in your exchange account."
+                            : "The total amount allocated to this bot. Funds stay in your exchange account."}
                     </p>
 
                     <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="text-sm text-link hover:underline" aria-expanded={showAdvanced}>
@@ -350,7 +327,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                     onChange={(e) => set("maxPositionUsdt", e.target.value)}
                                     className="w-full bg-secondary border border-border rounded-lg px-4 py-2 text-foreground focus:border-primary focus:outline-none font-mono"
                                 />
-                                <p className="text-xs text-muted-foreground mt-1">Can only make positions smaller than the risk level allows.</p>
+                                <p className="text-xs text-muted-foreground mt-1">Optional limit on one position, within the total allocation.</p>
                             </div>
                             <div>
                                 <label htmlFor="deploy-daily-loss" className="text-sm text-muted-foreground mb-2 block">Daily loss pause (% of budget)</label>
@@ -368,10 +345,34 @@ export function CatiDeployment({ accounts, initial }: Props) {
                     )}
                 </section>
 
+                {/* Risk level */}
+                <section className="bg-card border border-border rounded-xl p-4 space-y-3">
+                    <h2 className="text-lg font-semibold text-foreground">Risk level</h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {LEVELS.map((level) => (
+                            <button
+                                type="button"
+                                key={level.id}
+                                onClick={() => set("riskLevel", level.id)}
+                                aria-pressed={form.riskLevel === level.id}
+                                className={`text-left rounded-lg border p-3 transition-all ${form.riskLevel === level.id
+                                    ? level.active : "bg-secondary border-border hover:border-border"}`}
+                            >
+                                <level.icon className={`w-5 h-5 mb-2 ${level.tone}`} />
+                                <div className="font-bold text-foreground mb-1">{level.title}</div>
+                                <p className="text-xs text-muted-foreground">{level.text}</p>
+                            </button>
+                        ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                        Risk settings limit new orders and trigger pauses. Actual losses can exceed stop estimates.
+                    </p>
+                </section>
+
                 {/* Markets (Step 7.3) */}
-                <section className="bg-card border border-border rounded-2xl p-6 space-y-4" aria-labelledby="deploy-markets-heading">
-                    <h2 id="deploy-markets-heading" className="text-lg font-semibold text-foreground">4. Markets</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <section className="bg-card border border-border rounded-xl p-4 space-y-3" aria-labelledby="deploy-markets-heading">
+                    <h2 id="deploy-markets-heading" className="text-lg font-semibold text-foreground">Markets</h2>
+                    <div className="grid grid-cols-1 gap-2">
                         {scopeOptions.map((option) => {
                             const active = effectiveMarketScope(form.marketScope, availability.data ?? null) === option.scope;
                             return (
@@ -382,7 +383,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                     aria-pressed={active}
                                     aria-disabled={!option.selectable}
                                     onClick={() => option.selectable && set("marketScope", option.scope)}
-                                    className={`text-left rounded-xl border p-4 transition-all ${active
+                                    className={`text-left rounded-lg border p-3 transition-all ${active
                                         ? "bg-primary/10 border-primary" : "bg-secondary border-border"} ${option.selectable ? "hover:border-border" : "opacity-60 cursor-not-allowed"}`}
                                 >
                                     <div className="flex justify-between items-start">
@@ -392,31 +393,29 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                     </div>
                                     <p className="text-xs text-muted-foreground mt-1">{option.description}</p>
                                     {!option.selectable && (
-                                        <div className="mt-2">
-                                            <div className="text-xs font-semibold text-caution">Not available</div>
-                                            <ul className="mt-1 space-y-0.5">
-                                                {option.reasons.map((reason) => (
-                                                    <li key={reason} className="text-xs text-muted-foreground">{reason}</li>
-                                                ))}
-                                            </ul>
-                                        </div>
+                                        <div className="mt-1 text-xs font-medium text-caution">Not available</div>
                                     )}
                                 </button>
                             );
                         })}
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                        CATI deploys on crypto markets only. Traditional markets need their own research certification, verified
-                        market calendars and an execution connection, none of which exist yet.
-                    </p>
+                    <div className="text-xs text-muted-foreground">
+                        <details><summary className="cursor-pointer">Market availability details</summary>
+                            <ul className="mt-2 space-y-1">
+                                {scopeOptions.filter(option => !option.selectable).flatMap(option => option.reasons).map((reason, index) => (
+                                    <li key={index}>{reason}</li>
+                                ))}
+                            </ul>
+                        </details>
+                    </div>
                 </section>
             </div>
 
             {/* What this means */}
-            <div className="lg:col-span-1">
-                <div className="sticky top-24 bg-card border border-border rounded-2xl p-6 space-y-5">
+            <div className="min-w-0">
+                <div className="xl:sticky xl:top-20 bg-card border border-border rounded-xl p-4 space-y-4">
                     <div className="flex items-center justify-between">
-                        <h3 className="font-bold text-foreground text-lg">What this means</h3>
+                        <h3 className="font-bold text-foreground text-lg">Deployment summary</h3>
                         <button
                             type="button"
                             onClick={() => setRefreshTick((t) => t + 1)}
@@ -444,8 +443,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
 
                     {previewCurrent && (
                         <div className={previewLoading ? "opacity-60" : ""}>
-                            <Row label="Engine" value="CATI" />
-                            <Row label="Markets" value={marketScopeLabel(preview.market_scope ?? form.marketScope)} />
+                            <Row label="Strategy" value={`CATI · ${marketScopeLabel(preview.market_scope ?? form.marketScope)}`} />
                             <Row label="Exchange" value={`${preview.exchange ?? selected?.broker_id?.toUpperCase() ?? "—"}`} />
                             <div className="flex justify-between items-center py-2 border-b border-border">
                                 <span className="text-muted-foreground text-sm">Environment</span>
@@ -465,7 +463,8 @@ export function CatiDeployment({ accounts, initial }: Props) {
                             )}
                             {money ? (
                                 <>
-                                    <Row label="Budget" value={formatUsdt(preview.effective_budget)} />
+                                    <Row label="Total allocation" value={formatUsdt(preview.effective_budget)} />
+                                    {preview.allocation_notional_cap && <Row label="Combined exposure cap" value={formatUsdt(preview.allocation_notional_cap)} />}
                                     <Row
                                         label="Risk per trade"
                                         hint={`${formatPct(money.effective_per_trade_risk_pct)} of budget, at the stop`}
@@ -473,11 +472,13 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                     />
                                     <Row label="Open risk, all positions" hint={formatPct(money.max_open_risk_pct)} value={formatUsdt(money.max_open_risk)} />
                                     <Row label="Daily loss pause" hint={formatPct(money.daily_loss_pause_pct)} value={formatUsdt(money.daily_loss_pause)} />
+                                    <details className="text-xs text-muted-foreground py-2"><summary className="cursor-pointer">Drawdown and sizing limits</summary>
                                     <Row label="Drawdown: size reduced" hint={formatPct(money.drawdown_reduce_pct)} value={formatUsdt(money.drawdown_reduce_threshold)} />
                                     <Row label="Drawdown: bot stops" hint={formatPct(money.drawdown_stop_pct)} value={formatUsdt(money.drawdown_stop_threshold)} />
                                     <Row label="Positions at once" value={`up to ${money.max_positions}`} />
-                                    <Row label="Leverage" hint="set by the engine" value={`up to ${money.leverage_ceiling}x`} />
+                                    <Row label="Leverage" hint={preview.allocation_notional_cap ? "does not increase total cap" : "set by engine"} value={`up to ${money.leverage_ceiling}x`} />
                                     <Row label="Typical position" hint={typicalPositionView(preview).hint} value={typicalPositionView(preview).value} />
+                                    </details>
                                     {(preview.stop_distance_assumptions?.decisions_outside_engine_stop_limit ?? 0) > 0 && (
                                         <p className="text-xs text-muted-foreground py-2 border-b border-border">
                                             {preview.stop_distance_assumptions?.decisions_outside_engine_stop_limit} of the engine's last{" "}
@@ -486,8 +487,15 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                             been traded.
                                         </p>
                                     )}
+                                    {preview.allocation_advisory && (
+                                        <p className="text-xs text-caution py-2">{preview.allocation_advisory}</p>
+                                    )}
                                     {preview.minimum_deployable_budget && (
-                                        <Row label="Minimum budget for this level" value={formatUsdt(preview.minimum_deployable_budget)} />
+                                        <details className="text-xs text-muted-foreground py-2">
+                                            <summary className="cursor-pointer">Position sizing details</summary>
+                                            <div className="mt-1">Indicative budget for a wide-stop position: {formatUsdt(preview.minimum_deployable_budget)}.</div>
+                                            {preview.allocation_notional_cap && <div>Each proposed order must meet the venue minimum without exceeding your limits.</div>}
+                                        </details>
                                     )}
                                 </>
                             ) : (
@@ -497,9 +505,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                 <div className="mt-3 p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-link text-xs flex gap-2">
                                     <Info className="w-4 h-4 flex-shrink-0" />
                                     <div>
-                                        This level's approved risk per trade is {formatPct(money?.per_trade_risk_pct)}; the engine currently
-                                        applies its stricter {formatPct(preview.ceiling_conflict.system_per_trade_risk_ceiling_pct)} ceiling,
-                                        which is what the figures above show.
+                                        Effective risk ceiling: {formatPct(preview.ceiling_conflict.system_per_trade_risk_ceiling_pct)} per trade.
                                     </div>
                                 </div>
                             )}
@@ -535,7 +541,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                         type="button"
                         onClick={handleDeploy}
                         disabled={!canDeploy}
-                        className="w-full py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-primary to-purple-600 text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="w-full py-3 rounded-lg font-semibold text-sm flex items-center justify-center gap-2 transition-all bg-primary text-white disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                         {deploying ? <Loader2 className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5 fill-current" />}
                         {deploying ? "Deploying…" : environment === "DEMO" ? "Deploy demo bot" : "Deploy bot"}

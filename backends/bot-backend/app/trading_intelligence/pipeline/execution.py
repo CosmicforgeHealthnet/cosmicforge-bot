@@ -1037,11 +1037,20 @@ class PortfolioExecutionBoundary:
                 risk_stop = stated
         exposure = away(risk_stop)
         used = 0.0
+        used_notional = 0.0
         for prior in self._rows("reservation_id=? AND intent_id<>? AND filled_quantity>0",
                                 (row.reservation_id, row.intent_id)):
             if prior.average_price is None:
                 return "FILLED_RISK_EVIDENCE_REQUIRED"
             used += prior.filled_quantity * abs(float(prior.average_price) - risk_stop)
+            used_notional += prior.filled_quantity * float(prior.average_price)
+        if self.limits.capital_budget is not None:
+            if reservation.notional is None:
+                return "RESERVATION_NOTIONAL_EVIDENCE_REQUIRED"
+            # Reject a changed executable price rather than spending more than
+            # the allocation already reserved. Market fills can still slip.
+            if used_notional + float(row.quantity) * float(price) > float(reservation.notional) * (1 + _TOL) + _TOL:
+                return "EXECUTABLE_PRICE_ALLOCATION_CHANGED"
         risk = used + float(row.quantity) * exposure
         if risk > float(reservation.risk_amount) * (1 + _TOL) + _TOL:
             return "EXECUTABLE_PRICE_RISK_CHANGED"

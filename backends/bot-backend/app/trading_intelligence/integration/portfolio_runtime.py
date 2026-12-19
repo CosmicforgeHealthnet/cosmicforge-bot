@@ -93,7 +93,7 @@ def boundary_for(db, account, client, bot, clock):
     # against the broker-confirmed equity each cycle (``resolve_capital_budget``), never read as an amount.
     budget_kind = str(getattr(policy, "capital_allocation_type", None) or "fixed_amount").lower()
     fixed_budget = budget_kind in ("fixed_amount", "fixed")
-    max_notional = [float(policy.capital_budget) * float(policy.max_leverage)] if fixed_budget else []
+    max_notional = [float(policy.capital_budget)] if fixed_budget else []
     for value in (policy.max_position_usdt, getattr(settings, "MAX_NOTIONAL_PER_SYMBOL", None)):
         if value is not None and float(value) > 0:
             max_notional.append(float(value))
@@ -126,13 +126,14 @@ def boundary_for(db, account, client, bot, clock):
     else:
         # Unresolved until ``resolve_capital_budget``: nothing can be sized before the equity is known.
         boundary.capital_budget, boundary.capital_budget_spec = None, (budget_kind, policy.capital_budget)
+        boundary.configured_position_cap = limits.max_position_notional
     return boundary
 
 
 def resolve_capital_budget(boundary, equity) -> Optional[float]:
     """Resolve a percentage budget against the broker-confirmed ``equity`` with the shared rule
     (``risk_sizing.effective_budget``, the same as the deployment preview and the legacy sizer), and cap the
-    position notional at budget x leverage like a fixed budget. A fixed budget is returned unchanged. An equity
+    position notional at the allocation itself, like a fixed budget. A fixed budget is returned unchanged. An equity
     that cannot carry the budget raises ``ACCOUNT_CAPITAL_BUDGET_UNRESOLVED``: nothing is sized from a guess."""
     spec = getattr(boundary, "capital_budget_spec", None)
     if spec is None:
@@ -143,10 +144,10 @@ def resolve_capital_budget(boundary, equity) -> Optional[float]:
         budget = float(effective_budget(budget_type=kind, budget_value=value, account_equity=equity))
     except (ValueError, TypeError) as exc:
         raise ValueError("ACCOUNT_CAPITAL_BUDGET_UNRESOLVED") from exc
-    policy = getattr(boundary, "effective_policy", None)
-    leverage = float(policy.max_leverage) if policy is not None else float(boundary.limits.max_leverage)
-    cap = budget * leverage
-    current = boundary.limits.max_position_notional
+    cap = budget
+    if not hasattr(boundary, "configured_position_cap"):
+        boundary.configured_position_cap = boundary.limits.max_position_notional
+    current = boundary.configured_position_cap
     # Section K1 D3: the account caps are measured on min(budget, equity) (``AccountLimits.capital_basis``)
     boundary.limits = replace(boundary.limits, max_position_notional=min(cap, current) if current else cap,
                               capital_budget=budget)

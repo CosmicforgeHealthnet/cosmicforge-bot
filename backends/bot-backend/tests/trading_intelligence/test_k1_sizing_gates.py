@@ -170,9 +170,8 @@ def test_the_per_trade_clamp_is_measured_on_the_budget_when_it_is_below_the_equi
 
 
 def test_exposure_outside_the_bot_uses_up_the_budget_headroom_not_the_equity_headroom():
-    """A manual position worth 3,990 USDT: with the equity as the basis (2 x 10,000) it leaves 16,010 of gross
-    room; with a 2,000 budget (2 x 2,000) it leaves 10, and the entry is scaled down to it."""
-    manual = held(B, quantity=39.9, stop=99.0)                        # 3,990 notional, 39.9 USDT at its stop
+    """A manual position worth 1,990 USDT leaves only 10 of a 2,000 total allocation."""
+    manual = held(B, quantity=19.9, stop=99.0)                        # 1,990 notional, 19.9 USDT at its stop
     snap, wanted = snapshot(manual), entry(risk=0.002, distance=0.10, equity=2_000.0)   # 0.4 units, 40 notional
     assert decide([wanted], snap=snap).accepted[0].quantity == pytest.approx(wanted.quantity)
     lim = limits(capital_budget=2_000.0, max_open_risk=1.0)          # isolate the leverage budget
@@ -180,7 +179,7 @@ def test_exposure_outside_the_bot_uses_up_the_budget_headroom_not_the_equity_hea
     (accepted,) = out.accepted
     assert out.scales.leverage == pytest.approx(10.0 / 40.0)
     assert accepted.quantity == pytest.approx(0.1) and P.LEVERAGE_CAP in accepted.limited_by
-    assert manual.notional + accepted.notional <= 2.0 * 2_000.0 * (1 + 1e-9)
+    assert manual.notional + accepted.notional <= 2_000.0 * (1 + 1e-9)
 
 
 def test_open_risk_outside_the_bot_counts_against_the_budget():
@@ -354,3 +353,13 @@ def test_the_new_and_the_uncovered_refusals_have_a_customer_description(code):
     entry_ = registry.describe(code)
     assert entry_["severity"] in (registry.WAITING, registry.BLOCKED, registry.ATTENTION) and entry_["message"]
     assert code in P.REFUSAL_REASONS or not code.startswith(("LIQUIDATION", "POSITION_MODE"))
+
+
+def test_multiple_entries_share_one_allocation_not_leverage_times_allocation():
+    # Tight stops isolate the total cap: each candidate could consume > half the budget.
+    lim = limits(capital_budget=80.0, max_open_risk=1.0)
+    intents = [entry(A, distance=0.005), entry(B, distance=0.005)]
+    result = decide(intents, lim=lim)
+    assert len(result.accepted) == 2
+    assert 0 < sum(a.notional for a in result.accepted) <= 80.0 * (1 + 1e-9)
+    assert result.usage_after.gross_notional <= 80.0 * (1 + 1e-9)

@@ -272,8 +272,13 @@ def evaluate(db, user_id: str, request: C.DeploymentRequest, *, now_ms: Optional
                    if money["ceiling_applied"] else None)
         if state is not None and budget > state["equity"]:
             blockers.append(C.blocker(C.BUDGET_EXCEEDS_BALANCE, budget=str(budget), account_equity=str(state["equity"])))
+        # A deployment allocates a total capital ceiling, not a particular order.
+        # Minimum order filters are enforced per proposed position at execution.
+        out["allocation_notional_cap"] = str(budget)
         if budget < minimum_budget:
-            blockers.append(C.blocker(C.BUDGET_TOO_SMALL_FOR_LEVEL, minimum_deployable_budget=str(minimum_budget)))
+            out["allocation_advisory"] = (
+                "Some signals may be too small for the exchange at this risk level. "
+                "The bot will skip those orders rather than increase your allocation or risk.")
         # the typical position range, through the same sizing the engine runs
         if assumptions["typical_pct"] is not None:
             stops = {"tight": assumptions["tightest_pct"] / 100, "typical": assumptions["typical_pct"] / 100,
@@ -281,19 +286,23 @@ def evaluate(db, user_id: str, request: C.DeploymentRequest, *, now_ms: Optional
             sized = risk_sizing.preview_range(budget_usdt=budget, risk_fraction=money["effective_per_trade_risk_pct"] / 100,
                                               price=Decimal("1"), leverage_ceiling=profile.leverage_ceiling,
                                               stop_distances=stops, min_notional=min_notional,
-                                              max_position_usdt=request.advanced.max_position_usdt,
+                                              max_position_usdt=min(budget, Decimal(request.advanced.max_position_usdt))
+                                              if request.advanced.max_position_usdt is not None else budget,
                                               max_open_risk_fraction=profile.fraction("max_open_risk_pct"))
             out["typical_position"] = {k: {"notional_usdt": v["notional_usdt"], "margin_usdt": v["margin_usdt"],
                                            "leverage": v["leverage"], "approved": v["approved"], "reason": v["reason"]}
                                        for k, v in sized.items()}
             if not sized["typical"]["approved"] and sized["typical"]["reason"] == risk_sizing.RISK_SIZE_BELOW_EXCHANGE_MINIMUM:
-                blockers.append(C.blocker(C.RISK_SIZE_BELOW_EXCHANGE_MINIMUM))
+                out["allocation_advisory"] = (
+                    "The estimated typical position is below the exchange minimum. "
+                    "Ineligible orders will be skipped; your allocation remains unchanged.")
         else:
             out["typical_position"] = None
             out["typical_position_note"] = "STOP_DISTANCE_ASSUMPTION_REQUIRED"
         if request.advanced.max_position_usdt is not None and Decimal(request.advanced.max_position_usdt) < min_notional:
-            blockers.append(C.blocker(C.INVALID_ADVANCED_SETTINGS, field="max_position_usdt",
-                                      detail=f"below the exchange minimum notional {min_notional}"))
+            out["allocation_advisory"] = (
+                "Your per-position cap is below the typical exchange minimum. "
+                "Orders which cannot meet venue filters within your limits will be skipped.")
         if request.advanced.daily_loss_limit_pct is not None and \
                 Decimal(request.advanced.daily_loss_limit_pct) > profile.daily_loss_pause_pct:
             blockers.append(C.blocker(C.INVALID_ADVANCED_SETTINGS, field="daily_loss_limit_pct",

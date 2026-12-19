@@ -76,6 +76,8 @@ export interface DeploymentPreview {
     account_label?: string | null;
     account?: { equity: string; available_balance: string; wallet: string; source: string; observed_at: number };
     effective_budget?: string;
+    allocation_notional_cap?: string;
+    allocation_advisory?: string;
     money?: MoneyView;
     minimum_deployable_budget?: string;
     exchange_minimum_notional?: string;

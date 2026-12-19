@@ -31,7 +31,7 @@ def test_a_percentage_budget_is_that_share_of_the_equity_and_caps_the_notional_l
     boundary = _boundary(("percent_balance", 20.0), cap=None)
     assert R.resolve_capital_budget(boundary, 5000.0) == pytest.approx(1000.0)
     assert boundary.capital_budget == pytest.approx(1000.0)
-    assert boundary.limits.max_position_notional == pytest.approx(3000.0)        # budget x leverage
+    assert boundary.limits.max_position_notional == pytest.approx(1000.0)        # total allocation, not budget x leverage
     # The same number the deployment preview shows for this request.
     assert float(effective_budget(budget_type="percent_balance", budget_value="20", account_equity="5000")) == 1000.0
 
@@ -68,3 +68,11 @@ def test_the_runtime_sizes_a_percentage_bot_from_the_broker_equity(world, monkey
     assert out["capital_budget"] == pytest.approx(equity * 0.10)
     assert stage.call_args.kwargs["capital_budget"] == pytest.approx(equity * 0.10)   # not 10 "USDT"
     assert out["families"][0]["execution"]["status"]                                # it went on to execute
+
+
+def test_percentage_cap_recovers_when_equity_recovers_without_exceeding_user_ceiling():
+    boundary = _boundary(("percent_balance", 20.0), cap=750.0)
+    R.resolve_capital_budget(boundary, 1000.0)
+    assert boundary.limits.max_position_notional == 200.0
+    R.resolve_capital_budget(boundary, 5000.0)
+    assert boundary.limits.max_position_notional == 750.0
