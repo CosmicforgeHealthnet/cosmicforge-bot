@@ -53,7 +53,7 @@ function AccountCard({
   const marginUsed = capital?.initial_margin;
 
   return (
-    <div className="bg-card border border-border/50 rounded-2xl p-5 hover:border-primary/20 transition-colors">
+    <div className="bg-card border border-border/50 rounded-xl p-4 hover:border-primary/20 transition-colors">
       <div className="flex items-center gap-3 mb-4">
         <div className="w-10 h-10 bg-card rounded-lg flex items-center justify-center">
           <Building2 className="w-6 h-6 text-muted-foreground" />
@@ -207,7 +207,7 @@ export default function Portfolio() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
             <Wallet className="w-8 h-8 text-link" />
             Portfolio
           </h1>
@@ -256,35 +256,35 @@ export default function Portfolio() {
             settlement currency for these totals.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-gradient-to-br from-blue-500/10 to-purple-500/10 border border-blue-500/20 rounded-2xl p-6">
+            <div className="bg-card border border-border rounded-xl p-4">
               <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
                 <Wallet className="w-4 h-4 text-link" />
                 Margin Balance
               </div>
-              <div className="break-all text-3xl font-bold">
+              <div className="break-words text-2xl font-semibold">
                 {formatCurrency(totalBalance)}
               </div>
             </div>
 
             {/* Cash / Balance */}
-            <div className="bg-card border border-border/50 rounded-2xl p-6">
+            <div className="bg-card border border-border/50 rounded-xl p-4">
               <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
                 <DollarSign className="w-4 h-4 text-gain" />
                 Available balance
               </div>
-              <div className="break-all text-3xl font-bold">
+              <div className="break-words text-2xl font-semibold">
                 {formatCurrency(availableCash)}
               </div>
               <p className="text-xs text-muted-foreground mt-1">Available</p>
             </div>
 
             {/* Maintenance Margin / Invested */}
-            <div className="bg-card border border-border/50 rounded-2xl p-6">
+            <div className="bg-card border border-border/50 rounded-xl p-4">
               <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
                 <TrendingUp className="w-4 h-4 text-caution" />
                 Maintenance Margin
               </div>
-              <div className="break-all text-3xl font-bold">
+              <div className="break-words text-2xl font-semibold">
                 {formatCurrency(maintenanceMargin)}
               </div>
               <p className="text-xs text-muted-foreground mt-1">Required</p>
@@ -292,7 +292,7 @@ export default function Portfolio() {
 
             {/* Unrealized PnL */}
             <div
-              className={`bg-card border rounded-2xl p-6 ${(unrealizedPnL ?? 0) >= 0 ? "border-green-500/20" : "border-red-500/20"}`}
+              className={`bg-card border rounded-xl p-4 ${(unrealizedPnL ?? 0) >= 0 ? "border-green-500/20" : "border-red-500/20"}`}
             >
               <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
                 {(unrealizedPnL ?? 0) >= 0 ? (
@@ -317,7 +317,7 @@ export default function Portfolio() {
           </div>
 
           {/* Detailed Account Information (Binance Style) */}
-          <div className="bg-card border border-border/50 rounded-2xl p-6">
+          <div className="bg-card border border-border/50 rounded-xl p-4">
             <h2 className="text-lg font-bold mb-4">Account</h2>
 
             {/* Margin Ratio Section */}

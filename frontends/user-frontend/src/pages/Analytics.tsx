@@ -64,12 +64,12 @@ export default function Analytics() {
             initial={reduceMotion ? false : { opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
-            className="max-w-[1600px] mx-auto space-y-8"
+            className="max-w-[1600px] mx-auto space-y-4"
         >
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Analytics & Reports</h1>
+                    <h1 className="text-2xl font-semibold tracking-tight">Analytics & Reports</h1>
                     <div className="flex items-center gap-2 text-muted-foreground">
                         <p>Comprehensive insights into your trading performance.</p>
                     </div>
@@ -147,7 +147,7 @@ export default function Analytics() {
 
             {/* Navigation Tabs */}
             <div className="border-b border-border">
-                <div className="flex flex-wrap gap-4">
+                <div className="flex flex-wrap gap-3">
                     {[
                         { id: 'overview', label: 'Overview', icon: TrendingUp },
                         { id: 'trades', label: 'Trade History', icon: List },
@@ -158,7 +158,7 @@ export default function Analytics() {
                         <button
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id as AnalyticsTab)}
-                            className={`flex items-center gap-2 pb-4 text-sm font-medium transition-colors border-b-2 ${activeTab === tab.id
+                            className={`flex items-center gap-2 pb-3 text-sm font-medium transition-colors border-b-2 ${activeTab === tab.id
                                 ? 'border-primary text-link'
                                 : 'border-transparent text-muted-foreground hover:text-foreground'
                                 }`}
@@ -171,7 +171,7 @@ export default function Analytics() {
             </div>
 
             {/* Content Areas */}
-            <div className="min-h-[500px]">
+            <div className="min-h-[240px]">
                 {activeTab === 'overview' && <AnalyticsOverview timeframe={timeframe} />}
                 {activeTab === 'trades' && <TradesView timeframe={timeframe} />}
                 {activeTab === 'benchmarks' && <Benchmarks timeframe={timeframe} />}

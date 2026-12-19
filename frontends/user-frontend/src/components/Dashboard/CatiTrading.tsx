@@ -223,10 +223,10 @@ function ReasonText({ reason, withSeverity = false }: { reason: Reason | null | 
       <p>
         {withSeverity && <Badge className={`${severity.className} mr-2`}>{severity.label}</Badge>}
         <span>{reason.message || readable(reason.code)}</span>
-        {reason.code && <Code>{reason.code}</Code>}
+
       </p>
-      {reason.action && <p className="mt-0.5 text-xs text-muted-foreground">What to do: {reason.action}</p>}
-      {reason.detail && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{reason.detail}</p>}
+      {reason.action && <p className="mt-0.5 text-xs text-muted-foreground">{reason.action}</p>}
+      {(reason.code || reason.detail) && <details className="mt-1 text-xs text-muted-foreground"><summary>Technical details</summary>{reason.code && <Code>{reason.code}</Code>}{reason.detail && <p className="font-mono break-words">{reason.detail}</p>}</details>}
     </div>
   );
 }
@@ -358,8 +358,7 @@ function EntryPermission({ permission, orderSwitch, demoAccount }: {
       {permission?.reason && <div className="mt-1 text-muted-foreground"><ReasonText reason={permission.reason} /></div>}
 
       {blockers.length > 0 && (
-        <div className="mt-3">
-          <h5 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Blockers ({blockers.length})</h5>
+        <details className="mt-3 text-xs"><summary className="font-semibold">View blockers ({blockers.length})</summary>
           <ul className="mt-1 space-y-2">
             {blockers.map((blocker, index) => (
               <li key={`${blocker.code ?? 'blocker'}-${index}`} className="rounded bg-secondary p-2">
@@ -367,7 +366,7 @@ function EntryPermission({ permission, orderSwitch, demoAccount }: {
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
 
       {before && (

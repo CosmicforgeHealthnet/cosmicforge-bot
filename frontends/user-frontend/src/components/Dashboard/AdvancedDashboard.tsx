@@ -127,7 +127,7 @@ export function AdvancedDashboard() {
     return (
         <div className="space-y-6 animate-in fade-in duration-500 text-foreground">
             <TradingOverview accounts={accounts} summary={summary} partial={!!portfolioData?.account_errors?.length}/>
-            <h2 className="text-xl font-bold">Portfolio overview</h2>
+            <h2 className="text-lg font-semibold">Portfolio breakdown</h2>
             {!showConnectBrokerCTA && (
                 <>
                     {!portfolioEnvironment ? <p role="status">Account balances unavailable. No verified account reading.</p> : <p className="text-sm text-muted-foreground">{portfolioEnvironment} totals · settlement currency unspecified</p>}
@@ -135,8 +135,8 @@ export function AdvancedDashboard() {
                     {/* Top Metrics Row */}
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                         {/* Main Balance Card */}
-                        <div className="col-span-1 md:col-span-2 bg-secondary border border-border rounded-2xl p-6 relative overflow-hidden group shadow-xl shadow-black/20">
-                            <div className="absolute top-0 right-0 p-6 opacity-30">
+                        <div className="col-span-1 md:col-span-2 bg-secondary border border-border rounded-xl p-4 relative overflow-hidden group shadow-sm">
+                            <div className="hidden">
                                 <div className="w-24 h-24 bg-primary/20 rounded-full blur-3xl -mr-10 -mt-10" />
                             </div>
                             <div className="relative z-10 flex flex-col justify-between h-full">
@@ -169,7 +169,7 @@ export function AdvancedDashboard() {
                                     </button>
                                 </div>
 
-                                <div className="grid grid-cols-3 gap-8 pt-4 border-t border-border">
+                                <div className="grid grid-cols-3 gap-3 pt-4 border-t border-border">
                                     <div>
                                         <div className="text-xs text-muted-foreground mb-1" title="Unrealized profit or loss of the positions open now">Open P&L (unrealized)</div>
                                         <div className={`font-mono font-semibold ${(dayChange??0) >= 0 ? 'text-gain' : 'text-loss'}`}>
@@ -189,7 +189,7 @@ export function AdvancedDashboard() {
                         </div>
 
                         {/* Bot Performance Summary */}
-                        <div className="bg-secondary border border-border rounded-2xl p-6 flex flex-col justify-between hover:border-border transition-colors shadow-lg">
+                        <div className="bg-secondary border border-border rounded-xl p-4 flex flex-col justify-between hover:border-border transition-colors shadow-lg">
                             <div className="flex justify-between items-center mb-4">
                                 <span className="text-sm font-medium text-muted-foreground">Active Strategies</span>
                                 <Activity className="w-5 h-5 text-link" />
@@ -213,7 +213,7 @@ export function AdvancedDashboard() {
                         </div>
 
                         {/* PnL Reconciliation */}
-                        <div className="bg-secondary border border-border rounded-2xl p-6 flex flex-col justify-between hover:border-border transition-colors shadow-lg">
+                        <div className="bg-secondary border border-border rounded-xl p-4 flex flex-col justify-between hover:border-border transition-colors shadow-lg">
                             <div className="flex justify-between items-center mb-4">
                                 <span className="text-sm font-medium text-muted-foreground">PnL Reconciliation</span>
                                 <BarChart3 className="w-5 h-5 text-link" />
@@ -268,7 +268,7 @@ export function AdvancedDashboard() {
                     {/* Charts Section */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         {/* Cumulative closed-trade Net PnL Chart */}
-                        <div className="lg:col-span-2 bg-secondary border border-border rounded-2xl p-6 shadow-xl min-w-0 overflow-hidden">
+                        <div className="lg:col-span-2 bg-secondary border border-border rounded-xl p-4 shadow-xl min-w-0 overflow-hidden">
                             <div className="flex justify-between items-center mb-6">
                                 <div>
                                     <h2 className="text-lg font-bold text-foreground">Performance Overview</h2>
@@ -281,7 +281,7 @@ export function AdvancedDashboard() {
                         </div>
 
                         {/* Asset Allocation Donut */}
-                        <div className="bg-secondary border border-border rounded-2xl p-6 shadow-xl flex flex-col">
+                        <div className="bg-secondary border border-border rounded-xl p-4 shadow-xl flex flex-col">
                             <div className="flex justify-between items-center mb-6">
                                 <h2 className="text-lg font-bold text-foreground">Allocation</h2>
                             </div>
@@ -369,7 +369,7 @@ export function AdvancedDashboard() {
                         </div>
 
                         {/* Portfolio Activity */}
-                        <div className="bg-secondary border border-border rounded-2xl p-6 shadow-xl">
+                        <div className="bg-secondary border border-border rounded-xl p-4 shadow-xl">
                             <h2 className="text-lg font-bold text-foreground mb-6">Portfolio Activity</h2>
                             <div className="space-y-6">
                                 {recent_activity?.slice(0, 5).map((activity, i) => (
@@ -518,7 +518,7 @@ export function AdvancedDashboard() {
                         </div>
 
                         {/* Trading Performance Summary */}
-                        <div className="bg-secondary border border-border rounded-2xl p-6 shadow-xl flex flex-col gap-5">
+                        <div className="bg-secondary border border-border rounded-xl p-4 shadow-xl flex flex-col gap-5">
                             <div className="flex justify-between items-center">
                                 <h2 className="text-lg font-bold text-foreground">Trading Performance</h2>
                                 <BarChart3 className="w-4 h-4 text-muted-foreground" />
