@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import {
   ArrowUpRight,
+  EyeOff,
   LayoutGrid,
   Activity,
   BellRing,
@@ -155,10 +156,12 @@ export function TradingOverview({
   accounts,
   summary,
   partial = false,
+  onHideBalances,
 }: {
   accounts?: BrokerAccount[];
   summary?: PortfolioSummary;
   partial?: boolean;
+  onHideBalances?: () => void;
 }) {
   const shortcuts = useRef<HTMLDivElement>(null);
   const bots = useQuery({
@@ -227,7 +230,8 @@ export function TradingOverview({
           <div><small>{summary.environment} equity{partial ? " · partial" : ""}</small><strong>{summary.total_portfolio_value == null || !Number.isFinite(summary.total_portfolio_value) ? "—" : summary.total_portfolio_value.toLocaleString(undefined,{maximumFractionDigits:2})}</strong></div>
           <div><small>Unrealized P&amp;L</small><strong className={summary.total_unrealized_pnl == null ? "" : summary.total_unrealized_pnl < 0 ? "md-down" : summary.total_unrealized_pnl > 0 ? "md-up" : ""}>{summary.total_unrealized_pnl == null || !Number.isFinite(summary.total_unrealized_pnl) ? "—" : summary.total_unrealized_pnl.toLocaleString(undefined,{maximumFractionDigits:2,signDisplay:"exceptZero"})}</strong></div>
           <div><small>Open positions</small><strong>{summary.open_positions_count ?? "—"}</strong></div>
-          <Link to="/dashboard/portfolio">Portfolio <ArrowUpRight size={15}/></Link>
+          <div><small>Active bots</small><strong>{running ?? "—"}</strong></div>
+          <div className="md-kpi-actions">{onHideBalances && <button aria-label="Hide balances" title="Hide balances" onClick={onHideBalances}><EyeOff size={16}/></button>}<Link to="/dashboard/portfolio">Portfolio <ArrowUpRight size={15}/></Link></div>
         </section>
       )}
       <div className="md-board">
@@ -247,7 +251,7 @@ export function TradingOverview({
                 <ChevronRight size={14} />
               </b>
             </Link>
-            <Link to="/dashboard/bots">
+            <Link to={known && !bots.data?.length && linked ? "/dashboard/auto-pilot" : "/dashboard/bots"}>
               <span>
                 <Bot size={17} />{" "}
                 {known
@@ -259,11 +263,11 @@ export function TradingOverview({
                     : "Checking bots…"}
               </span>
               <b className={blocked ? "attention" : ""}>
-                {blocked ? blocked + " flagged" : "Manage"}{" "}
+                {blocked ? blocked + " flagged" : known && !bots.data?.length && linked ? "Configure" : "Manage"}{" "}
                 <ChevronRight size={14} />
               </b>
             </Link>
-            {!!linked && (
+            {!summary?.environment && !!linked && (
               <Link to="/dashboard/portfolio">
                 <span>
                   <Activity size={17} />

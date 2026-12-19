@@ -177,6 +177,11 @@ function num(value: number | string | null | undefined): string {
   return String(value);
 }
 
+function compactPrice(value: number | string | null | undefined): string {
+  const n = Number(value);
+  return value == null || value === "" || !Number.isFinite(n) ? num(value) : n.toLocaleString("en-US", { maximumSignificantDigits: 8, useGrouping: false });
+}
+
 function signedClass(value: number | string | null | undefined): string {
   const n = Number(value);
   if (value === null || value === undefined || value === '' || !Number.isFinite(n) || n === 0) return 'text-foreground';
@@ -289,9 +294,9 @@ function SignalPanel({ signal, strategy }: { signal: LatestSignal | null | undef
         <span className="ml-auto text-xs text-muted-foreground">{signal.tradable_now ? 'Entry window open' : 'Entry window closed'}</span>
       </div>
       <dl>
-        <div><dt>Entry reference</dt><dd>{num(signal.entry_reference)}</dd></div>
-        <div><dt>Stop</dt><dd>{num(signal.stop)}</dd></div>
-        <div><dt>Target</dt><dd>{num(signal.target)}</dd></div>
+        <div><dt>Entry reference</dt><dd title={num(signal.entry_reference)}>{compactPrice(signal.entry_reference)}</dd></div>
+        <div><dt>Stop</dt><dd title={num(signal.stop)}>{compactPrice(signal.stop)}</dd></div>
+        <div><dt>Target</dt><dd title={num(signal.target)}>{compactPrice(signal.target)}</dd></div>
       </dl>
       <p className="text-xs text-muted-foreground">Signal generated {formatTime(signal.decision_time_ms)}</p>
       <details>
@@ -345,7 +350,7 @@ function EntryPermission({ permission, orderSwitch, demoAccount }: {
   return (
     <div className="mt-3 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold">Can the bot open new trades?</h4>
+        <h4 className="text-sm font-semibold">Order permissions</h4>
         {permission?.entries_allowed === true ? (
           <Badge className="border-green-500/30 bg-green-500/10 text-gain">Yes — entries allowed</Badge>
         ) : (
@@ -354,7 +359,7 @@ function EntryPermission({ permission, orderSwitch, demoAccount }: {
           </Badge>
         )}
       </div>
-      {permission?.summary && <p className="mt-2 text-sm">{permission.summary}{permission.state && <Code>{permission.state}</Code>}</p>}
+      {permission?.summary && <p className="mt-2 text-sm">{permission.summary}</p>}
       {permission?.reason && <div className="mt-1 text-muted-foreground"><ReasonText reason={permission.reason} /></div>}
 
       {blockers.length > 0 && (
@@ -370,14 +375,13 @@ function EntryPermission({ permission, orderSwitch, demoAccount }: {
       )}
 
       {before && (
-        <div className="mt-3">
-          <h5 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Result before the order switch</h5>
+        <details className="mt-2 text-xs"><summary className="cursor-pointer text-link">Evaluation before order switch</summary>
           {typeof before === 'string' ? <p className="text-sm">{readable(before)}<Code>{before}</Code></p> : <ReasonText reason={before} />}
-        </div>
+        </details>
       )}
 
       {orderSwitch && (
-        <div className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
+        <details className="mt-2 border-t border-border pt-2 text-xs text-muted-foreground"><summary className="cursor-pointer text-link">Server order settings</summary>
           <p>
             Order switch (configuration): demo orders {orderSwitch.demo_orders_enabled ? 'on' : 'off'} · real-money orders{' '}
             {orderSwitch.live_orders_enabled ? 'on' : 'off'}.
@@ -387,7 +391,7 @@ function EntryPermission({ permission, orderSwitch, demoAccount }: {
               ? 'The switch for this account is on, but it does not by itself allow orders: the entry permission above decides.'
               : 'The switch for this account is off, so no order is sent even when an entry would otherwise be allowed.'}
           </p>
-        </div>
+        </details>
       )}
     </div>
   );
@@ -502,18 +506,18 @@ function AccountCard({ account }: { account: Account }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">
           {account.exchange ? readable(account.exchange) : 'Unknown exchange'}
-          <Code>{account.account_id}</Code>
+          
         </h3>
         <EnvironmentBadge account={account} />
       </div>
 
       <ExperimentalDemoNotice demo={account.experimental_demo} />
 
-      <div className="mt-3 grid gap-3 md:grid-cols-3">
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3 items-start">
         <Tile title="Exchange connection">
           <div role="status">
             <Badge className={health?.className ?? 'border-border/40 bg-secondary/10 text-muted-foreground'}>{health?.label ?? 'Unknown'}</Badge>
-            {account.connection?.status && <Code>{account.connection.status}</Code>}
+            
           </div>
           <p className="text-xs text-muted-foreground">Last account read {formatAge(account.connection?.last_read_age_seconds)}</p>
           {account.connection?.health !== 'CONNECTED' && account.connection?.problem && <ReasonText reason={account.connection.problem} />}
@@ -545,7 +549,7 @@ function AccountCard({ account }: { account: Account }) {
         <Tile title="Last strategy evaluation">
           {evaluation ? (
             <>
-              <p className="font-medium">{readable(evaluation.result)}{evaluation.result && <Code>{evaluation.result}</Code>}</p>
+              <p className="font-medium">{readable(evaluation.result)}</p>
               <p className="text-xs text-muted-foreground">
                 {formatTime(evaluation.evaluated_at_ms)}
                 {evaluation.symbol && ` · ${evaluation.symbol}${evaluation.side ? ` ${evaluation.side}` : ''}`}
@@ -560,8 +564,7 @@ function AccountCard({ account }: { account: Account }) {
       </div>
 
       <EntryPermission permission={account.entry_permission} orderSwitch={account.order_switch} demoAccount={demoAccount} />
-      <PositionsTable positions={account.open_positions} />
-      <TradesTable trades={account.recent_trades} />
+      <details open={!!account.open_positions?.length} className="mt-3 text-sm"><summary className="cursor-pointer text-link">Positions &amp; trades · {account.open_positions?.length ?? "—"} open</summary><PositionsTable positions={account.open_positions} /><TradesTable trades={account.recent_trades} /></details>
     </div>
   );
 }
@@ -587,7 +590,7 @@ export function CatiTrading({ setup = false }: {setup?: boolean} = {}) {
     </section>;
   }
   return (
-    <section className="mb-6 rounded-xl border border-border bg-card p-5 text-foreground" aria-label="Bot trading status">
+    <section className="rounded-xl border border-border bg-card p-4 text-foreground" aria-label="Bot trading status">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Bot trading status</h2>
@@ -629,7 +632,7 @@ export function CatiTrading({ setup = false }: {setup?: boolean} = {}) {
               </AppLink>
             </div>
           ) : (
-            <div className="mt-4 space-y-4">
+            <div className="mt-3 space-y-3">
               {accounts.map((account) => <AccountCard key={account.account_id} account={account} />)}
             </div>
           )}
