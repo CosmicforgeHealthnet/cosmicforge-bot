@@ -103,7 +103,9 @@ def apply(cidr):
     require(Path(PROXY).is_file() and SITE.is_file() and not SITE.is_symlink(),'Check gateway installation')
     require(not BASE.is_symlink() and BASE.stat().st_uid==0 and not BASE.stat().st_mode & 0o022,'Unsafe socket directory')
     ready()
-    workers={x.split()[0] for x in run("docker","top",GW,"-eo","uid,args").splitlines() if "nginx: worker process" in x}
+    top=run("docker","top",GW).splitlines()
+    pid=top[0].split().index("PID")
+    workers={run("ps","-o","uid=","-p",row.split()[pid]) for row in top[1:] if "nginx: worker process" in row}
     require(len(workers)==1, "Could not determine Nginx worker UID")
     uid=workers.pop()
     require(uid.isdigit() and int(uid)>0,"Expected an unprivileged Nginx worker")
