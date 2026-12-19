@@ -176,16 +176,16 @@ const NotificationSettings: React.FC = () => {
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-6">
-      <h1 className="text-3xl font-bold mb-6">Notification Settings</h1>
+    <div className="max-w-4xl mx-auto space-y-4">
+      <h1 className="text-2xl font-semibold">Notification Settings</h1>
 
       {/* Push Notification Configuration */}
-      <div className="bg-card dark:bg-card rounded-lg shadow p-6 mb-6">
-        <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
+      <div className="bg-card border border-border rounded-xl p-4">
+        <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
           <Smartphone size={20} /> Push Notifications
         </h2>
 
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="font-medium">Browser Notifications</p>
             <p className="text-sm text-muted-foreground">
@@ -257,7 +257,7 @@ const NotificationSettings: React.FC = () => {
               {devices.map((device) => (
                 <div
                   key={device.deviceId}
-                  className="flex items-center justify-between p-3 bg-secondary dark:bg-card rounded"
+                  className="flex flex-wrap items-center justify-between gap-3 p-3 bg-secondary dark:bg-card rounded"
                 >
                   <div className="flex items-center gap-3">
                     <Smartphone size={16} />
@@ -292,8 +292,8 @@ const NotificationSettings: React.FC = () => {
       </div>
 
       {/* Telegram Configuration */}
-      <div className="bg-card dark:bg-card rounded-lg shadow p-6 mb-6">
-        <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
+      <div className="bg-card border border-border rounded-xl p-4">
+        <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
           <Send size={20} /> Telegram
         </h2>
 
@@ -348,8 +348,8 @@ const NotificationSettings: React.FC = () => {
       </div>
 
       {/* Preferences Grid */}
-      <div className="bg-card dark:bg-card rounded-lg shadow p-6">
-        <h2 className="text-xl font-semibold mb-4">Notification Preferences</h2>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <h2 className="text-lg font-semibold mb-3">Notification Preferences</h2>
 
         <div className="overflow-x-auto">
           <div className="grid gap-4 lg:hidden">
@@ -365,7 +365,7 @@ const NotificationSettings: React.FC = () => {
                   {channels.map((channel) => (
                     <label
                       key={channel}
-                      className="flex items-center justify-between min-h-11 gap-2 capitalize"
+                      className="flex flex-wrap items-center justify-between gap-3 min-h-11 gap-2 capitalize"
                     >
                       <span className="flex items-center gap-2">
                         {getChannelIcon(channel)}

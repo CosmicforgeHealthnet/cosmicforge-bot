@@ -129,7 +129,7 @@ export default function BotDetails() {
 
     if (error || !bot) {
         return (
-            <div className="text-center py-12">
+            <div className="text-center py-6">
                 <AlertTriangle className="w-12 h-12 text-loss mx-auto mb-4" />
                 <h3 className="text-xl font-bold text-foreground mb-2">Failed to load bot details</h3>
                 <p className="text-muted-foreground mb-6">{(error as Error)?.message || "Bot not found"}</p>
@@ -137,7 +137,7 @@ export default function BotDetails() {
                     onClick={() => navigate('/dashboard/bots')}
                     className="px-4 py-2 bg-secondary hover:bg-secondary rounded-lg text-foreground transition-colors"
                 >
-                    Back to Dashboard
+                    Back to bots
                 </button>
             </div>
         );
@@ -157,7 +157,7 @@ export default function BotDetails() {
     };
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
@@ -168,7 +168,7 @@ export default function BotDetails() {
                         <ArrowLeft className="w-5 h-5" />
                     </button>
                     <div>
-                        <div className="flex items-center gap-3 mb-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
                             <h1 className="text-2xl font-bold text-foreground">{bot.name}</h1>
                             <StatusBadge status={bot.status} />
                             <BotHealthBadge status={bot.bot_health_status} />
@@ -236,7 +236,7 @@ export default function BotDetails() {
 
 
             {/* Overview Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <StatCard
                     label="Total PnL"
                     value={bot.performance?.total_pnl==null?"—":`${(bot.performance?.total_pnl ?? 0) >= 0 ? '+' : ''}${(bot.performance?.total_pnl ?? 0).toFixed(2)}`}
@@ -287,9 +287,9 @@ export default function BotDetails() {
                     />
                 </div>
 
-                <div className="p-6 min-h-[400px]">
+                <div className="p-4 min-h-[300px]">
                     {activeTab === 'overview' && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                                 <h3 className="text-lg font-semibold text-foreground mb-4">Bot Health</h3>
                                 <div className="space-y-3 bg-secondary p-4 rounded-xl border border-border mb-8">

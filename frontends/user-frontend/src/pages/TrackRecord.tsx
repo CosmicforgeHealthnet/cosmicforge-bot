@@ -20,8 +20,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
     return (
-        <div className="rounded-xl border border-gray-200 bg-gray-50 p-6 text-gray-700">
-            <h3 className="font-semibold text-[#1E1B4B] mb-2">{title}</h3>
+        <div className="rounded-xl border border-border bg-muted p-6 text-muted-foreground">
+            <h3 className="font-semibold text-foreground mb-2">{title}</h3>
             <div className="text-sm space-y-2">{children}</div>
         </div>
     );
@@ -37,7 +37,7 @@ function SeriesDetail({ seriesId }: { seriesId: string }) {
     return (
         <div className="mt-4 space-y-4">
             <div>
-                <h4 className="font-semibold text-[#1E1B4B] mb-2">Groups (account class and risk level)</h4>
+                <h4 className="font-semibold text-foreground mb-2">Groups (account class and risk level)</h4>
                 <ul className="text-sm space-y-1">
                     {data.aggregates.map(g => (
                         <li key={`${g.account_class}-${g.risk_level}`}>
@@ -51,7 +51,7 @@ function SeriesDetail({ seriesId }: { seriesId: string }) {
             </div>
             {data.daily_index.length > 0 && (
                 <div className="overflow-x-auto">
-                    <h4 className="font-semibold text-[#1E1B4B] mb-2">Daily index (starts at 1.00)</h4>
+                    <h4 className="font-semibold text-foreground mb-2">Daily index (starts at 1.00)</h4>
                     <HistoryChart values={data.daily_index.map(p=>Number(p.index))}/>
                     <table className="min-w-full text-sm">
                         <thead>
@@ -70,7 +70,7 @@ function SeriesDetail({ seriesId }: { seriesId: string }) {
                 </div>
             )}
             <div>
-                <h4 className="font-semibold text-[#1E1B4B] mb-2">Limitations of this series</h4>
+                <h4 className="font-semibold text-foreground mb-2">Limitations of this series</h4>
                 <ul className="list-disc ml-6 text-sm space-y-1">
                     {data.limitations.map(l => <li key={l}>{l}</li>)}
                 </ul>
@@ -87,10 +87,10 @@ function SeriesCard({ series }: { series: SeriesSummary }) {
     const [open, setOpen] = useState(false);
     const m = publishedMetrics(series.composite);
     return (
-        <article className="rounded-xl border border-gray-200 p-6">
+        <article className="rounded-xl border border-border p-4">
             <header className="flex flex-wrap items-start justify-between gap-2 mb-4">
                 <div>
-                    <h3 className="text-lg font-semibold text-[#1E1B4B]">{series.family_id}</h3>
+                    <h3 className="text-lg font-semibold text-foreground">{series.family_id}</h3>
                     <p className="text-sm text-gray-500">{KIND_NAMES[series.source_kind]} · {series.venue}</p>
                 </div>
                 <span className="rounded-full bg-amber-500/10 border border-amber-200 px-3 py-1 text-xs font-semibold text-amber-800">
@@ -115,7 +115,7 @@ function SeriesCard({ series }: { series: SeriesSummary }) {
                 </p>
             )}
             <button type="button" onClick={() => setOpen(o => !o)}
-                    className="mt-4 text-sm font-medium text-[#1E1B4B] underline">
+                    className="mt-4 text-sm font-medium text-foreground underline">
                 {open ? "Hide details" : "Show details"}
             </button>
             {open && <SeriesDetail seriesId={series.series_id} />}
@@ -131,10 +131,10 @@ export default function TrackRecord() {
 
     return (
         <div className="bg-white">
-            <article className="max-w-4xl mx-auto px-6 pt-32 pb-24 space-y-10 text-gray-700 leading-relaxed">
+            <article className="max-w-4xl mx-auto px-6 pt-32 pb-24 space-y-10 text-muted-foreground leading-relaxed">
                 <header className="space-y-4">
                     <div className="kicker">Performance reporting</div>
-                    <h1 className="text-4xl font-bold text-[#1E1B4B]">Track Record</h1>
+                    <h1 className="text-2xl font-semibold text-foreground">Track Record</h1>
                     <p className="text-lg">
                         Performance is published separately for backtests, demo trading and live trading. These are
                         different things and are never combined. Results are not audited, and past performance does
@@ -147,12 +147,12 @@ export default function TrackRecord() {
                     </p>
                 </header>
 
-                <div role="group" aria-label="Track record type" className="flex gap-2 border-b border-gray-200">
+                <div role="group" aria-label="Track record type" className="flex gap-2 border-b border-border">
                     {TABS.map(t => (
                         <button key={t.key} type="button" aria-pressed={tab === t.key}
                                 onClick={() => setTab(t.key)}
                                 className={`px-4 py-2 -mb-px border-b-2 font-medium ${tab === t.key
-                                    ? "border-[#1E1B4B] text-[#1E1B4B]" : "border-transparent text-gray-500 hover:text-[#1E1B4B]"}`}>
+                                    ? "border-[#1E1B4B] text-foreground" : "border-transparent text-gray-500 hover:text-foreground"}`}>
                             {t.title}
                         </button>
                     ))}
@@ -184,7 +184,7 @@ export default function TrackRecord() {
                 </section>
 
                 <section id="methodology" className="space-y-4">
-                    <h2 className="text-2xl font-bold text-[#1E1B4B]">Methodology</h2>
+                    <h2 className="text-2xl font-bold text-foreground">Methodology</h2>
                     <ul className="list-disc ml-6 space-y-2 text-sm">
                         <li>
                             <strong>Daily return.</strong> r = (ending equity − starting equity − net deposits) ÷

@@ -142,7 +142,7 @@ export default function EditBot() {
 
   if (error || !bot) {
     return (
-      <div className="text-center py-12">
+      <div className="text-center py-6">
         <AlertTriangle className="w-12 h-12 text-loss mx-auto mb-4" />
         <h3 className="text-xl font-bold text-foreground mb-2">
           Bot not found
@@ -158,7 +158,7 @@ export default function EditBot() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-2xl mx-auto space-y-4">
       <div className="flex items-center gap-4 mb-6">
         <button
           onClick={leave}
@@ -172,7 +172,7 @@ export default function EditBot() {
         </h1>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {/* General Settings */}
         <div className="bg-card border border-border rounded-xl p-6 space-y-4">
           <h2 className="text-lg font-semibold text-foreground mb-4">
@@ -188,7 +188,7 @@ export default function EditBot() {
         </div>
 
         {/* Capital Deployment & Trade Size */}
-        <div className="bg-card border border-border rounded-xl p-6 space-y-6">
+        <div className="bg-card border border-border rounded-xl p-6 space-y-4">
           <h2 className="text-lg font-semibold text-foreground">
             Capital & Sizing
           </h2>

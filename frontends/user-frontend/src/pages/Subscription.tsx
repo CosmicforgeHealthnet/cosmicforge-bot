@@ -33,8 +33,8 @@ const PricingCard = ({ plan, onSelect, currentPlanId,busy }: { plan: import("@/a
 
     return (
         <motion.div
-            whileHover={{ y: -5 }}
-            className={`relative p-6 rounded-2xl border ${plan.is_popular ? 'border-primary shadow-xl bg-primary/5' : 'border-border bg-card'} flex flex-col`}
+            whileHover={{ y: -2 }}
+            className={`relative p-4 rounded-xl border ${plan.is_popular ? 'border-primary bg-primary/5' : 'border-border bg-card'} flex flex-col`}
         >
             {plan.is_popular && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-primary text-primary-foreground px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide">
@@ -49,12 +49,12 @@ const PricingCard = ({ plan, onSelect, currentPlanId,busy }: { plan: import("@/a
 
             <div className="mb-6">
                 <div className="flex items-baseline gap-1">
-                    <span className="text-4xl font-extrabold">{price} {plan.currency}</span>
+                    <span className="text-2xl font-bold">{price} {plan.currency}</span>
                     <span className="text-muted-foreground">/{plan.interval}</span>
                 </div>
             </div>
 
-            <ul className="space-y-3 mb-8 flex-1">
+            <ul className="space-y-2 mb-4 flex-1">
                 {(plan.features??[]).map((feature, i: number) => (
                     <li key={i} className={`flex items-start gap-3 text-sm ${feature.included ? '' : 'text-muted-foreground line-through'}`}>
                         {feature.included?<Check className="w-4 h-4 text-gain shrink-0 mt-0.5" />:<span aria-label="Excluded">−</span>}
@@ -247,12 +247,12 @@ export default function Subscription() {
         const billingView = deriveSubscriptionView(subscription);
 
         return (
-            <div className="max-w-6xl mx-auto space-y-8 animate-in fade-in duration-500">
+            <div className="max-w-6xl mx-auto space-y-4 animate-in fade-in duration-500">
 
                 {/* Header */}
                 <div className="flex items-center justify-between">
                     <div>
-                        <h1 className="text-3xl font-bold">Subscription & Billing</h1>
+                        <h1 className="text-2xl font-semibold">Subscription & Billing</h1>
                         <p className="text-muted-foreground">Manage your plan, payment methods, and usage.</p>
                     </div>
                     <button onClick={() => setView("pricing")} className="text-sm text-muted-foreground hover:text-link">
@@ -261,13 +261,13 @@ export default function Subscription() {
                 </div>
 
                 {/* Main Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
 
                     {/* Left Column: Status & Usage */}
                     <div className="lg:col-span-2 space-y-6">
 
                         {/* Status Card */}
-                        <div className="bg-card border border-border rounded-xl p-6 shadow-sm relative overflow-hidden">
+                        <div className="bg-card border border-border rounded-xl p-4 relative overflow-hidden">
                             <div className="absolute top-0 right-0 p-32 bg-primary/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
 
                             <div className="flex items-start justify-between mb-6 relative">
@@ -404,7 +404,7 @@ export default function Subscription() {
                     {/* Right Column: Upgrades & Upsell */}
                     <div className="space-y-6">
                         {currentPlan.id !== 'plan_whale' && (
-                            <div className="bg-gradient-to-br from-primary/10 to-purple-500/10 border border-primary/20 rounded-xl p-6">
+                            <div className="bg-card border border-border rounded-xl p-4">
                                 <div className="w-12 h-12 bg-primary/20 rounded-lg flex items-center justify-center mb-4 text-link">
                                     <Zap className="w-6 h-6" />
                                 </div>
@@ -436,7 +436,7 @@ export default function Subscription() {
             )}
 
             <div className="text-center max-w-2xl mx-auto space-y-4">
-                <h1 className="text-4xl font-extrabold tracking-tight text-foreground">
+                <h1 className="text-2xl font-bold tracking-tight text-foreground">
                     Simple, transparent pricing
                 </h1>
                 <p className="text-lg text-muted-foreground">
@@ -462,7 +462,7 @@ export default function Subscription() {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 px-4 md:px-0">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 px-4 md:px-0">
                 {plans.filter(p => p.price === 0 || p.interval === (billingCycle === 'monthly' ? 'month' : 'year')).map((plan) => (
                     <PricingCard
                         key={plan.id}
