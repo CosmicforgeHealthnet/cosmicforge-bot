@@ -1,60 +1,284 @@
-import { ArrowRight, Cable, ShieldCheck, Bot, ChevronRight, MonitorCheck, Clock3 } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  LayoutGrid,
+  Activity,
+  BellRing,
+  Bot,
+  BookOpen,
+  Cable,
+  ChartNoAxesCombined,
+  ChevronRight,
+  CreditCard,
+  FlaskConical,
+  Gauge,
+  Headphones,
+  IdCard,
+  KeyRound,
+  Layers,
+  Radio,
+  Settings2,
+  ShieldCheck,
+  UserRound,
+  Wallet,
+  Zap,
+} from "lucide-react";
 import { Link } from "react-router-dom";
-import type { BrokerAccount } from "@/api/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, type BrokerAccount, type PortfolioSummary } from "@/api/client";
+import { getSignalPreferences, updateSignalPreferences } from "@/api/signals";
 import { CatiTrading } from "./CatiTrading";
+import { MarketChart } from "./MarketChart";
 import "./overview.css";
 
-// Decorative connection paths, independent of price or performance data.
-function ConnectionArt() {
-  return <div className="connection-art" aria-hidden="true">
-    <svg viewBox="0 0 480 240" fill="none">
-      <defs>
-        <linearGradient id="cx-wire"><stop stopColor="#4587ff" stopOpacity="0"/><stop offset=".47" stopColor="#62acff"/><stop offset="1" stopColor="#485fff" stopOpacity=".4"/></linearGradient>
-        <pattern id="cx-dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#699bff" opacity=".38"/></pattern>
-      </defs>
-      <rect x="70" width="410" height="240" fill="url(#cx-dots)" />
-      {Array.from({ length: 19 }, (_, i) =>
-        <path key={i} d={`M-12 ${200-i*7} C115 ${185-i*16} 140 ${27+i*13} 252 ${94+i*2.7} S378 ${263-i*12} 510 ${74-i*7}`} stroke="url(#cx-wire)" strokeWidth="1.15"/>)}
-      {[68,90,111].map(r=><circle key={r} cx="264" cy="119" r={r} stroke="#7ea9ff" opacity=".22"/>)}
-      <circle cx="264" cy="119" r="56" fill="#0c1a38" stroke="#679fff" strokeWidth="1.3"/>
-      <image href="/cx/CX-symbol-on-navy.svg" x="231" y="93" width="66" height="52"/>
-      {[[191,67],[328,51],[336,173],[165,169]].map(([x,y])=><g key={x}><circle cx={x} cy={y} r="8" fill="#428cff" opacity=".26"/><circle cx={x} cy={y} r="3" fill="#adceff"/></g>)}
-    </svg>
-  </div>;
+const paths = [
+  ["Bots", "bots", Bot],
+  ["Brokers", "brokers", Cable],
+  ["Portfolio", "portfolio", Wallet],
+  ["Analytics", "analytics", ChartNoAxesCombined],
+  ["Signals", "signals", Radio],
+  ["Simulations", "backtests", FlaskConical],
+  ["Notifications", "notifications", BellRing],
+  ["Security", "security", ShieldCheck],
+  ["Academy", "academy", BookOpen],
+  ["Account", "profile", UserRound],
+  ["Subscription", "subscription", CreditCard],
+  ["Verification", "kyc", IdCard],
+  ["Developer", "developer", KeyRound],
+  ["Support", "support", Headphones],
+] as const;
+const rules = [
+  ["notifications_enabled", "Signal alerts", BellRing],
+  ["notify_new_signal", "New signals", Radio],
+  ["notify_entry_window_expiring", "Entry window closing", Gauge],
+  ["notify_sl_hit", "Stop loss reached", ShieldCheck],
+  ["notify_tp1_hit", "First target reached", Layers],
+] as const;
+type Rule = (typeof rules)[number][0];
+const prefKey = ["signals", "preferences"];
+
+function Automations() {
+  const cache = useQueryClient();
+  const settings = useQuery({
+    queryKey: prefKey,
+    queryFn: getSignalPreferences,
+    retry: false,
+  });
+  const save = useMutation({
+    mutationFn: async ({ key, value }: { key: Rule; value: boolean }) => {
+      const updated = await updateSignalPreferences({ [key]: value });
+      if (!updated || Boolean(updated[key]) !== value || updated[key] == null)
+        throw Error("Change unconfirmed");
+      return updated;
+    },
+    onMutate: () => cache.cancelQueries({ queryKey: prefKey }),
+    onSuccess: (data) => {
+      cache.setQueryData(prefKey, data);
+    },
+    onSettled: () => cache.invalidateQueries({ queryKey: prefKey }),
+    retry: false,
+  });
+  const prefs = settings.data;
+  return (
+    <section className="md-card md-automation">
+      <div className="md-row">
+        <h2>
+          <Zap size={17} /> Automations
+        </h2>
+        <Link to="/dashboard/signals" aria-label="All signal settings">
+          <Settings2 size={17} />
+        </Link>
+      </div>
+      {settings.isError || (!settings.isPending && !prefs) ? (
+        <button onClick={() => settings.refetch()}>
+          Alerts unavailable. Retry
+        </button>
+      ) : !prefs ? (
+        <p role="status">Loading alert rules…</p>
+      ) : (
+        rules.map(([key, title, Icon]) => {
+          const off =
+            key !== "notifications_enabled" && !prefs.notifications_enabled;
+          return (
+            <button
+              role="switch"
+              aria-checked={!!prefs[key]}
+              key={key}
+              disabled={save.isPending || off || prefs[key] == null}
+              onClick={() => save.mutate({ key, value: !prefs[key] })}
+            >
+              <Icon size={15} />
+              {title}
+              <i />
+            </button>
+          );
+        })
+      )}
+      <p role="status" className={save.isError ? "md-down" : ""}>
+        {save.isPending
+          ? "Saving…"
+          : save.isError
+            ? "Couldn’t confirm the change. Check settings."
+            : save.isSuccess
+              ? "Alert settings saved"
+              : prefs && !prefs.notifications_enabled
+                ? "Turn on signal alerts to activate rules."
+                : "Alerts only · No orders placed"}
+      </p>
+    </section>
+  );
 }
 
-export function AccountSetup({ accounts }: { accounts: BrokerAccount[] }) {
-  const account = accounts.find(a => ["invalid","error","restricted"].includes(a.status))
-    ?? accounts.find(a => a.status === "validating") ?? accounts.find(a => a.status === "draft") ?? accounts[0];
-  const pending = account?.status === "validating";
-  const draft = account?.status === "draft";
-  const name = account?.broker_id === "binance" ? "Binance" : account?.broker_id?.toUpperCase();
-  const mode = account?.environment?.toUpperCase();
-  const failed = account && ["invalid","error","restricted"].includes(account.status);
-  const title = failed ? "Verify your broker account" : pending ? "Verification in progress" :
-    draft ? "Finish connecting your broker" : account ? "Review your broker account" : "Connect your first broker";
-  const help = failed ? "We couldn’t verify the connection. Review your API credentials and broker permissions, then try again."
-    : pending ? "Check the connection status before submitting your credentials again."
-    : "Link a broker to see your balances and positions. You can start with a demo account using virtual funds.";
-  return <div className="setup-overview">
-    <div className="setup-heading"><h1>Trading overview</h1><Link to="/dashboard/backtests">Simulations <ChevronRight size={15}/></Link></div>
-    <section className="setup-hero">
-      <ConnectionArt/>
-      <div className="setup-copy">
-        <div className="setup-kicker"><span className={failed ? "needs-check" : ""}/>{account ? [name,mode || "Environment unknown"].join("  /  ") : "Account setup"}</div>
-        <h2>{title}</h2><p>{help}</p>
-        <Link className="cx-action" to="/dashboard/brokers">{account ? "Review connection" : "Connect broker"} <ArrowRight size={17}/></Link>
+function QuickAccess() {
+  const [all, expand] = useState(false);
+  return (
+    <section className="md-card md-quick">
+      <div className="md-row">
+        <h2>Quick access</h2>
+        <button aria-expanded={all} onClick={() => expand(!all)}>
+          {all ? "Show less" : "All tools"} <ChevronRight size={14} />
+        </button>
+      </div>
+      <div>
+        {paths.slice(0, all ? paths.length : 8).map(([label, path, Icon]) => (
+          <Link to={"/dashboard/" + path} key={path}>
+            <Icon size={18} />
+            {label}
+          </Link>
+        ))}
       </div>
     </section>
-    <div className="setup-grid">
-      <section className="setup-steps">
-        <h2>Before trading</h2>
-        <div><Cable/><div><strong>Connect a broker</strong><p>{failed ? "Verification needs attention" : pending ? "Waiting for verification" : "Choose the account and market"}</p></div><Clock3 size={16}/></div>
-        <div><Bot/><div><strong>Configure a bot</strong><p>Choose a strategy and set risk limits.</p></div></div>
-        <div><ShieldCheck/><div><strong>Review trading permissions</strong><p>Check the environment and order controls.</p></div></div>
-      </section>
-      <CatiTrading setup/>
+  );
+}
+
+export function TradingOverview({
+  accounts,
+  summary,
+  partial = false,
+}: {
+  accounts?: BrokerAccount[];
+  summary?: PortfolioSummary;
+  partial?: boolean;
+}) {
+  const shortcuts = useRef<HTMLDivElement>(null);
+  const bots = useQuery({
+    queryKey: ["botInstances"],
+    queryFn: () => api.getBotInstances(),
+    refetchInterval: 30_000,
+  });
+  const known = !bots.isError && Array.isArray(bots.data);
+  const running = known
+    ? bots.data?.filter((bot) => bot.status === "active").length
+    : undefined;
+  const blocked = known
+    ? bots.data?.filter(
+        (bot) => bot.status === "error" || !!bot.block_reason_code,
+      ).length
+    : undefined;
+  const linked = accounts?.filter((a) => a.status === "connected").length;
+  const issue = accounts?.find((a) =>
+    ["invalid", "error", "restricted", "validating", "draft"].includes(
+      a.status,
+    ),
+  );
+  const setup = linked === 0;
+  const broker =
+    issue?.broker_id === "binance" ? "Binance" : issue?.broker_id.toUpperCase();
+  const mode = issue?.environment?.toUpperCase();
+  const accountLabel = issue
+    ? [broker, mode].filter(Boolean).join(" · ")
+    : linked
+      ? linked + " connected"
+      : accounts?.length
+        ? "Review accounts"
+        : "Connect broker";
+  const issueLabel =
+    issue?.status === "validating"
+      ? "Verifying"
+      : issue?.status === "draft"
+        ? "Resume setup"
+        : issue?.status === "invalid"
+          ? "Retry"
+          : "Verify";
+  return (
+    <div className="market-desk">
+      <div className="md-header">
+        <h1>Trading overview</h1>
+        <button
+          className="md-jump"
+          onClick={() => {
+            shortcuts.current?.focus({ preventScroll: true });
+            shortcuts.current?.scrollIntoView({ block: "start" });
+          }}
+        >
+          <LayoutGrid size={15} /> Tools
+        </button>
+        <div>
+          <Link to="/dashboard/backtests/new">
+            <FlaskConical size={16} /> Simulate
+          </Link>
+          <Link className="cx-action" to="/dashboard/auto-pilot">
+            <Zap size={16} /> Auto Pilot
+          </Link>
+        </div>
+      </div>
+      <div className="md-board">
+        <MarketChart />
+        <aside className="md-stack">
+          <section
+            className="md-card md-account"
+            aria-label="Account and bot status"
+          >
+            <Link to="/dashboard/brokers">
+              <span>
+                <Cable size={17} />{" "}
+                {accounts ? accountLabel : "Brokers unavailable"}
+              </span>
+              <b className={issue ? "attention" : ""}>
+                {issue ? issueLabel : linked ? "Brokers" : "Set up"}{" "}
+                <ChevronRight size={14} />
+              </b>
+            </Link>
+            <Link to="/dashboard/bots">
+              <span>
+                <Bot size={17} />{" "}
+                {known
+                  ? bots.data?.length
+                    ? running + " active · " + bots.data?.length + " bots"
+                    : "No bots configured"
+                  : bots.isError
+                    ? "Bot status unknown"
+                    : "Checking bots…"}
+              </span>
+              <b className={blocked ? "attention" : ""}>
+                {blocked ? blocked + " flagged" : "Manage"}{" "}
+                <ChevronRight size={14} />
+              </b>
+            </Link>
+            {!!linked && (
+              <Link to="/dashboard/portfolio">
+                <span>
+                  <Activity size={17} />
+                  {summary?.environment} positions
+                </span>
+                <b>
+                  {partial ? "Partial · " : ""}
+                  {summary?.environment
+                    ? (summary.open_positions_count ?? "—")
+                    : "—"}{" "}
+                  <ArrowUpRight size={14} />
+                </b>
+              </Link>
+            )}
+          </section>
+          <Automations />
+        </aside>
+        <div className="md-access" tabIndex={-1} ref={shortcuts}>
+          <QuickAccess />
+        </div>
+        {setup && <CatiTrading setup />}
+      </div>
+      {!setup && <CatiTrading />}
     </div>
-    <Link className="setup-footer" to="/dashboard/support"><MonitorCheck size={16}/> Get help with your connection <ArrowRight size={14}/></Link>
-  </div>;
+  );
 }

@@ -1,5 +1,5 @@
-import {AccountSetup} from "./AccountSetup";
-import {CatiTrading} from "./CatiTrading";
+import {TradingOverview} from "./AccountSetup";
+
 import { Link, useNavigate } from "react-router-dom";
 import {
     Activity, BarChart3,
@@ -57,9 +57,9 @@ export function AdvancedDashboard() {
     const accounts = brokerData?.accounts;
     const showConnectBrokerCTA = !accounts?.some(a => a.status === 'connected');
     if (!hideBalances && !brokerError && !isBrokersLoading && Array.isArray(accounts) && showConnectBrokerCTA) {
-        return <AccountSetup accounts={accounts}/>;
+        return <TradingOverview accounts={accounts}/>;
     }
-    const isLoading = isPortfolioLoading || isBrokersLoading;
+    const isLoading = isBrokersLoading || (!brokerError && !showConnectBrokerCTA && isPortfolioLoading);
 
     if (isLoading) {
         return (
@@ -72,7 +72,7 @@ export function AdvancedDashboard() {
     if (hideBalances) return <section className="cx-box"><h1>Overview</h1><p>Financial details hidden</p><button className="cx-action" onClick={()=>setHideBalances(false)}>Show balances</button></section>;
     if (portfolioError||brokerError||!Array.isArray(accounts)) {
         return (
-            <div className="space-y-4"><CatiTrading/>
+            <div className="space-y-4"><TradingOverview accounts={brokerError ? undefined : accounts}/>
                 <AlertCircle className="w-10 h-10 mb-2 text-loss" />
                 <p>Portfolio or account data unavailable.</p>
                 <button onClick={() => window.location.reload()} className="mt-4 px-4 py-2 text-sm bg-primary/10 text-link rounded-lg hover:bg-primary/20 transition-colors">
@@ -126,8 +126,8 @@ export function AdvancedDashboard() {
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500 text-foreground">
-            <div className="flex items-center justify-between flex-wrap gap-4"><h1>Portfolio overview</h1><Link className="cx-action" to="/dashboard/auto-pilot">Deploy bot</Link></div>
-            <CatiTrading/>
+            <TradingOverview accounts={accounts} summary={summary} partial={!!portfolioData?.account_errors?.length}/>
+            <h2 className="text-xl font-bold">Portfolio overview</h2>
             {!showConnectBrokerCTA && (
                 <>
                     {!portfolioEnvironment ? <p role="status">Account balances unavailable. No verified account reading.</p> : <p className="text-sm text-muted-foreground">{portfolioEnvironment} totals · settlement currency unspecified</p>}

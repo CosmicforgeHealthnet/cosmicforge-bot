@@ -581,9 +581,9 @@ export function CatiTrading({ setup = false }: {setup?: boolean} = {}) {
   const accounts = state?.accounts ?? [];
 
   if (setup && state && Array.isArray(state.accounts) && !accounts.length && state.real_money_trading_possible === false) {
-    return <section aria-label="Market signal">
-      <div className="signal-heading"><h2>Latest strategy signal</h2><AppLink className="text-link" to="/dashboard/signals">All signals</AppLink></div>
-      <div className="mt-2 text-xs text-muted-foreground">Market analysis only. No account can trade real money.</div>
+    return <section className="md-card md-signal" aria-label="Market signal">
+      <div className="signal-heading"><h2>Strategy signal</h2><AppLink className="text-link" to="/dashboard/signals">All signals</AppLink></div>
+      <div className="mt-2 text-xs text-muted-foreground">Analysis only · Real orders disabled</div>
       <SignalPanel signal={state.latest_signal} strategy={state.strategy}/>
     </section>;
   }
