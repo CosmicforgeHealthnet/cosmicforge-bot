@@ -293,3 +293,46 @@ def test_public_gateway_release_probe(monkeypatch, fault):
             website.check_website_gateway()
     else:
         website.check_website_gateway()
+
+
+@pytest.mark.parametrize("attested", [True, False])
+def test_live_rollback_requires_attested_images_and_closes_new_entries(tmp_path, attested):
+    staging = MODULE.parent.parent / "staging"
+    rollback = tmp_path / "rollback.sh"
+    rollback.write_bytes((staging / "rollback.sh").read_bytes())
+    (tmp_path / "lib.sh").write_text("""
+STATE=$PWD
+DOCKER=true
+RUN_ID=test
+STAMP=test
+API_SERVICES=(bot-api user-backend admin-backend)
+LAST_VERDICT=READY
+acquire_lock() { :; }
+release_lock() { :; }
+valid_tag() { return 0; }
+vps_accepted() { return 0; }
+record_result() { :; }
+write_state() { :; }
+schema_compatible() { return 0; }
+require_live_recovery_images() { echo "verify=$1"; [ "$ATTESTED" = yes ]; }
+archive_logs() { :; }
+compose_at() { echo "api:$VPS_LIVE_ENABLED:$VPS_DEMO_ENABLED:$VPS_ACCEPTANCE"; }
+roll_trading() { echo "trading:$VPS_LIVE_ENABLED:$VPS_DEMO_ENABLED:$VPS_ACCEPTANCE"; }
+strict_health_check() { echo "health:$VPS_LIVE_ENABLED:$VPS_DEMO_ENABLED:$VPS_ACCEPTANCE"; }
+""")
+    result = subprocess.run(
+        ["bash", str(rollback), "previous"], cwd=tmp_path, timeout=10,
+        env={**os.environ, "ROLLBACK_FROM_TAG": "failed", "DEPLOY_VPS": "1",
+             "VPS_LIVE_ENABLED": "true", "VPS_DEMO_ENABLED": "true", "VPS_ACCEPTANCE": "false",
+             "ATTESTED": "yes" if attested else "no"},
+        capture_output=True, text=True,
+    )
+    assert "verify=previous" in result.stdout
+    if attested:
+        assert result.returncode == 0
+        for phase in ("api", "trading", "health"):
+            assert f"{phase}:false:true:false" in result.stdout
+    else:
+        assert result.returncode == 5
+        for phase in ("api", "trading", "health"):
+            assert f"{phase}:" not in result.stdout

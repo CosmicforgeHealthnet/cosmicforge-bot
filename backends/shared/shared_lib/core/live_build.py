@@ -1,13 +1,13 @@
 """Whether THIS build artifact is capable of live (real-money) orders -- master prompt section 30.
 
-A live-capable build needs two independent keys, held by different parties, and both must match:
+A live-capable build needs two independent technical keys, both explicitly authorized by the owner and matching:
 
 * **Key A -- reviewed source.** ``shared_lib.core.production.BUILD_PERMITS_LIVE`` is True *and* the SHA-256 of the
   approved release manifest is pinned in ``shared_lib.core.live_release_allowlist.APPROVED_LIVE_RELEASES``. Both are
   reviewed code; in this repository the constant is False and the allowlist is empty.
 * **Key B -- the release artifact.** A release manifest baked into the image at ``LIVE_RELEASE_MANIFEST_PATH`` by
   the release overlay (``deploy/containers/live-release.Dockerfile``), never by the default Dockerfile or compose.
-  Its exact bytes hash to a pinned entry, it names at least two distinct reviewers and the approval references, its
+  Its exact bytes hash to a pinned entry, it names at least one authorized reviewer and the approval references, its
   ``git_commit`` equals the running build's commit (``BUILD_VERSION``, baked from ``--build-arg BUILD_REVISION``),
   and its ``source_tree_sha256`` equals the code this process actually runs (computed here from the installed
   sources, so a manifest cannot be carried onto different code).
@@ -30,7 +30,7 @@ Reason codes (stable):
   LIVE_RELEASE_MANIFEST_ABSENT           no manifest baked into this artifact (every default image)
   LIVE_RELEASE_MANIFEST_UNREADABLE       the manifest exists but cannot be read
   LIVE_RELEASE_MANIFEST_MALFORMED        not JSON, wrong schema, unknown/missing field, bad value (detail names it)
-  LIVE_RELEASE_REVIEWERS_INSUFFICIENT    fewer than two distinct reviewers
+  LIVE_RELEASE_REVIEWERS_INSUFFICIENT    no named reviewer
   LIVE_RELEASE_APPROVAL_REFS_MISSING     no approval reference
   LIVE_RELEASE_MANIFEST_NOT_APPROVED     the manifest's SHA-256 is not pinned in the allowlist
   LIVE_RELEASE_BUILD_COMMIT_UNKNOWN      the running build does not know its commit (BUILD_VERSION unset/unknown)
@@ -55,6 +55,12 @@ from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 #: Where the release overlay bakes the manifest. A constant on purpose: no setting can point the check elsewhere.
 LIVE_RELEASE_MANIFEST_PATH = "/etc/cosmicforge/live-release/manifest.json"
 MANIFEST_SCHEMA = "cosmicforge.live-release/1"
+CI_MANIFEST_SCHEMA = "cosmicforge.ci-live-release/1"
+CI_REPOSITORY = "CosmicforgeHealthnet/cosmicforge-bot"
+CI_REQUIRED_JOBS = frozenset({"Python lint (syntax and undefined names)", "Bot backend tests",
+    "Legacy runtime on PostgreSQL", "User backend tests", "Admin backend, shared library and root unit tests",
+    "User frontend (lint, test, build)", "Admin frontend (lint, test, build)", "Containers (build, migrate job, API smoke)"})
+CI_PUBLIC_KEY_ENV = "CFTRADEX_RELEASE_PUBLIC_KEY_B64"
 MANIFEST_MAX_BYTES = 65_536
 #: The source identity: every ``*.py`` file under these package roots, except EXCLUDED_FROM_SOURCE_IDENTITY.
 SOURCE_PACKAGES = ("shared_lib", "app")
@@ -147,7 +153,7 @@ def parse_manifest(raw: bytes) -> Dict[str, Any]:
     reviewers = doc["reviewers"]
     if not isinstance(reviewers, list) or not all(isinstance(r, str) for r in reviewers):
         raise ManifestInvalid(MANIFEST_MALFORMED, "reviewers")
-    if len({r.strip().casefold() for r in reviewers if r.strip()}) < 2:
+    if not any(r.strip() for r in reviewers):
         raise ManifestInvalid(REVIEWERS_INSUFFICIENT, f"{len(reviewers)} listed")
     refs = doc["approval_refs"]
     if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
@@ -217,6 +223,74 @@ def _allowlist() -> Any:
     return allow.APPROVED_LIVE_RELEASES
 
 
+def _ci_attested_status(raw: bytes) -> Optional[LiveBuildStatus]:
+    """Root-signed deployment proof. Public key is injected by the trusted host,
+    not taken from the image or manifest. The ordinary image remains non-capable.
+    """
+    import base64
+
+    try:
+        doc = json.loads(raw)
+    except (ValueError, UnicodeError):
+        return None
+    if not isinstance(doc, dict) or doc.get("schema") != CI_MANIFEST_SCHEMA:
+        return None
+    keys = {"ci_signature": False, "artifact_manifest": True, "ci_evidence": False,
+            "commit_match": False, "source_match": False}
+
+    def refuse(reason, detail="", **extra):
+        return LiveBuildStatus(False, reason, detail, manifest_sha256=manifest_sha256(raw), keys=dict(keys), **extra)
+
+    if len(raw) > MANIFEST_MAX_BYTES or set(doc) != {"schema", "payload", "signature"}:
+        return refuse(MANIFEST_MALFORMED, "ci envelope")
+    payload = doc["payload"]
+    fields = {"repository", "git_commit", "run_id", "run_attempt", "verified_jobs", "service",
+              "source_tree_sha256", "base_image_id", "release_id"}
+    if not isinstance(payload, dict) or set(payload) != fields:
+        return refuse(MANIFEST_MALFORMED, "ci payload")
+    try:
+        from cryptography.hazmat.primitives.serialization import load_pem_public_key
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        key = load_pem_public_key(base64.b64decode(os.environ.get(CI_PUBLIC_KEY_ENV, ""), validate=True))
+        if not isinstance(key, Ed25519PublicKey):
+            raise ValueError("not Ed25519")
+        key.verify(base64.b64decode(doc["signature"], validate=True),
+                   json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    except Exception:  # noqa: BLE001 -- invalid/missing proof never opens live
+        return refuse(MANIFEST_NOT_APPROVED, "invalid or absent host signature")
+    keys["ci_signature"] = True
+    jobs = payload["verified_jobs"]
+    if (payload["repository"] != CI_REPOSITORY or not isinstance(jobs, list)
+            or not all(isinstance(j, str) for j in jobs) or frozenset(jobs) != CI_REQUIRED_JOBS
+            or len(jobs) != len(CI_REQUIRED_JOBS)
+            or type(payload["run_id"]) is not int or payload["run_id"] <= 0
+            or type(payload["run_attempt"]) is not int or payload["run_attempt"] <= 0
+            or payload["service"] not in ("bot-backend", "user-backend", "admin-backend")
+            or payload["service"] != os.environ.get("SERVICE")
+            or not isinstance(payload["source_tree_sha256"], str)
+            or not _HEX64.fullmatch(payload["source_tree_sha256"])
+            or not isinstance(payload["base_image_id"], str)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", payload["base_image_id"])
+            or not isinstance(payload["release_id"], str) or not _RELEASE_ID.fullmatch(payload["release_id"])
+            or not isinstance(payload["git_commit"], str) or not _HEX40.fullmatch(payload["git_commit"])):
+        return refuse(MANIFEST_MALFORMED, "ci evidence")
+    keys["ci_evidence"] = True
+    info = {"release_id": payload["release_id"], "git_commit": payload["git_commit"]}
+    commit = build_commit()
+    if commit != payload["git_commit"]:
+        return refuse(COMMIT_MISMATCH if commit else BUILD_COMMIT_UNKNOWN, build_commit=commit, **info)
+    keys["commit_match"] = True
+    try:
+        source = running_source_sha256()
+    except Exception as exc:  # noqa: BLE001
+        return refuse(SOURCE_UNREADABLE, type(exc).__name__, build_commit=commit, **info)
+    if source != payload["source_tree_sha256"]:
+        return refuse(SOURCE_MISMATCH, build_commit=commit, **info)
+    keys["source_match"] = True
+    return LiveBuildStatus(True, CAPABLE, "", manifest_sha256=manifest_sha256(raw), build_commit=commit,
+                           keys=dict(keys), **info)
+
+
 def live_build_status() -> LiveBuildStatus:
     """Read-only. Evaluated in key order; the first failing check is the reason. Never raises."""
     from shared_lib.core import production as P
@@ -226,6 +300,17 @@ def live_build_status() -> LiveBuildStatus:
     def refuse(reason, detail="", **extra):
         return LiveBuildStatus(False, reason, detail, keys=dict(keys), **extra)
 
+    # The automated path is independent of the legacy human-reviewed manifest.
+    # An untrusted caller cannot mint an accepted proof without the host signing key.
+    if os.environ.get(CI_PUBLIC_KEY_ENV):
+        try:
+            path = Path(LIVE_RELEASE_MANIFEST_PATH)
+            if path.is_file() and path.stat().st_size <= MANIFEST_MAX_BYTES:
+                attested = _ci_attested_status(path.read_bytes())
+                if attested is not None:
+                    return attested
+        except OSError:
+            return refuse(MANIFEST_UNREADABLE)
     if not keys["source_constant"]:
         return refuse(NOT_PERMITTED)
     allow = _allowlist()

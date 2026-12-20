@@ -8,7 +8,8 @@ x-vps-env: &vps-env
   ENVIRONMENT_NAME: production
   DATABASE_ROLE: production
   EXECUTION_MODE: live
-  LIVE_ORDER_SUBMISSION_ENABLED: "false"
+  LIVE_ORDER_SUBMISSION_ENABLED: ${VPS_LIVE_ENABLED:-false}
+  CFTRADEX_RELEASE_PUBLIC_KEY_B64: ${CFTRADEX_RELEASE_PUBLIC_KEY_B64:-}
   DEMO_ORDER_SUBMISSION_ENABLED: ${VPS_DEMO_ENABLED:-false}
   BROKER_MUTATIONS_DISABLED: ${VPS_ACCEPTANCE:-true}
   API_DOCS_ENABLED: "false"
@@ -85,6 +86,7 @@ services:
     env_file: !reset []
     environment:
       VPS_ACCEPTANCE: ${VPS_ACCEPTANCE:-true}
+      VPS_LIVE_ENABLED: ${VPS_LIVE_ENABLED:-false}
     init: true
     read_only: true
     cap_drop: [ALL]
@@ -97,7 +99,7 @@ services:
       - -c
       - |
         mode=--require-demo
-        if [ "$$VPS_ACCEPTANCE" = true ]; then mode=--acceptance; fi
+        if [ "$VPS_ACCEPTANCE" = true ]; then mode=--acceptance; elif [ "$VPS_LIVE_ENABLED" = true ]; then mode=--require-live; fi
         while true; do
           python scripts/vps_health_check.py --url http://bot-trading:8000 --expect-revision "$$BUILD_VERSION" "$$mode" || true
           sleep 120
@@ -105,7 +107,7 @@ services:
     healthcheck:
       disable: false
       # Probes the trading service over Docker DNS, with the same checks as deploy.
-      test: ["CMD-SHELL", "mode=--require-demo; if [ \"$$VPS_ACCEPTANCE\" = true ]; then mode=--acceptance; fi; python scripts/vps_health_check.py --url http://bot-trading:8000 --expect-revision \"$$BUILD_VERSION\" \"$$mode\""]
+      test: ["CMD-SHELL", "mode=--require-demo; if [ \"$VPS_ACCEPTANCE\" = true ]; then mode=--acceptance; elif [ \"$VPS_LIVE_ENABLED\" = true ]; then mode=--require-live; fi; python scripts/vps_health_check.py --url http://bot-trading:8000 --expect-revision \"$$BUILD_VERSION\" \"$$mode\""]
       interval: 30s
       timeout: 20s
       retries: 3

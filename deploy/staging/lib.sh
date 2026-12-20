@@ -166,6 +166,16 @@ compose_at() {  # compose_at TAG <compose args...>: the stack file interpolated 
   IMAGE_TAG="$tag" "${COMPOSE[@]}" "$@"
 }
 
+require_live_recovery_images() {
+  local tag="$1" service
+  for service in bot-backend user-backend admin-backend; do
+    "$DOCKER" run --rm --network none --read-only --cap-drop ALL \
+      --security-opt no-new-privileges -e CFTRADEX_RELEASE_PUBLIC_KEY_B64 \
+      --entrypoint python "cosmicforge/$service:$tag" \
+      -c 'from shared_lib.core.live_build import live_build_capable; assert live_build_capable(), "Rollback artifact is not live capable"' || return 1
+  done
+}
+
 schema_range() {  # the schema range an image understands, read from the image itself
   "$DOCKER" run --rm -w /srv/cosmicforge/backends/shared "cosmicforge/bot-backend:$1" \
     python -m shared_lib.persistence.sql build-range
@@ -296,7 +306,15 @@ release_gate() {  # TAG SERVICE: ask the trading process itself; print the verdi
     [[ "$ecode" =~ ^[0-9]{3}$ ]] && args+=(--emergency-status "$ecode")
   fi
   [ "${DEPLOY_REQUIRE_SUPERVISED:-0}" = 1 ] && args+=(--require-supervised)
-  [ "${DEPLOY_VPS:-0}" = 1 ] && args+=(--acceptance --expect-revision "$tag")
+  if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+    args+=(--expect-revision "$tag")
+    case "${VPS_ACCEPTANCE:-true}:${VPS_DEMO_ENABLED:-false}:${VPS_LIVE_ENABLED:-false}" in
+      true:false:false) args+=(--acceptance) ;;
+      false:true:false) args+=(--require-demo) ;;
+      false:true:true) args+=(--require-live) ;;
+      *) echo "Invalid VPS release profile" >&2; return 2 ;;
+    esac
+  fi
   # several trading processes: exactly one holds the runtime-owner lease, not necessarily this one
   [ "${#TRADING_SERVICES[@]}" -gt 1 ] && args+=(--lease-optional)
   printf '%s' "$body" | "$PY" "$STAGING_DIR/release_gate.py" --http-status "$code" ${args[@]+"${args[@]}"}
@@ -333,7 +351,13 @@ strict_health_check() {  # TAG: gate VPS releases on all long-running services a
 }
 
 wait_vps_health() {
-  local tag="$1" deadline=$((SECONDS + READY_TIMEOUT_S)) svc expected count cid desired_image healthy
+  local tag="$1" deadline=$((SECONDS + READY_TIMEOUT_S)) svc expected count cid desired_image healthy mode
+  case "${VPS_ACCEPTANCE:-true}:${VPS_DEMO_ENABLED:-false}:${VPS_LIVE_ENABLED:-false}" in
+    true:false:false) mode=--acceptance ;;
+    false:true:false) mode=--require-demo ;;
+    false:true:true) mode=--require-live ;;
+    *) echo "Invalid VPS release profile" >&2; return 2 ;;
+  esac
   while :; do
     healthy=1
     for svc in bot-trading bot-api user-backend admin-backend healthcheck ops-tick; do
@@ -348,7 +372,7 @@ wait_vps_health() {
       [ "$count" = "$expected" ] || healthy=0
     done
     if [ "$healthy" = 1 ] && compose_at "$tag" exec -T healthcheck python scripts/vps_health_check.py \
-      --url http://bot-trading:8000 --acceptance --expect-revision "$tag" --json > "$STATE/health-check-$RUN_ID.json" &&
+      --url http://bot-trading:8000 "$mode" --expect-revision "$tag" --json > "$STATE/health-check-$RUN_ID.json" &&
       compose_at "$tag" exec -T user-backend curl -fsS --max-time 10 http://bot-trading:8000/health >/dev/null &&
       compose_at "$tag" exec -T admin-backend curl -fsS --max-time 10 http://bot-api:8000/health >/dev/null &&
       compose_at "$tag" exec -T admin-backend curl -fsS --max-time 10 http://user-backend:8000/health >/dev/null

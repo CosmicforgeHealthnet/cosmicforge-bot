@@ -52,6 +52,13 @@ if [ "${DEPLOY_VPS:-0}" = 1 ] && ! vps_accepted "$TARGET"; then
   FINISHED=1; exit 2
 fi
 if [ "${DEPLOY_VPS:-0}" = 1 ]; then
+  if [ "${VPS_LIVE_ENABLED:-false}" = true ]; then
+    # Rollback preserves verified LIVE risk reduction and closes new LIVE entries.
+    # The root-controlled profile is untouched. Only this recovery process uses
+    # the closed order switch, including the release and monitoring probes.
+    require_live_recovery_images "$TARGET"
+    export VPS_LIVE_ENABLED=false
+  fi
   # Do not begin an image rollback with an incomplete retained image set.
   "$DOCKER" image inspect "cosmicforge/user-backend:$TARGET" "cosmicforge/admin-backend:$TARGET" >/dev/null
 fi

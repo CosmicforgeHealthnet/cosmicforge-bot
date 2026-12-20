@@ -19,7 +19,7 @@ Manifest (UTF-8 JSON object, exactly these fields; the pin is the hash of the ex
   release_id          3-64 characters [A-Za-z0-9._-]
   git_commit          C0, 40 lowercase hex (the reviewed code commit; the image's BUILD_REVISION)
   source_tree_sha256  the source identity of C0 (printed by this tool as ``source_tree_sha256``)
-  reviewers           at least two distinct reviewers
+  reviewers           at least one authorized reviewer
   approval_refs       at least one approval reference (change ticket, review URL, owner decision id)
   created_at          "YYYY-MM-DDTHH:MM:SSZ"
 

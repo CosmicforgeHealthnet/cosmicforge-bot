@@ -40,7 +40,7 @@ def fetch(url: str, timeout: float) -> dict:
 def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: float,
              allow_live_gate: bool, expect_revision: str | None,
              min_free_gb: float = 5.0, acceptance: bool = False,
-             require_demo: bool = False) -> list[tuple[str, str, str]]:
+             require_demo: bool = False, require_live: bool = False) -> list[tuple[str, str, str]]:
     """Every check as (level, name, detail). Missing evidence is never a pass."""
     checks: list[tuple[str, str, str]] = []
 
@@ -55,7 +55,7 @@ def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: floa
     components = health.get("components") or {}
 
     add(OK, "api", "answering")
-    if acceptance or require_demo:
+    if acceptance or require_demo or require_live:
         add(OK if health.get("process_role") == "trading" else FAIL, "process_role", health.get("process_role"))
         add(OK if scheduler.get("cycles_completed", 0) > 0 else FAIL, "completed_cycle",
             scheduler.get("cycles_completed"))
@@ -73,7 +73,7 @@ def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: floa
 
     revision = health.get("runtime_revision")
     if expect_revision:
-        matched = revision == expect_revision if acceptance or require_demo else revision and revision.startswith(expect_revision)
+        matched = revision == expect_revision if acceptance or require_demo or require_live else revision and revision.startswith(expect_revision)
         add(OK if matched else FAIL, "runtime_revision",
             f"{revision} (expected {expect_revision})")
     else:
@@ -86,7 +86,7 @@ def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: floa
         gib = free / 1024 ** 3
         add(FAIL if gib < min_free_gb / 5 else WARN if gib < min_free_gb else OK, "database_disk",
             f"free_gib={gib:.1f} database_gib={(disk.get('size_bytes') or 0) / 1024 ** 3:.1f}")
-    elif acceptance or require_demo:
+    elif acceptance or require_demo or require_live:
         add(FAIL, "database_disk", "disk measurement unavailable")
 
     synced, accounts = health.get("synced_accounts"), health.get("discovered_accounts")
@@ -130,9 +130,11 @@ def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: floa
         f"permissions={trading.get('execution_permissions')} reasons={trading.get('execution_reasons')}")
 
     demo, live = health.get("demo_system_gate"), health.get("live_system_gate")
-    if acceptance or require_demo:
-        add(OK if demo is require_demo else FAIL, "demo_order_gate", demo)
-        add(OK if live is False else FAIL, "live_order_gate", live)
+    if acceptance or require_demo or require_live:
+        add(OK if demo is (require_demo or require_live) else FAIL, "demo_order_gate", demo)
+        add(OK if live is require_live else FAIL, "live_order_gate", live)
+        if require_live:
+            add(OK if config.get("LIVE BUILD") == "LIVE_BUILD_CAPABLE" else FAIL, "live_build", config.get("LIVE BUILD"))
         seal = health.get("broker_mutations_disabled")
         add(OK if seal is acceptance else FAIL, "broker_mutations_disabled", seal)
     else:
@@ -159,6 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--acceptance", action="store_true", help="verify supervised infrastructure with all broker mutations disabled")
     mode.add_argument("--require-demo", action="store_true", help="verify trading health with DEMO enabled and LIVE closed")
+    mode.add_argument("--require-live", action="store_true", help="verify both order gates on an attested production build")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
 
@@ -170,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
         checks = evaluate(health, max_broker_sync_age=args.max_broker_sync_age,
                           max_decision_age=args.max_decision_age, allow_live_gate=args.allow_live_gate,
                           expect_revision=args.expect_revision, min_free_gb=args.min_free_gb,
-                          acceptance=args.acceptance, require_demo=args.require_demo)
+                          acceptance=args.acceptance, require_demo=args.require_demo, require_live=args.require_live)
     worst = max((level for level, _, _ in checks), key=lambda level: EXIT[level])
     verdict = {OK: "HEALTHY", WARN: "DEGRADED", FAIL: "UNHEALTHY"}[worst]
     if args.json:

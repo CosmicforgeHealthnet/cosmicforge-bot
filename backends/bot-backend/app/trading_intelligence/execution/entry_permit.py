@@ -38,7 +38,7 @@ def _certification_transport_permitted(client, symbol, side, payload):
     import json
     import math
     import time
-    from app.exchange.platform_adapter.certification import OperatorPermit
+    from app.exchange.platform_adapter.certification import OperatorPermit, live_order_permit_refusal
     from shared_lib.broker.environment import normalize_environment
     from shared_lib.persistence.cati_exchange_schema import CERT_ACTION_TABLE, CERT_EVENT_TABLE
     claim = _CERTIFICATION_PERMIT.get()
@@ -47,8 +47,17 @@ def _certification_transport_permitted(client, symbol, side, payload):
     db, run_id, permit, request = claim
     if not _order_shape_matches(request, payload):
         return False
-    if not isinstance(permit, OperatorPermit) or not permit.allow_orders or permit.environment != "DEMO" \
+    if not isinstance(permit, OperatorPermit) or not permit.allow_orders \
             or not permit.issued_at_ms <= int(time.time() * 1000) < permit.expires_at_ms:
+        return False
+    if permit.environment == "LIVE":
+        if live_order_permit_refusal(permit) or request.order_type != "LIMIT" or request.side != "BUY":
+            return False
+        if float(request.price) * float(request.quantity) > permit.max_notional:
+            return False
+        if request.time_in_force and str(payload.get("timeInForce", "")).upper() != request.time_in_force.upper():
+            return False
+    elif permit.environment != "DEMO":
         return False
     if getattr(client, "_production_db", None) is not db or getattr(client, "_broker_account_id", None) != permit.account_ref:
         return False

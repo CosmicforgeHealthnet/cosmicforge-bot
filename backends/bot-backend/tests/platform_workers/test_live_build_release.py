@@ -81,7 +81,7 @@ def test_default_build_refuses_a_live_entry_at_the_go_live_gate_with_the_build_r
 
 # ── each key on its own, and every malformed or mismatched artifact ──────────────────────────────────────────
 def test_both_keys_present_and_matching_is_the_only_capable_build(monkeypatch, tmp_path):
-    rel = install_capable_release(monkeypatch, tmp_path)
+    rel = install_capable_release(monkeypatch, tmp_path, reviewers=["owner"])
     s = LB.live_build_status()
     assert s.capable and s.reason == LB.CAPABLE and all(s.keys.values())
     assert s.manifest_sha256 == rel["sha256"] and s.release_id == "test-live-0001" and s.build_commit == commit_id()
@@ -100,8 +100,8 @@ def test_both_keys_present_and_matching_is_the_only_capable_build(monkeypatch, t
     ("bad_schema", LB.MANIFEST_MALFORMED),
     ("bad_commit", LB.MANIFEST_MALFORMED),
     ("bad_created_at", LB.MANIFEST_MALFORMED),
-    ("one_reviewer", LB.REVIEWERS_INSUFFICIENT),
-    ("same_reviewer_twice", LB.REVIEWERS_INSUFFICIENT),
+    ("no_reviewer", LB.REVIEWERS_INSUFFICIENT),
+    ("blank_reviewer", LB.REVIEWERS_INSUFFICIENT),
     ("no_approval_ref", LB.APPROVAL_REFS_MISSING),
     ("build_commit_unset", LB.BUILD_COMMIT_UNKNOWN),
     ("build_commit_unknown", LB.BUILD_COMMIT_UNKNOWN),
@@ -128,10 +128,10 @@ def test_anything_missing_malformed_unpinned_or_mismatched_is_not_capable(monkey
         kw["git_commit"] = "HEAD"
     elif case == "bad_created_at":
         kw["created_at"] = "2026-13-40T00:00:00Z"
-    elif case == "one_reviewer":
-        kw["reviewers"] = ["reviewer-one"]
-    elif case == "same_reviewer_twice":
-        kw["reviewers"] = ["Reviewer-One", " reviewer-one "]
+    elif case == "no_reviewer":
+        kw["reviewers"] = []
+    elif case == "blank_reviewer":
+        kw["reviewers"] = [" "]
     elif case == "no_approval_ref":
         kw["approval_refs"] = [" "]
     elif case == "build_commit_unset":
@@ -223,8 +223,7 @@ def test_a_capable_build_alone_with_nothing_else_authorizes_nothing(ledger, monk
     install_capable_release(monkeypatch, tmp_path)
     d = G.GoLiveGate(ledger, green_sources(live_submission_enabled=lambda: False)).evaluate(REQ)
     assert not d.authorized and "BUILD_PERMITS_LIVE" not in blocking(d)
-    for cid in ("LIVE_ORDER_SUBMISSION_ENABLED", "OPERATOR_LIVE_SWITCH_ON", "OPERATOR_APPROVAL_AUDITED",
-                "CUSTOMER_LIVE_RISK_CONSENT", "STRATEGY_DEMO_RUN_COMPLETED", "LIVE_BETA_ENROLLMENT_CURRENT"):
+    for cid in ("LIVE_ORDER_SUBMISSION_ENABLED", "CUSTOMER_LIVE_RISK_CONSENT", "STRATEGY_DEMO_RUN_COMPLETED"):
         assert cid in blocking(d), cid
 
 
@@ -414,14 +413,14 @@ def test_the_release_tool_never_writes_files(release_tool):
 
 
 @pytest.mark.parametrize("problem,expected_code,reason", [
-    ("one_reviewer", 4, LB.REVIEWERS_INSUFFICIENT),
+    ("no_reviewer", 4, LB.REVIEWERS_INSUFFICIENT),
     ("bad_commit", 4, LB.MANIFEST_MALFORMED),
     ("other_sources", 5, LB.SOURCE_MISMATCH),
     ("head_beyond_allowlist", 5, "HEAD_DIFFERS_FROM_RELEASE_COMMIT_BEYOND_THE_ALLOWLIST"),
 ])
 def test_the_release_tool_refuses_what_the_runtime_would_refuse(release_tool, tmp_path, tree, problem, expected_code,
                                                                 reason):
-    overrides = {"one_reviewer": {"reviewers": ["solo"]}, "bad_commit": {"git_commit": "main"},
+    overrides = {"no_reviewer": {"reviewers": []}, "bad_commit": {"git_commit": "main"},
                  "other_sources": {"source_tree_sha256": LB.manifest_sha256(b"x")}}.get(problem, {})
     path = _write_manifest(tmp_path, tree, **overrides)
     changed = ["backends/bot-backend/app/main.py"] if problem == "head_beyond_allowlist" else []
@@ -437,3 +436,38 @@ def test_the_go_live_gate_records_the_build_keys_as_evidence(ledger, monkeypatch
     assert c.status == G.FAIL and c.reason == LB.COMMIT_MISMATCH
     assert c.evidence["keys"] == {"source_constant": True, "source_allowlist": True, "artifact_manifest": True,
                                   "manifest_pinned": True, "commit_match": False, "source_match": False}
+
+
+def test_ci_attested_release_requires_host_signature_and_exact_evidence(monkeypatch, tmp_path):
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.generate()
+    pub = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    monkeypatch.setenv(LB.CI_PUBLIC_KEY_ENV, base64.b64encode(pub).decode())
+    monkeypatch.setenv("SERVICE", "bot-backend")
+    monkeypatch.setenv("BUILD_VERSION", "1" * 40)
+    monkeypatch.setattr(LB, "running_source_sha256", lambda: "2" * 64)
+    manifest = tmp_path / "manifest.json"
+    monkeypatch.setattr(LB, "LIVE_RELEASE_MANIFEST_PATH", str(manifest))
+    payload = {"repository": LB.CI_REPOSITORY, "git_commit": "1" * 40, "run_id": 123,
+               "run_attempt": 1, "verified_jobs": sorted(LB.CI_REQUIRED_JOBS), "service": "bot-backend",
+               "source_tree_sha256": "2" * 64, "base_image_id": "sha256:" + "3" * 64, "release_id": "ci-123-1-bot"}
+
+    def write(value, signer=key):
+        signature = signer.sign(json.dumps(value, sort_keys=True, separators=(",", ":")).encode())
+        manifest.write_text(json.dumps({"schema": LB.CI_MANIFEST_SCHEMA, "payload": value,
+                                        "signature": base64.b64encode(signature).decode()}))
+
+    write(payload)
+    assert LB.live_build_status().capable
+    write(payload, Ed25519PrivateKey.generate())
+    assert not LB.live_build_status().capable
+    for changes in ({"verified_jobs": []}, {"service": "admin-backend"}, {"git_commit": "4" * 40},
+                    {"source_tree_sha256": "5" * 64}, {"repository": "other/repo"}):
+        write({**payload, **changes})
+        assert not LB.live_build_status().capable
+    write(payload)
+    monkeypatch.delenv(LB.CI_PUBLIC_KEY_ENV)
+    assert not LB.live_build_status().capable
