@@ -19,6 +19,17 @@ assert_main_tip() {
   vps_require_current_main "$revision"
 }
 
+# The helper is outside the stable supervisor's file set. Its exact bytes are
+# authenticated by this signed release script before any root execution.
+reconcile_website_gateway() (
+  release_diagnostic WEBSITE_GATEWAY
+  helper="$(mktemp "$STATE/gateway-helper.XXXXXXXX")"
+  trap 'rm -f -- "$helper"' EXIT
+  git_read show "$revision:deploy/vps/reconcile-gateway.py" > "$helper"
+  printf '%s  %s\n' 'a84553ef266d87056ea6e753d33982a4efb90f0cd79894b183a4e37010d4795b' "$helper" | sha256sum --check --status
+  "$PY" -I "$helper"
+)
+
 release_diagnostic DEPLOYMENT_LOCK
 acquire_lock "build and deploy $revision"
 build_dir=
@@ -79,6 +90,7 @@ if [ "$revision" = "$previous" ] && vps_accepted "$revision"; then
   release_diagnostic ACCEPTED_RELEASE_HEALTH
   release_gate "$revision" bot-trading
   strict_health_check "$revision"
+  reconcile_website_gateway
   echo "$revision is already serving"
   exit 0
 fi
@@ -181,3 +193,4 @@ vps_require_current_main "$revision"
 release_diagnostic DEPLOY_PREFLIGHT
 write_state vps-last-requested-revision "$revision"
 bash "$VPS_LIB/staging/deploy.sh" "$revision"
+reconcile_website_gateway
