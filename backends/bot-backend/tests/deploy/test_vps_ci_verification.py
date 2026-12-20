@@ -226,8 +226,15 @@ def test_deployment_and_access_probe_are_separate_and_main_only():
     # Publication is deliberately its own dependent job, not a deployment step.
     publish = jobs["publish-vercel"]
     assert publish["needs"] == "deploy-vps"
-    assert "needs.deploy-vps.result == 'success'" in publish["if"]
-    assert "vars.CFTRADEX_PUBLISH_PORTALS == 'true'" in publish["if"]
+    # A skipped optional ancestor must not suppress a successful supervised deployment.
+    # Match the entire condition: no alternate path can publish a failed, skipped or
+    # cancelled deployment, publish from a PR, or ignore the explicit opt-in.
+    assert publish["if"] == (
+        "always() && !cancelled() && "
+        f"github.repository == '{verify_ci.REPO}' && github.ref == 'refs/heads/main' && "
+        "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && "
+        "needs.deploy-vps.result == 'success' && vars.CFTRADEX_PUBLISH_PORTALS == 'true'"
+    )
     assert len(deploy["steps"]) == 1
     assert publish["environment"] == "vps-production"
     assert publish["concurrency"] == deploy["concurrency"]
