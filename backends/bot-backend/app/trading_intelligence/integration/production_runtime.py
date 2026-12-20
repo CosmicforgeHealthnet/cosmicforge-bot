@@ -340,6 +340,17 @@ def _sync_with_client(db, account, auth, env, gate, client, factory, execute, re
                        "entry_permission": "BLOCKED", "reason": gate["reason"]
                        if not gate["enabled"] else "ACCOUNT_RISK_PENDING"},
               "observed_at": now}
+    # Broker-account truth is independently verified even before strategy
+    # deployment. Keep execution-owner reconciliation and order gates separate.
+    if not bots:
+        from .account_observation import observe_unassigned
+        result["account_reconciliation"] = observe_unassigned(
+            db, account, client, balance=balance, positions=positions,
+            ordinary_orders=None if idle and not inspect_idle else orders,
+            idle=idle, credential_version=getattr(auth, "credential_version", None), now=now)
+    else:
+        result["account_reconciliation"] = {
+            "mode": "STRATEGY_OWNED", "status": result["reconciliation_status"]}
     if execute and _preemption.covers(account["id"]):
         # Safe point inside an account: an emergency flatten is waiting for THIS
         # account. Its entry-capable step is not started -- the kill switch the
@@ -522,6 +533,13 @@ def status(db, *, user_id=None):
                 if data["age_seconds"] > 120 and data.get("status") == "SYNCED":
                     data["status"] = "STALE"
                     data["execution"] = {"execution_permission": "BLOCKED_ACCOUNT", "reason": "BROKER_SNAPSHOT_STALE"}
+                evidence = data.get("account_reconciliation") or {}
+                if evidence.get("status") == "SYNCED_READ_ONLY":
+                    from .account_observation import BOOK_FRESH_MS
+                    observed = evidence.get("orders_observed_at")
+                    if (data.get("status") != "SYNCED" or type(observed) is not int
+                            or not 0 <= int(time.time()*1000) - observed <= BOOK_FRESH_MS):
+                        data["account_reconciliation"] = {**evidence, "status": "READ_STALE"}
                 gate = order_submission_gate(account["environment"])
                 if not gate["enabled"]:
                     data["execution"] = {**data.get("execution", {}),
@@ -575,6 +593,13 @@ def _infrastructure_account_ready(account):
 def health_summary(db):
     """Public aggregate truth; no credentials or private account identifiers."""
     accounts = status(db)["accounts"]
+    from .account_observation import read_only_ready
+    now = int(time.time() * 1000)
+    read_only = sum(read_only_ready(a, now) for a in accounts)
+    owned_synced = sum(a.get("status") == "SYNCED" and a.get("reconciliation_status") == "SYNCED"
+                       for a in accounts)
+    owned_risk = sum(a.get("status") == "SYNCED" and a.get("reconciliation_status") == "SYNCED"
+                     and "equity" in (a.get("risk") or {}) for a in accounts)
     summary = {"broker_execution_scope": "ACCOUNT_SCOPED", "strategy": FAMILY,
         "broker_mutations_disabled": settings.BROKER_MUTATIONS_DISABLED,
         "demo_system_gate": order_submission_gate("demo")["enabled"],
@@ -583,6 +608,10 @@ def health_summary(db):
         "demo_accounts": sum(a["environment"] == "DEMO" for a in accounts),
         "live_accounts": sum(a["environment"] == "LIVE" for a in accounts),
         "synced_accounts": sum(a.get("status") == "SYNCED" for a in accounts),
+        "read_only_reconciled_accounts": read_only,
+        "strategy_risk_ready_accounts": owned_risk,
+        "broker_account_reconciliation_health": (
+            "SYNCED" if accounts and read_only + owned_synced == len(accounts) else "NOT_SYNCED"),
         "blocked_accounts": sum(str(a.get("execution_permission", "")).startswith("BLOCKED") for a in accounts),
         "infrastructure_ready_accounts": sum(_infrastructure_account_ready(a) for a in accounts),
         "idle_demo_onboarding_accounts": sum(_infrastructure_account_ready(a) and

@@ -175,6 +175,20 @@ def verdict(health, **kw):
     return health_check.EXIT[worst], {name: level for level, name, _ in checks}
 
 
+def test_read_only_reconciliation_is_not_trading_readiness():
+    health = healthy()
+    health.update(reconciliation_health="NOT_SYNCED", broker_account_reconciliation_health="SYNCED",
+                  read_only_reconciled_accounts=1, strategy_risk_ready_accounts=0,
+                  risk_engine_health="AWAITING_ACCOUNT_RISK")
+    _, checks = verdict(health)
+    assert checks["broker_sync"] == "OK" and checks["risk_engine"] == "WARN"
+    _, activation = verdict(health, require_demo=True)
+    assert activation["broker_sync"] == activation["risk_engine"] == "FAIL"
+    health["broker_account_reconciliation_health"] = "NOT_SYNCED"
+    _, incomplete = verdict(health)
+    assert incomplete["broker_sync"] == incomplete["risk_engine"] == "FAIL"
+
+
 def test_a_trading_capable_runtime_is_healthy():
     code, checks = verdict(healthy())
     assert code == 0 and set(checks.values()) == {"OK"}

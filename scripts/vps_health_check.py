@@ -91,7 +91,12 @@ def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: floa
 
     synced, accounts = health.get("synced_accounts"), health.get("discovered_accounts")
     sync_age = trading.get("broker_sync_max_age_seconds")
-    broker_ok = bool(accounts) and synced == accounts and health.get("reconciliation_health") == "SYNCED" \
+    # Monitoring can verify read-only accounts; activation checks must still
+    # require the original, strategy-owned reconciliation and risk evidence.
+    monitoring = not (acceptance or require_demo or require_live)
+    reconciliation = (health.get("broker_account_reconciliation_health", health.get("reconciliation_health"))
+                      if monitoring else health.get("reconciliation_health"))
+    broker_ok = bool(accounts) and synced == accounts and reconciliation == "SYNCED" \
         and sync_age is not None and sync_age <= max_broker_sync_age
     no_accounts = acceptance and type(accounts) is int and accounts == 0 and synced == 0
     idle = health.get("idle_demo_onboarding_accounts")
@@ -109,8 +114,15 @@ def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: floa
         add(OK, "risk_engine", "account risk checks require at least one broker account")
     else:
         add(OK if broker_ok else FAIL, "broker_sync",
-            f"synced={synced}/{accounts} reconciliation={health.get('reconciliation_health')} max_age_s={sync_age}")
-        add(OK if health.get("risk_engine_health") == "HEALTHY" else FAIL, "risk_engine", health.get("risk_engine_health"))
+            f"synced={synced}/{accounts} account_reconciliation={reconciliation} max_age_s={sync_age}")
+        read_only = health.get("read_only_reconciled_accounts")
+        risk_ready = health.get("strategy_risk_ready_accounts")
+        unconfigured = (monitoring and broker_ok and type(read_only) is int and read_only > 0
+                        and type(risk_ready) is int and read_only + risk_ready == accounts)
+        if unconfigured and health.get("risk_engine_health") != "HEALTHY":
+            add(WARN, "risk_engine", f"{read_only} read-only account(s) require strategy configuration; trading blocked")
+        else:
+            add(OK if health.get("risk_engine_health") == "HEALTHY" else FAIL, "risk_engine", health.get("risk_engine_health"))
 
     market = health.get("market_data_status")
     add(OK if market == "COLLECTING" else WARN if market == "RATE_LIMIT_BACKOFF" else FAIL, "market_data", market)

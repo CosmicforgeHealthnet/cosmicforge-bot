@@ -182,6 +182,7 @@ def accounts_db(tmp_path, monkeypatch):
                                    "totalInitialMargin": "0", "totalUnrealizedProfit": "0"}
     client.position_risk.return_value = [{"symbol": "ADAUSDT", "positionAmt": "0", "positionSide": "BOTH"}]
     client.open_orders.return_value = []
+    client.get_algo_orders.return_value = []
     runtime._clients.clear()
     original = runtime.sync_account
     monkeypatch.setattr(runtime, "sync_account", lambda database, account, **kw: original(
@@ -207,8 +208,11 @@ def test_an_account_without_a_tradable_bot_is_discovered_but_not_evaluated(accou
     assert state["execution"]["evaluation_scope"] == "IDLE_NO_TRADABLE_BOT"
     assert state["execution"]["reason"] == "AUTO_TRADING_DISABLED"
     assert state["execution"]["execution_permission"] == "BLOCKED_ACCOUNT"
-    assert "risk" not in state["execution"]                 # no account risk, no income, no order book
-    accounts_db.client.open_orders.assert_not_called()
+    assert "risk" not in state["execution"]                 # no strategy risk or income evaluation
+    assert state["account_reconciliation"]["status"] == "SYNCED_READ_ONLY"
+    accounts_db.client.open_orders.assert_called_once_with()
+    accounts_db.client.get_algo_orders.assert_called_once_with(None, raise_on_error=True)
+    accounts_db.client.place_order.assert_not_called()
     accounts_db.client.income_history.assert_not_called()
 
 
@@ -222,7 +226,7 @@ def test_a_newly_deployed_running_bot_is_picked_up_on_the_next_cycle(accounts_db
         c.execute(BOT_ROW, ("bot1", "active"))
     runtime.sync(accounts_db.db)
     assert seen == [("SKIPPED_IDLE_ACCOUNT", True), ("ACCOUNT_WIDE", False)]
-    assert accounts_db.client.open_orders.call_count == 1    # read once the account had something to evaluate
+    assert accounts_db.client.open_orders.call_count == 2    # initial read-only book, then strategy book
 
 
 @pytest.mark.parametrize("status", ["paused", "stopped"])
