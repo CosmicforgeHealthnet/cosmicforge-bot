@@ -684,7 +684,7 @@ class BinanceFuturesClient:
 
 
 
-    def get_algo_orders(self, symbol: str, raise_on_error: bool = False) -> list:
+    def get_algo_orders(self, symbol: str | None, raise_on_error: bool = False) -> list:
         """
         S3: Return open algo orders for protection verification.
         Conditional orders placed via /fapi/v1/algoOrder are listed at
@@ -694,7 +694,7 @@ class BinanceFuturesClient:
         _log = logging.getLogger(__name__)
         try:
             # The correct Binance Futures endpoint for listing open algo/conditional orders
-            result = self._signed_get("/fapi/v1/openAlgoOrders", {"symbol": symbol.upper()})
+            result = self._signed_get("/fapi/v1/openAlgoOrders", {"symbol": symbol.upper()} if symbol else {})
             # Response is {"algoOrders": [...]} or a list depending on API version
             if isinstance(result, dict):
                 if "algoOrders" in result:
@@ -710,7 +710,7 @@ class BinanceFuturesClient:
                 raise ValueError("ALGO_ORDERS_RESPONSE_MALFORMED")
             return []
         except Exception as e:
-            _log.warning(f"[ALGO_ORDERS] {symbol}: get_algo_orders failed: {e}")
+            _log.warning("[ALGO_ORDERS] %s: get_algo_orders failed: %s", symbol, type(e).__name__)
             if raise_on_error:
                 raise
             return []

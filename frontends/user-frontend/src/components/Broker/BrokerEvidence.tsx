@@ -13,6 +13,7 @@ export function BrokerEvidence({ accountId }: { accountId: string }) {
     queryFn: api.runtimeEvidence,
     retry: false,
     staleTime: 10000,
+    refetchInterval: 30000,
   });
   const state = runtime.data?.find((row) => row.account_id === accountId);
   return (
@@ -52,6 +53,14 @@ export function BrokerEvidence({ accountId }: { accountId: string }) {
             Engine snapshot · {state.status || "Unknown"} ·{" "}
             {state.environment || "Unknown environment"}
           </p>
+          {state.accountReconciliation && (
+            <p>
+              Broker reconciliation ·{" "}
+              {state.accountReconciliation === "SYNCED_READ_ONLY"
+                ? "Reconciled (read-only; no active strategy)"
+                : state.accountReconciliation.replace(/_/g, " ")}
+            </p>
+          )}
           <p>Execution · {state.permission || "Unverified"}</p>
           {state.reason && <p>{state.reason.replace(/_/g, " ")}</p>}
           {state.uncertain != null && state.uncertain > 0 && (

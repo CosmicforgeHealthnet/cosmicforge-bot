@@ -1339,9 +1339,9 @@ export const api = {
         return {status:String(account.status),environment:account.environment as string|undefined};
     },
     runtimeEvidence:async()=>{
-        type Snapshot={account_id:string;environment?:string;status?:string;execution_permission?:string;execution?:{reason?:string};reason?:string;protection_uncertain?:unknown[]};
+        type Snapshot={account_id:string;environment?:string;status?:string;execution_permission?:string;execution?:{reason?:string};reason?:string;protection_uncertain?:unknown[];account_reconciliation?:{status?:string}};
         const {data}=await apiClient.get<{accounts:Snapshot[]}>("/api/v1/cati/runtime/status");
-        return data.accounts.map(row=>({account_id:row.account_id,environment:row.environment,status:row.status,permission:row.execution_permission,reason:row.execution?.reason??row.reason,uncertain:row.protection_uncertain?.length}));
+        return data.accounts.map(row=>({account_id:row.account_id,environment:row.environment,status:row.status,permission:row.execution_permission,reason:row.execution?.reason??row.reason,uncertain:row.protection_uncertain?.length,...(row.account_reconciliation?.status ? {accountReconciliation:row.account_reconciliation.status} : {})}));
     },
     transferEvents:async(account:string,id:string)=>{
         const response=await brokerJson<{id:string;broker_account_id:string;events:{event_type:string;created_at:string;to_status:string}[]}>(`/api/v1/brokers/${encodeURIComponent(account)}/internal-transfers/${encodeURIComponent(id)}`);
