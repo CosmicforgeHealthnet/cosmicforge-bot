@@ -490,6 +490,22 @@ def test_the_register_is_append_only_and_detects_tampering(db):
     assert result.recorded_status == CF.CERTIFIED
 
 
+def test_live_readiness_is_non_mutating_and_never_certifies(db):
+    account = SimAccount()
+    adapter = StubAdapter(account, environment=C.LIVE)
+    runner = CF.CertificationRunner(
+        db, adapter, account_ref=ACCOUNT,
+        permit=permit(environment=C.LIVE, allow_orders=False),
+        source_commit=COMMIT, clock=account.tick)
+    result = runner.run_live_readiness()
+    assert result.recorded_status is None and result.expires_at_ms is None
+    assert result.outcome == CF.INCOMPLETE
+    assert statuses(result)["ACCOUNT_ENVIRONMENT"] == CF.PASS
+    assert statuses(result)["ENTRY_SUBMIT"] == CF.NOT_RUN
+    assert not account.orders
+    assert CF.certification_status(db, C.BINANCE, C.LIVE, account.now).status == CF.NOT_CERTIFIED
+
+
 def test_the_register_decides_the_outcome_itself_and_never_certifies_live(db):
     register = CF.CertificationRegister(db)
     live = permit(environment=C.LIVE, account_ref="acct-live-1")

@@ -54,3 +54,32 @@ def test_a_real_run_with_its_references_but_without_the_settings_is_refused_by_p
 def test_evidence_is_never_written_under_docs_research(cli):
     with pytest.raises(SystemExit, match="docs/research"):
         cli._write(str(Path(cli.REPO) / "docs" / "research" / "x"), {}, "bybit", "demo")
+
+
+def test_live_readiness_never_accepts_order_permission(cli, tmp_path):
+    with pytest.raises(SystemExit, match="LIVE readiness is read-only"):
+        cli.main(["--venue", "binance", "--live-readiness", "--account-id", "brk_x", "--user-id", "u",
+                  "--operator", "op", "--authorization-ref", "owner-ref", "--scope", "read only",
+                  "--max-notional", "1", "--allow-orders", "--out-dir", str(tmp_path / "evidence")])
+
+
+def test_live_readiness_transport_refuses_every_http_mutation():
+    from app.exchange.platform_adapter.certification_harness import _ReadOnlyTransport
+    from app.exchange.platform_adapter.certification import CertificationRefused
+
+    calls = []
+
+    class Transport:
+        def request(self, method, url, **kwargs):
+            calls.append(method)
+            return "read"
+
+        def close(self):
+            pass
+
+    transport = _ReadOnlyTransport(Transport())
+    assert transport.request("GET", "https://example.invalid") == "read"
+    for method in ("POST", "PUT", "DELETE", "PATCH"):
+        with pytest.raises(CertificationRefused, match="LIVE_READINESS_HTTP_MUTATION_REFUSED"):
+            transport.request(method, "https://example.invalid")
+    assert calls == ["GET"]

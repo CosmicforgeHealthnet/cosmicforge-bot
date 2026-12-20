@@ -254,6 +254,29 @@ class FamilyRegistry:
                                "valid_run": False, "admission": None, "mandate_id": definition.mandate_id}
         if definition.mandate_id is None:
             return out
+        # These checks are independent of operator-provided promotion request attributes.
+        from shared_lib.core.live_build import live_build_capable
+        if live_build_capable():
+            try:
+                from app.exchange.platform_adapter.certification import adapter_certified
+                import time
+                now_ms = int(time.time() * 1000)
+                out["live_certified_venues"] = sorted({
+                    venue for venue, _ in definition.supported_markets
+                    if adapter_certified(self._db, venue, "LIVE", now_ms)[0]
+                })
+                report = self._certification_result(definition)
+                status = report.get("certification_status") or {}
+                out["live_research_evidence_verified"] = (
+                    cert["status"] == CERTIFIED
+                    and report.get("family_id") == definition.family_id
+                    and report.get("mandate_id") == definition.mandate_id
+                    and report.get("strategy_hash") == definition.rule_hash
+                    and status.get("eligible_for_live") is True and status.get("certified") is True
+                )
+            except Exception:  # evidence unavailable never grants live promotion
+                out["live_certified_venues"] = []
+                out["live_research_evidence_verified"] = False
         try:
             register = self._research()
             out["mandate_verified"] = self._verify_mandate(definition, register)
@@ -330,7 +353,11 @@ class FamilyRegistry:
             if phase_index(stage) >= phase_index(DEMO_STAGE):
                 modes.append(C.DEMO)
             if phase_index(stage) >= phase_index(LIVE_STAGE):
-                modes.append(C.LIVE)
+                from shared_lib.core.live_build import live_build_capable
+                if live_build_capable():
+                    modes.append(C.LIVE)
+                else:
+                    blockers.append("LIVE_BUILD_NOT_CAPABLE")
         if phase_index(stage) < phase_index(DEMO_STAGE):
             blockers.append(f"FAMILY_STAGE_{stage}_NO_ORDER_AUTHORITY")
         return RegistryEntry(definition=definition, certification_status=status, certification_detail=cert,

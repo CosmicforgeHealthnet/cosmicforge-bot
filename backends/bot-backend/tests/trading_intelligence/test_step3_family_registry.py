@@ -135,6 +135,36 @@ def test_a_certified_family_is_promoted_stage_by_stage_and_only_then_is_executab
     assert gov.verify_chain()["ok"]
 
 
+def test_m7_promotion_cannot_use_operator_claims_in_place_of_live_evidence(db, tmp_path, monkeypatch):
+    from shared_lib.core import live_build
+    from app.trading_intelligence.governance.promotion import PromotionGovernance
+    research = S.research_register(tmp_path, status="RESEARCH_PASS")
+    d = S.definition()
+    reg = S.registry(db, research, d)
+    reg.register_all(actor_ref="system:test")
+    S.promote(reg, d.family_id, "M6")
+    gov = reg.governance
+    monkeypatch.setattr(live_build, "live_build_capable", lambda: True)
+    monkeypatch.setattr(PromotionGovernance, "current_phase", lambda self: "M7")
+    request = gov.request_promotion(d.family_id, "M7", actor_ref="operator:test", reason="limited live",
+                                    evidence={"forward_demo_gate_passed": True, "operational_gate_passed": True,
+                                              "promoted_scope_hash": "test-scope"})
+    with pytest.raises(FamilyGovernanceError, match="FAMILY_LIVE_RESEARCH_EVIDENCE_MISSING"):
+        gov.approve_promotion(request["request_id"], operator=S.OPERATOR, reason="test",
+                              prerequisites=S.prerequisites(d))
+    assert reg.entry(d.family_id).governance_stage == "M6"
+    with pytest.raises(FamilyGovernanceError, match="LIVE_VENUE_CERTIFICATION_MISSING"):
+        gov.approve_promotion(request["request_id"], operator=S.OPERATOR, reason="test",
+                              prerequisites=dict(S.prerequisites(d), live_research_evidence_verified=True))
+    gov.approve_promotion(request["request_id"], operator=S.OPERATOR, reason="test",
+                          prerequisites=dict(S.prerequisites(d), live_research_evidence_verified=True,
+                                             live_certified_venues=["binance"]))
+    assert reg.entry(d.family_id).governance_stage == "M7"
+    assert C.LIVE in reg.entry(d.family_id).allowed_modes
+    monkeypatch.setattr(live_build, "live_build_capable", lambda: False)
+    assert C.LIVE not in reg.entry(d.family_id).allowed_modes
+
+
 def test_promotion_refusals(db, tmp_path):
     research = S.research_register(tmp_path)             # hypothesis still open: NOT certified
     d = S.definition()

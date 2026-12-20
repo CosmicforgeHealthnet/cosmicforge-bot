@@ -172,19 +172,38 @@ for _name in C.MUTATING_METHODS + C.READ_METHODS:   # explicit members: the cont
     setattr(_PacedAdapter, _name, _contract_method(_name))
 
 
+class _ReadOnlyTransport:
+    """Defense in depth: no non-read HTTP request can reach a live-readiness venue."""
+    def __init__(self, transport):
+        self.transport = transport
+
+    def request(self, method, url, **kwargs):
+        if str(method).upper() not in ("GET", "HEAD"):
+            raise CertificationRefused("LIVE_READINESS_HTTP_MUTATION_REFUSED")
+        return self.transport.request(method, url, **kwargs)
+
+    def close(self):
+        self.transport.close()
+
+
 class CertificationHarness:
-    def __init__(self, db, auth, permit, *, source_commit, transport_factory=None, rate_budget=None, sleep=time.sleep):
+    def __init__(self, db, auth, permit, *, source_commit, transport_factory=None, rate_budget=None, sleep=time.sleep,
+                 live_readiness_only=False):
         now = int(time.time() * 1000)
         if not isinstance(permit, OperatorPermit):
             raise CertificationRefused("OPERATOR_PERMIT_REQUIRED")
-        if permit.environment != C.DEMO:
+        if live_readiness_only:
+            if permit.environment != C.LIVE or permit.allow_orders:
+                raise CertificationRefused("LIVE_READINESS_REQUIRES_READ_ONLY_PERMIT")
+        elif permit.environment != C.DEMO:
             raise CertificationRefused("LIVE_CERTIFICATION_NOT_PERMITTED_IN_THIS_BUILD")
         if (permit.account_ref, permit.venue, permit.environment) != (
                 auth.account_id, auth.broker_type.lower(), normalize_environment(auth.environment).value.upper()):
             raise CertificationRefused("PERMIT_ACCOUNT_VENUE_ENVIRONMENT_MISMATCH")
         if str(getattr(auth, "base_url", "") or "").rstrip("/") != resolve_base_url(
-                permit.venue, BrokerEnvironment.DEMO).rstrip("/"):
-            raise CertificationRefused("ACCOUNT_IS_NOT_ON_THE_DEMO_HOST")
+                permit.venue, normalize_environment(permit.environment)).rstrip("/"):
+            raise CertificationRefused("ACCOUNT_IS_NOT_ON_THE_CANONICAL_LIVE_HOST" if live_readiness_only
+                                       else "ACCOUNT_IS_NOT_ON_THE_DEMO_HOST")
         if not permit.issued_at_ms <= now < permit.expires_at_ms:
             raise CertificationRefused("PERMIT_NOT_CURRENT")
         # a mocked transport only ever serves a rehearsal account, and a rehearsal account is never a real run:
@@ -192,6 +211,7 @@ class CertificationHarness:
         if (transport_factory is not None) != str(permit.account_ref).startswith(REHEARSAL_ACCOUNT_PREFIX):
             raise CertificationRefused("MOCKED_TRANSPORT_AND_REHEARSAL_ACCOUNT_GO_TOGETHER")
         self.db, self.auth, self.permit = db, auth, permit
+        self.live_readiness_only = bool(live_readiness_only)
         #: requests.Session for a real run; a mocked transport for a rehearsal (every client the harness builds)
         self._transport_factory = transport_factory or requests.Session
         self.mocked = transport_factory is not None
@@ -201,8 +221,9 @@ class CertificationHarness:
         self._rate_budget = rate_budget if rate_budget is not None else RateBudget(db)
         self._sleep = sleep
         self._http, self._external_done, self._ran = [], False, False
-        self.faults = HTTPFaultInjector(self._transport_factory(), permit.venue, signing_secret=auth.api_secret,
-                                        external_reduce=self._reduce_externally)
+        self.faults = None if self.live_readiness_only else HTTPFaultInjector(
+            self._transport_factory(), permit.venue, signing_secret=auth.api_secret,
+            external_reduce=self._reduce_externally)
         try:
             self.adapter = self._adapter(self.faults)
             self.runner = CertificationRunner(
@@ -213,9 +234,12 @@ class CertificationHarness:
             raise
 
     def _adapter(self, transport=None):
+        transport = transport if transport is not None else self._transport_factory()
+        if self.live_readiness_only:
+            transport = _ReadOnlyTransport(transport)
         http = BudgetedHTTP(self._rate_budget, self.permit.venue, account_ref=self.auth.account_id,
                             server_address=os.environ.get("CATI_EGRESS_SCOPE", "shared-runtime-egress"),
-                            transport=transport if transport is not None else self._transport_factory(),
+                            transport=transport,
                             clock=self.clock)
         self._http.append(http)
         client = build_client_from_auth(self.auth, http=http)
@@ -254,7 +278,7 @@ class CertificationHarness:
             with _cycle_lock:
                 if self.permit.allow_orders and not owner_current(self.db):
                     raise CertificationRefused("CANONICAL_RUNTIME_LEASE_REQUIRED")
-                return self.runner.run()
+                return self.runner.run_live_readiness() if self.live_readiness_only else self.runner.run()
         finally:
             self.close()
 

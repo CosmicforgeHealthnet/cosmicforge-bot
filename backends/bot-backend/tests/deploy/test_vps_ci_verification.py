@@ -195,7 +195,14 @@ def test_deployment_and_access_probe_are_separate_and_main_only():
     assert "github.event_name == 'workflow_dispatch'" in deploy["if"]
     assert deploy["concurrency"] == {"group": "vps-production", "cancel-in-progress": "false"}
     assert 'deploy $GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT' in deploy["steps"][0]["run"]
-    assert "vars.CFTRADEX_PUBLISH_PORTALS == 'true'" == deploy["steps"][-1]["if"]
+    # Publication is deliberately its own dependent job, not a deployment step.
+    publish = jobs["publish-vercel"]
+    assert publish["needs"] == "deploy-vps"
+    assert "needs.deploy-vps.result == 'success'" in publish["if"]
+    assert "vars.CFTRADEX_PUBLISH_PORTALS == 'true'" in publish["if"]
+    assert len(deploy["steps"]) == 1
+    assert publish["environment"] == "vps-production"
+    assert publish["concurrency"] == deploy["concurrency"]
     probe = yaml.load((workflows / "verify-vps-access.yml").read_text(), Loader=yaml.BaseLoader)
     assert set(probe["on"]) == {"workflow_dispatch"}
     assert probe["permissions"] == {}

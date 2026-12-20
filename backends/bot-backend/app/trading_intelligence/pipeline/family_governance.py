@@ -15,8 +15,9 @@ evidence may stand in for them:
 * **M6** (a certified family trading on demo accounts) needs the research register to say the hypothesis
   PASSED, and, for a rule-based family, the rule-based admission route to answer ELIGIBLE.
 
-This module operates M0 to M6 only. A request above M6 is refused: limited production is a separate decision
-under the existing global promotion governance and is not part of this build.
+Default artifacts operate M0 to M6. A verified live-capable artifact may request M7;
+approval additionally requires current verified family evidence, a certified live venue and global promotion.
+M8 and M9 remain outside the scope of this limited-production path.
 
 Who may do what:
 
@@ -268,8 +269,10 @@ class FamilyGovernance:
         if to_stage not in PHASE_BY_ID:
             raise FamilyGovernanceError("UNKNOWN_STAGE", to_stage)
         if phase_index(to_stage) > phase_index(MAX_OPERABLE_STAGE):
-            raise FamilyGovernanceError("STAGE_NOT_OPERABLE_HERE",
-                                        f"{to_stage} is beyond {MAX_OPERABLE_STAGE}; live promotion is a separate decision")
+            from shared_lib.core.live_build import live_build_capable
+            if to_stage != LIVE_STAGE or not live_build_capable():
+                raise FamilyGovernanceError("STAGE_NOT_OPERABLE_HERE",
+                                            f"{to_stage} requires a verified live-capable artifact and limited production")
         if not reason or not str(reason).strip():
             raise FamilyGovernanceError("REASON_REQUIRED", "a promotion request states its reason")
         ts = int(now_ms if now_ms is not None else time.time() * 1000)
@@ -309,6 +312,20 @@ class FamilyGovernance:
                 missing.append(f"RESEARCH_CERTIFICATION_{prerequisites.get('certification_status') or 'UNKNOWN'}")
             if prerequisites.get("admission") not in (None, "ELIGIBLE_FOR_GOVERNANCE_REVIEW"):
                 missing.append(f"ADMISSION_{prerequisites.get('admission')}")
+        if to_stage == LIVE_STAGE:
+            from shared_lib.core.live_build import live_build_capable
+            from app.trading_intelligence.governance.promotion import PromotionGovernance
+            if not live_build_capable():
+                missing.append("LIVE_BUILD_NOT_CAPABLE")
+            if phase_index(PromotionGovernance(self._db).current_phase()) < phase_index(LIVE_STAGE):
+                missing.append("GLOBAL_LIVE_PHASE_NOT_PROMOTED")
+            if prerequisites.get("live_research_evidence_verified") is not True:
+                missing.append("FAMILY_LIVE_RESEARCH_EVIDENCE_MISSING")
+            if not prerequisites.get("live_certified_venues"):
+                missing.append("LIVE_VENUE_CERTIFICATION_MISSING")
+            for key in ("forward_demo_gate_passed", "operational_gate_passed"):
+                if not (state.evidence.get(key, {}).get("value") is True or offered.get(key) is True):
+                    missing.append(f"EVIDENCE_NOT_TRUE:{key}")
         return missing
 
     def approve_promotion(self, request_id: str, *, operator: OperatorAuthorization, reason: str,

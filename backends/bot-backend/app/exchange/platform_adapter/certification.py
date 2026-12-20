@@ -200,7 +200,8 @@ class OperatorPermit:
             raise C.ContractViolation("a permit has a validity period and a leverage of at least 1")
 
 
-def permit_refusal(permit: Any, adapter: Any, account_ref: str, now_ms: int) -> Optional[str]:
+def permit_refusal(permit: Any, adapter: Any, account_ref: str, now_ms: int, *,
+                   live_readiness_only: bool = False) -> Optional[str]:
     """Why this permit does not allow a run with this adapter on this account now (``None`` when it does)."""
     if not isinstance(permit, OperatorPermit):
         return "OPERATOR_PERMIT_REQUIRED"
@@ -210,7 +211,7 @@ def permit_refusal(permit: Any, adapter: Any, account_ref: str, now_ms: int) -> 
         return "PERMIT_VENUE_MISMATCH"
     if permit.environment != adapter.environment:
         return "PERMIT_ENVIRONMENT_MISMATCH"
-    if adapter.environment == C.LIVE:
+    if adapter.environment == C.LIVE and not (live_readiness_only and not permit.allow_orders):
         return "LIVE_CERTIFICATION_NOT_PERMITTED_IN_THIS_BUILD"
     if not str(account_ref or "").strip() or permit.account_ref != str(account_ref):
         return "PERMIT_ACCOUNT_MISMATCH"
@@ -384,6 +385,13 @@ class CertificationRegister:
         rehearsal = str(started["account_ref"] or "").startswith(REHEARSAL_ACCOUNT_PREFIX)
         if rehearsal:
             recorded_status = None      # a mocked-transport rehearsal proves the harness; it decides nothing
+        # A LIVE read-only report is deliberately non-decisive, even on failure.
+        live_readiness = started["environment"] == C.LIVE and not json.loads(started["document"])["allow_orders"]
+        if live_readiness:
+            recorded_status = None
+            if outcome == PASSED:
+                outcome = INCOMPLETE
+            operations = ()
         expires_at = int(completed_at) + CERTIFICATION_VALIDITY_MS if outcome == PASSED else None
         orders_sent = any(action["client_order_id"] for action in actions)
         cleanup_complete = not orders_sent or checks["FINAL_ACCOUNT_STATE"]["status"] == PASS
@@ -399,7 +407,7 @@ class CertificationRegister:
                       "exchange_capabilities": dict(capabilities), "operations": list(operations),
                       "evidence_hashes": {check_id: rows[check_id]["evidence_hash"] for check_id in sorted(rows)},
                       "actions_hash": stable_hash(actions), "validity_days": CERTIFICATION_VALIDITY_DAYS,
-                      "rehearsal": rehearsal,
+                      "rehearsal": rehearsal, "live_readiness_only": live_readiness,
                       "framework_version": CERTIFICATION_FRAMEWORK_VERSION})
         return CertificationResult(run_id, started["venue"], started["environment"], outcome, recorded_status, checks,
                                    reasons, operations, expires_at, cleanup_complete)
@@ -637,6 +645,29 @@ class CertificationRunner:
             self._order_checks()
         finally:
             self._cleanup()  # whatever happened above, the run's own orders and exposure are taken off
+        return self.register.complete_run(self._run_id, completed_at=self.clock(),
+                                          capabilities={} if self._caps is None else asdict(self._caps))
+
+    def run_live_readiness(self) -> CertificationResult:
+        """Authenticate and read a LIVE account without submitting orders or touching existing exposure.
+
+        This deliberately omits user-stream creation, order checks and cleanup mutations.
+        It produces non-decisive evidence; it cannot grant an adapter certificate.
+        """
+        if self.permit.environment != C.LIVE or self.permit.allow_orders:
+            raise CertificationRefused("LIVE_READINESS_REQUIRES_READ_ONLY_PERMIT")
+        refusal = permit_refusal(self.permit, self.adapter, self.account_ref, self.clock(),
+                                 live_readiness_only=True)
+        if refusal:
+            raise CertificationRefused(refusal)
+        self._run_id = self.register.start_run(self.permit, adapter_version=self.adapter.adapter_version,
+                                               source_commit=self.source_commit, started_at=self.clock())
+        for check_id, read in (("ACCOUNT_ENVIRONMENT", self._account_environment),
+                               ("TIME_SYNC", self._time_sync),
+                               ("INSTRUMENT_RULES", self._instrument_rules),
+                               ("ACCOUNT_STATE", self._account_state),
+                               ("RATE_LIMIT_OBSERVATION", self._rate_limit_observation)):
+            self._check(check_id, read)
         return self.register.complete_run(self._run_id, completed_at=self.clock(),
                                           capabilities={} if self._caps is None else asdict(self._caps))
 
