@@ -46,21 +46,26 @@ class Meter:
 
     def __init__(self, client):
         self.calls = {}
+        self.account_wide_algo_reads = 0
         self.client = client
         for name in WEIGHTS:
             original = getattr(client, name)
 
             def wrapped(*a, _name=name, _original=original, **k):
                 self.calls[_name] = self.calls.get(_name, 0) + 1
+                if _name == "get_algo_orders" and (a[0] if a else k.get("symbol")) is None:
+                    self.account_wide_algo_reads += 1
                 return _original(*a, **k)
             setattr(client, name, wrapped)
 
     def reset(self):
         self.calls = {}
+        self.account_wide_algo_reads = 0
 
     @property
     def weight(self):
-        return sum(WEIGHTS[n] * c for n, c in self.calls.items())
+        # A symbol-specific algo read costs 1; an account-wide read costs 40.
+        return sum(WEIGHTS[n] * c for n, c in self.calls.items()) + 39 * self.account_wide_algo_reads
 
 
 def _db_metrics():
@@ -256,17 +261,42 @@ def test_several_idle_accounts_cost_their_discovery_reads_each(measured):
     stop_bots(m.h)
     m.cycle("warm_up")
     base = dict(m.h.account)
-    total = 0
-    for n in range(3):
-        account = {**base, "id": f"{base['id']}-copy{n}"}
-        with m.h.db.connect() as c:
-            c.execute("INSERT OR IGNORE INTO broker_accounts (id,user_id,broker_id,environment,status) VALUES(?,?,?,?,?)",
-                      (account["id"], base["user_id"], base["broker_id"], "demo", "connected"))
-        m.h.account = account
-        m.cycle(f"several_accounts_{n}")
-        total += m.results[f"several_accounts_{n}"]["weight"]
-    m.h.account = base
-    m.results["several_accounts_total"] = {"weight": total, "accounts": 3}
+    accounts = []
+    first_total = 0
+    warm_total = 0
+    try:
+        for n in range(3):
+            account = {**base, "id": f"{base['id']}-copy{n}"}
+            with m.h.db.connect() as c:
+                c.execute("INSERT OR IGNORE INTO broker_accounts (id,user_id,broker_id,environment,status) VALUES(?,?,?,?,?)",
+                          (account["id"], base["user_id"], base["broker_id"], "demo", "connected"))
+            accounts.append(account)
+            m.h.account = account
+            label = f"several_accounts_initial_{n}"
+            out = m.cycle(label)
+            assert out["account_reconciliation"]["status"] == "SYNCED_READ_ONLY"
+            assert out["account_reconciliation"]["orders_source"] == "ACCOUNT_WIDE"
+            assert m.results[label]["calls"].get("open_orders", 0) == 1
+            assert m.results[label]["calls"].get("get_algo_orders", 0) == 1
+            # Initial balance (5), positions (5), ordinary book (40), algo book (40).
+            budget(m.results, label, weight=90)
+            first_total += m.results[label]["weight"]
+        for n, account in enumerate(accounts):
+            m.h.account = account
+            label = f"several_accounts_cached_{n}"
+            out = m.cycle(label)
+            assert out["account_reconciliation"]["status"] == "SYNCED_READ_ONLY"
+            assert out["account_reconciliation"]["orders_source"] == "RECENT_ACCOUNT_WIDE"
+            assert m.results[label]["calls"].get("open_orders", 0) == 0
+            assert m.results[label]["calls"].get("get_algo_orders", 0) == 0
+            assert m.results[label]["calls"].get("income_history", 0) == 0
+            budget(m.results, label, weight=10)
+            warm_total += m.results[label]["weight"]
+    finally:
+        m.h.account = base
+    m.results["several_accounts_initial_total"] = {"weight": first_total, "accounts": 3}
+    m.results["several_accounts_total"] = {"weight": warm_total, "accounts": 3}
+    budget(m.results, "several_accounts_initial_total", weight=270)
     budget(m.results, "several_accounts_total", weight=30)
 
 
