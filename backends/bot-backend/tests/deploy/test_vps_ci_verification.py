@@ -40,7 +40,8 @@ def test_ci_verification_requires_every_named_job_and_exact_main_commit():
 
 
 @pytest.mark.parametrize("failure", ["wrong_sha", "wrong_repository", "automatic_alias", "superseded",
-                                     "failed_admin_build", "failed_website_build", "wrong_branch", None])
+                                     "failed_admin_build", "failed_website_build", "wrong_branch",
+                                     "wrong_deployment_id", "alias_moved", "unsafe_deployment_policy", None])
 def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failure):
     spec = importlib.util.spec_from_file_location("publish_portals", MODULE.with_name("publish_portals.py"))
     portals = importlib.util.module_from_spec(spec)
@@ -67,7 +68,8 @@ def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failu
                 return {"id": project, "accountId": portals.TEAM, "autoAssignCustomDomains": failure == "automatic_alias",
                         "link": {"type": "github", "productionBranch": "main",
                                  "repoId": 99 if failure == "wrong_repository" else portals.REPO_ID},
-                        "name": f"cosmicforge-bot-{name}", "rootDirectory": f"frontends/{name}-frontend"}
+                        "name": f"cosmicforge-bot-{name}", "rootDirectory": f"frontends/{name}-frontend",
+                        "sourceFilesOutsideRootDirectory": True, "commandForIgnoringBuildStep": "exit 0"}
             if path.startswith("/v13/deployments?") and body["project"] == project:
                 assert body["gitSource"]["sha"] == sha
                 staged[project] = body["gitSource"]
@@ -75,16 +77,23 @@ def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failu
             if path.startswith(f"/v13/deployments/{name}?"):
                 assert len(staged) == 3
                 ready.append(name)
-                return {"projectId": project, "target": "production", "autoAssignCustomDomains": False,
-                        "gitSource": {**staged[project], "sha": "c" * 40 if failure == "wrong_sha" else sha},
-                        "readyState": "ERROR" if failure == f"failed_{name}_build" else "READY"}
+                result = {"id": "foreign" if failure == "wrong_deployment_id" else name,
+                          "projectId": project, "target": "production",
+                          "gitSource": {**staged[project], "sha": "c" * 40 if failure == "wrong_sha" else sha},
+                          "readyState": "ERROR" if failure == f"failed_{name}_build" else "READY"}
+                # READY may omit this project-level field; an explicit unsafe value must fail.
+                if failure == "unsafe_deployment_policy":
+                    result["autoAssignCustomDomains"] = True
+                return result
             if path == f"/v10/projects/{project}/promote/{name}":
                 assert len(ready) == 3
                 promoted.append(name)
                 return {}
-            if path == f"/v13/deployments/{domain}":
-                assert name in promoted
-                return {"id": name, "readyState": "READY"}
+            if path == f"/v13/deployments/{domain}" or (name == "website" and path == f"/v13/deployments/www.{domain}"):
+                current = name if name in promoted else f"previous-{name}"
+                if failure == "alias_moved" and ready and name == "website":
+                    current = "unexpected-website"
+                return {"id": current, "projectId": project, "readyState": "READY"}
         pytest.fail(path)
 
     monkeypatch.setattr(portals, "vercel", api)
