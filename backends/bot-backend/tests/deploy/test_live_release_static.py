@@ -35,6 +35,24 @@ def test_the_default_images_compose_scripts_units_and_ci_carry_no_manifest():
     assert any(p.name == "ci.yml" for p in artifacts)
     for path in artifacts:
         text = path.read_text(encoding="utf-8", errors="replace")
+        # Hashing the overlay source for the versioned host bundle is not
+        # building, mounting, or embedding a live-release manifest. Permit
+        # exactly the inventory entry, in exactly the hash-only signing step.
+        if path == REPO / ".github" / "workflows" / "ci.yml":
+            import yaml
+            workflow = yaml.safe_load(text)
+            steps = workflow["jobs"]["authorize-host-bundle"]["steps"]
+            manifest_steps = [step["run"] for step in steps
+                              if step.get("name") == "Independently construct exact manifest without running checkout code"]
+            assert len(manifest_steps) == 1
+            manifest_step = manifest_steps[0]
+            inventory_entry = '"containers/backend.Dockerfile", "containers/live-release.Dockerfile",'
+            assert manifest_step.count(inventory_entry) == 1
+            assert text.count(inventory_entry) == 1
+            assert 'subprocess.check_output(["git", "show", "HEAD:deploy/" + name])' in manifest_step
+            assert 'hashlib.sha256(data).hexdigest()' in manifest_step
+            assert 'docker build' not in manifest_step and 'docker compose' not in manifest_step
+            text = text.replace(inventory_entry, '"containers/backend.Dockerfile",', 1)
         for marker in MARKERS:
             assert marker not in text, f"{path.relative_to(REPO)} mentions {marker}"
 
