@@ -223,8 +223,7 @@ def test_a_capable_build_alone_with_nothing_else_authorizes_nothing(ledger, monk
     install_capable_release(monkeypatch, tmp_path)
     d = G.GoLiveGate(ledger, green_sources(live_submission_enabled=lambda: False)).evaluate(REQ)
     assert not d.authorized and "BUILD_PERMITS_LIVE" not in blocking(d)
-    for cid in ("LIVE_ORDER_SUBMISSION_ENABLED", "OPERATOR_LIVE_SWITCH_ON", "OPERATOR_APPROVAL_AUDITED",
-                "CUSTOMER_LIVE_RISK_CONSENT", "STRATEGY_DEMO_RUN_COMPLETED", "LIVE_BETA_ENROLLMENT_CURRENT"):
+    for cid in ("LIVE_ORDER_SUBMISSION_ENABLED", "CUSTOMER_LIVE_RISK_CONSENT", "STRATEGY_DEMO_RUN_COMPLETED"):
         assert cid in blocking(d), cid
 
 

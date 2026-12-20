@@ -15,11 +15,9 @@ exception inside a check is that check's failure (``CHECK_ERROR``), never a pass
  7 ACCOUNT_CONNECTION_VALID         account exists, belongs to the user, connected, LIVE environment
  8 RISK_PROFILE_VALID               a valid risk level on the account's bot
  9 ACCOUNT_CAPITAL_RULES            a positive capital allocation within the beta budget ceiling, if enrolled
-10 OPERATOR_LIVE_SWITCH_ON          the exchange's live switch, opened by an authenticated operator's recorded confirmation
-11 OPERATOR_APPROVAL_AUDITED        an unexpired, unrevoked approval for (account, family, venue) granted by an
-                                    authenticated operator (who may also have requested it), recorded in the ledger, and granted no
-                                    longer ago than the owner's APPROVAL_MAX_VALIDITY_DAYS (unset ->
-                                    BLOCKED_PENDING_POLICY)
+10 OPERATOR_LIVE_SWITCH_ON          no explicit venue restriction; historical switch records remain enforced
+11 OPERATOR_APPROVAL_AUDITED        no mandatory account preapproval; existing grants, denials, expiries and
+                                    revocations remain enforced
 12 LIVE_ORDER_SUBMISSION_ENABLED    the deployment's LIVE_ORDER_SUBMISSION_ENABLED
 13 KILL_SWITCHES_CLEAR              platform, account and family kill switches
 14 NO_OPEN_EXECUTION_UNCERTAINTY    no unresolved submission, reconciliation or protection uncertainty
@@ -27,8 +25,8 @@ exception inside a check is that check's failure (``CHECK_ERROR``), never a pass
                                     reviewed source keys AND the baked, pinned release manifest); FAIL in every
                                     build of this repository, with the build's reason code
 16 AUTHORIZATION_LEDGER_INTACT      ledger chain intact and not behind its revocation anchor
-17 LIVE_BETA_ENROLLMENT_CURRENT     the account is enrolled in live beta Stage A or B and its authorization
-                                    window has not expired (refused automatically after expiry)
+17 LIVE_BETA_ENROLLMENT_CURRENT     existing beta enrollment restrictions remain enforced; accounts without
+                                    beta history do not require an invitation or enrollment
 
 The gate is consulted by the execution boundary before any LIVE entry; it opens nothing by itself.
 """
@@ -259,11 +257,22 @@ class GoLiveGate:
         st = fold_switch(events, request.venue.upper())
         ev = {"pending_request": st.pending_request.event_id if st.pending_request else None,
               "last_change": st.last_change.event_type if st.last_change else None}
-        return Condition("OPERATOR_LIVE_SWITCH_ON", PASS if st.on else FAIL, "" if st.on else "LIVE_SWITCH_OFF", ev)
+        # No manual venue activation is required for a never-restricted venue. Preserve
+        # any historical switch decision (including a rejected or pending request).
+        has_history = any(e.scope_type == "VENUE" and e.scope_id == request.venue.upper()
+                          and e.event_type.startswith("SWITCH_") for e in events)
+        ok = st.on or not has_history
+        ev["manual_switch_required"] = has_history
+        return Condition("OPERATOR_LIVE_SWITCH_ON", PASS if ok else FAIL, "" if ok else "LIVE_SWITCH_OFF", ev)
 
     def _operator_approval_audited(self, request, events, now, ledger_error, policy=None, **_):
         if ledger_error:
             return Condition("OPERATOR_APPROVAL_AUDITED", FAIL, "LEDGER_UNREADABLE:" + ledger_error)
+        matching = [a for a in fold_approvals(events).values()
+                    if a.account_id == request.account_id and a.family_id == request.family_id
+                    and a.venue == request.venue.upper()]
+        if not matching:
+            return Condition("OPERATOR_APPROVAL_AUDITED", PASS, "", {"manual_approval_required": False})
         # The owner's maximum validity of an approval (``APPROVAL_MAX_VALIDITY_DAYS``): an approval is in force at
         # most that long after it was granted, whatever expiry its request stated (none included). Unset, the
         # condition is BLOCKED_PENDING_POLICY, like every other owner key: no approval is open-ended.
@@ -274,9 +283,6 @@ class GoLiveGate:
             max_ms = None
         if max_ms is None or max_ms <= 0:
             return Condition("OPERATOR_APPROVAL_AUDITED", BLOCKED_PENDING_POLICY, "APPROVAL_MAX_VALIDITY_DAYS_NOT_SET")
-        matching = [a for a in fold_approvals(events).values()
-                    if a.account_id == request.account_id and a.family_id == request.family_id
-                    and a.venue == request.venue.upper()]
 
         def in_force(a) -> bool:
             return a.active(now) and int(a.granted.recorded_at) + max_ms > int(now)
@@ -289,7 +295,7 @@ class GoLiveGate:
             a = active[-1]
             return Condition("OPERATOR_APPROVAL_AUDITED", PASS, "", {"approval_id": a.approval_id,
                                                                     "granted_event": a.granted.event_id})
-        reason = "APPROVAL_MISSING"
+        reason = "APPROVAL_REJECTED"
         if any(a.revoked for a in matching):
             reason = "APPROVAL_REVOKED"
         elif any(a.granted and not in_force(a) for a in matching):
@@ -329,6 +335,8 @@ class GoLiveGate:
             return Condition("LIVE_BETA_ENROLLMENT_CURRENT", FAIL, "LEDGER_UNREADABLE:" + ledger_error)
         from .beta import fold_enrollment
         st = fold_enrollment(events, request.account_id)
+        if st.invitation is None and st.enrolled is None and st.ended is None:
+            return Condition("LIVE_BETA_ENROLLMENT_CURRENT", PASS, "", {"beta_enrollment_required": False})
         ok, why = st.current(now)
         if ok and st.user_id != request.user_id:
             ok, why = False, "ENROLLMENT_USER_MISMATCH"

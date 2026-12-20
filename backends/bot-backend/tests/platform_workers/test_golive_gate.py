@@ -51,7 +51,7 @@ def green_sources(**override):
     return G.Sources(**base)
 
 
-def fully_authorized(ledger, *, until_days=30):
+def fully_authorized(ledger, *, until_days=30, manual=True):
     auth, beta = GoLiveAuthority(ledger), LiveBeta(ledger)
     auth.set_policy("MIN_DEMO_RUN_DAYS", 28, ALICE, reason="owner decision (test)")
     auth.set_policy("APPROVAL_MAX_VALIDITY_DAYS", 90, ALICE, reason="owner decision (test)")
@@ -61,6 +61,8 @@ def fully_authorized(ledger, *, until_days=30):
     auth.record_demo_run(family_id="FAM", family_version="1.0.0", venue="binance", run_ref="demo-1",
                          started_at_ms=now - 30 * DAY, ended_at_ms=now - DAY, outcome="PASS", operator=BOB)
     auth.give_consent(account_id="acct-1", user_id="alice", consent_version="live-v1", text_sha256="ab" * 32)
+    if not manual:
+        return auth, None
     rid = auth.request_switch_on("binance", ALICE, reason="stage A")
     auth.approve_switch_on("binance", rid, ALICE, reason="owner confirmation")
     aid = auth.request_approval(account_id="acct-1", family_id="FAM", venue="binance", operator=ALICE, reason="A")
@@ -77,6 +79,18 @@ def test_this_build_refuses_live_even_when_everything_else_passes(ledger):
     assert not decision.authorized
     assert [c.id for c in decision.blocking] == ["BUILD_PERMITS_LIVE"]
     assert len(decision.conditions) == len(G.CONDITION_IDS) == 17
+
+
+def test_self_service_live_requires_no_manual_prerequisites(tmp_path, ledger, monkeypatch):
+    install_capable_release(monkeypatch, tmp_path)
+    auth, _ = fully_authorized(ledger, manual=False)
+    gate = G.GoLiveGate(ledger, green_sources())
+    assert gate.evaluate(REQ).authorized
+    auth.revoke_consent(account_id="acct-1", user_id="alice")
+    assert [c.id for c in gate.evaluate(REQ).blocking] == ["CUSTOMER_LIVE_RISK_CONSENT"]
+    auth.give_consent(account_id="acct-1", user_id="alice", consent_version="live-v1", text_sha256="ab" * 32)
+    auth.switch_off("binance", ALICE, reason="incident")
+    assert [c.id for c in gate.evaluate(REQ).blocking] == ["OPERATOR_LIVE_SWITCH_ON"]
 
 
 def test_conditions_are_satisfiable_together_when_the_build_lock_is_lifted_in_a_test(tmp_path, ledger, monkeypatch):
@@ -213,7 +227,7 @@ def test_live_switch_alone_cannot_authorize(tmp_path, ledger, monkeypatch):
     auth.approve_switch_on("binance", rid, BOB, reason="r")
     d = G.GoLiveGate(ledger, green_sources()).evaluate(REQ)
     assert not d.authorized and "OPERATOR_LIVE_SWITCH_ON" not in [c.id for c in d.blocking]
-    assert len(d.blocking) >= 4
+    assert {"CUSTOMER_LIVE_RISK_CONSENT", "STRATEGY_DEMO_RUN_COMPLETED"} <= {c.id for c in d.blocking}
 
 
 def test_expired_approval_and_beta_window_refuse_automatically(tmp_path, ledger, monkeypatch):
@@ -372,12 +386,13 @@ def test_real_families_are_blocked_on_the_real_runtime_database(platform_db, anc
     blocking = {c.id: c for c in d.blocking}
     assert not d.authorized
     for required in ("VENUE_ADAPTER_CERTIFIED", "STRATEGY_RESEARCH_PASSED", "FAMILY_STAGE_PERMITS_LIVE",
-                     "OPERATOR_LIVE_SWITCH_ON", "OPERATOR_APPROVAL_AUDITED", "LIVE_ORDER_SUBMISSION_ENABLED",
+                     "LIVE_ORDER_SUBMISSION_ENABLED",
                      "BUILD_PERMITS_LIVE", "ACCOUNT_CONNECTION_VALID"):
         assert required in blocking, required
     assert blocking["STRATEGY_RESEARCH_PASSED"].reason.startswith("RESEARCH_")
     assert all(c.status != G.PASS or c.id in ("KILL_SWITCHES_CLEAR", "NO_OPEN_EXECUTION_UNCERTAINTY",
-                                                "AUTHORIZATION_LEDGER_INTACT")
+                                                "AUTHORIZATION_LEDGER_INTACT", "OPERATOR_LIVE_SWITCH_ON",
+                                                "OPERATOR_APPROVAL_AUDITED", "LIVE_BETA_ENROLLMENT_CURRENT")
                for c in d.conditions)
 
 
