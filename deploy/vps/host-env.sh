@@ -19,9 +19,22 @@ if [ -e /etc/cosmicforge-trading/release-mode ] || [ -L /etc/cosmicforge-trading
     { echo "Invalid ownership or permissions of VPS release-mode"; return 2; }
   VPS_RELEASE_MODE="$(cat /etc/cosmicforge-trading/release-mode)"
 fi
+export VPS_LIVE_ENABLED=false VPS_ATTESTED_BUILD=false CFTRADEX_RELEASE_PUBLIC_KEY_B64=
 case "$VPS_RELEASE_MODE" in
   SEALED) export VPS_ACCEPTANCE=true VPS_DEMO_ENABLED=false ;;
   DEMO) export VPS_ACCEPTANCE=false VPS_DEMO_ENABLED=true ;;
+  CAPABLE|BOTH)
+    export VPS_ACCEPTANCE=false VPS_DEMO_ENABLED=true VPS_ATTESTED_BUILD=true
+    [ "$VPS_RELEASE_MODE" != BOTH ] || export VPS_LIVE_ENABLED=true
+    VPS_RELEASE_SIGNING_KEY=/etc/cosmicforge-trading/secrets/release-signing.key
+    [ -f "$VPS_RELEASE_SIGNING_KEY" ] && [ ! -L "$VPS_RELEASE_SIGNING_KEY" ] &&
+      [ "$(stat -c '%u:%a' "$VPS_RELEASE_SIGNING_KEY")" = 0:600 ] ||
+      { echo "Root-owned release signing key required"; return 2; }
+    CFTRADEX_RELEASE_PUBLIC_KEY_B64="$(openssl pkey -in "$VPS_RELEASE_SIGNING_KEY" -pubout | base64 -w0)" ||
+      { echo "Cannot derive release verification key"; return 2; }
+    [ -n "$CFTRADEX_RELEASE_PUBLIC_KEY_B64" ] || return 2
+    export CFTRADEX_RELEASE_PUBLIC_KEY_B64
+    ;;
   *) echo "Unsupported VPS release-mode"; return 2 ;;
 esac
 export DEPLOY_READY_TIMEOUT_S=900 DEPLOY_ROLLBACK_READY_TIMEOUT_S=900

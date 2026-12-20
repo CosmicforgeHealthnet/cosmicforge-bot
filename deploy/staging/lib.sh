@@ -298,9 +298,10 @@ release_gate() {  # TAG SERVICE: ask the trading process itself; print the verdi
   [ "${DEPLOY_REQUIRE_SUPERVISED:-0}" = 1 ] && args+=(--require-supervised)
   if [ "${DEPLOY_VPS:-0}" = 1 ]; then
     args+=(--expect-revision "$tag")
-    case "${VPS_ACCEPTANCE:-true}:${VPS_DEMO_ENABLED:-false}" in
-      true:false) args+=(--acceptance) ;;
-      false:true) args+=(--require-demo) ;;
+    case "${VPS_ACCEPTANCE:-true}:${VPS_DEMO_ENABLED:-false}:${VPS_LIVE_ENABLED:-false}" in
+      true:false:false) args+=(--acceptance) ;;
+      false:true:false) args+=(--require-demo) ;;
+      false:true:true) args+=(--require-live) ;;
       *) echo "Invalid VPS release profile" >&2; return 2 ;;
     esac
   fi
@@ -341,9 +342,10 @@ strict_health_check() {  # TAG: gate VPS releases on all long-running services a
 
 wait_vps_health() {
   local tag="$1" deadline=$((SECONDS + READY_TIMEOUT_S)) svc expected count cid desired_image healthy mode
-  case "${VPS_ACCEPTANCE:-true}:${VPS_DEMO_ENABLED:-false}" in
-    true:false) mode=--acceptance ;;
-    false:true) mode=--require-demo ;;
+  case "${VPS_ACCEPTANCE:-true}:${VPS_DEMO_ENABLED:-false}:${VPS_LIVE_ENABLED:-false}" in
+    true:false:false) mode=--acceptance ;;
+    false:true:false) mode=--require-demo ;;
+    false:true:true) mode=--require-live ;;
     *) echo "Invalid VPS release profile" >&2; return 2 ;;
   esac
   while :; do

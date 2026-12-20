@@ -47,6 +47,10 @@ MAX_PERMIT_MINUTES = 120
 
 
 def _commit() -> str:
+    import re
+    built = os.environ.get("BUILD_VERSION", "")
+    if re.fullmatch(r"[0-9a-f]{40}", built):
+        return built
     try:
         return subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True, text=True,
                               timeout=10).stdout.strip() or "unknown"
@@ -122,7 +126,7 @@ def execute(args: argparse.Namespace) -> int:
 
     load_dotenv(".env")
     from app.exchange.platform_adapter import contract as C
-    from app.exchange.platform_adapter.certification import CertificationRefused, OperatorPermit
+    from app.exchange.platform_adapter.certification import CertificationRefused, OperatorPermit, live_order_permit_refusal
     from app.exchange.platform_adapter.certification_harness import CertificationHarness, evidence_document, preflight
     from app.ops.runtime_ownership import RuntimeOwnership
     from shared_lib.broker.environment import BrokerEnvironment, normalize_environment
@@ -134,8 +138,11 @@ def execute(args: argparse.Namespace) -> int:
     if missing or not args.max_notional:
         raise SystemExit("REFUSED: a real run names " + ", ".join(missing + ([] if args.max_notional else ["max_notional"])))
     live_readiness = bool(getattr(args, "live_readiness", False))
+    live_orders = bool(getattr(args, "live_orders", False))
     if live_readiness and args.allow_orders:
         raise SystemExit("REFUSED: LIVE readiness is read-only")
+    if live_orders and (not args.allow_orders or os.environ.get("CFTRADEX_LIVE_CERT_ENABLED") != "true"):
+        raise SystemExit("REFUSED: dedicated LIVE certification session not enabled")
     # Keep the existing configuration and scope checks; live readiness has no order flag.
     planned = preflight(args.venue, symbol=args.symbol, max_notional=args.max_notional,
                         authorization_ref=args.authorization_ref, operator_ref=args.operator,
@@ -145,16 +152,21 @@ def execute(args: argparse.Namespace) -> int:
         return 2
     db = DB()
     auth = resolve_broker_auth(args.account_id, args.user_id, db)
-    expected_environment = BrokerEnvironment.LIVE if live_readiness else BrokerEnvironment.DEMO
+    expected_environment = BrokerEnvironment.LIVE if (live_readiness or live_orders) else BrokerEnvironment.DEMO
     if normalize_environment(auth.environment) != expected_environment or auth.broker_type.lower() != args.venue:
         print(json.dumps({"status": "REFUSED", "reason": "ACCOUNT_ENVIRONMENT_OR_VENUE_MISMATCH"}, indent=2))
         return 2
     now = int(time.time() * 1000)
     permit = OperatorPermit(args.operator, args.authorization_ref, args.venue,
-                            C.LIVE if live_readiness else C.DEMO, auth.account_id, args.scope,
+                            C.LIVE if (live_readiness or live_orders) else C.DEMO, auth.account_id, args.scope,
                             args.symbol, float(args.max_notional), now,
                             now + min(args.valid_minutes, MAX_PERMIT_MINUTES) * 60_000,
                             allow_orders=args.allow_orders, leverage=args.leverage)
+    if live_orders:
+        refusal = live_order_permit_refusal(permit)
+        if refusal:
+            print(json.dumps({"status": "REFUSED", "reason": refusal}))
+            return 2
     lease = None
     if args.allow_orders:
         lease = RuntimeOwnership(db, database_path=db.path, database_role="certification")
@@ -173,7 +185,7 @@ def execute(args: argparse.Namespace) -> int:
         if lease is not None:
             lease.release(reason="CERTIFICATION_RUN_DONE")
     document = evidence_document(db, result, mocked=False, permit=permit, source_commit=_commit())
-    path = _write(args.out_dir, document, args.venue, "live-readiness" if live_readiness else "demo")
+    path = _write(args.out_dir, document, args.venue, "live-readiness" if live_readiness else "live" if live_orders else "demo")
     print(json.dumps({"outcome": result.outcome, "recorded_status": result.recorded_status,
                       "failure_reasons": list(result.failure_reasons), "operations": list(result.operations),
                       "cleanup_complete": result.cleanup_complete, "run_id": result.run_id, "evidence": path},
@@ -192,6 +204,7 @@ def parser() -> argparse.ArgumentParser:
     mode.add_argument("--dry-run", action="store_true", help="the default: preflight and a mocked-transport run")
     mode.add_argument("--execute", action="store_true", help="a real run on the venue's DEMO host")
     mode.add_argument("--live-readiness", action="store_true", help="read-only connectivity and rules checks on LIVE; cannot certify orders")
+    mode.add_argument("--live-orders", action="store_true", help="dedicated LIVE account certification; requires explicit bounded session")
     ap.add_argument("--environment", default="DEMO", choices=["DEMO"], help="DEMO only; LIVE cannot be named")
     ap.add_argument("--account-id")
     ap.add_argument("--user-id")
@@ -209,7 +222,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    return execute(args) if args.execute or args.live_readiness else dry_run(args)
+    return execute(args) if args.execute or args.live_readiness or args.live_orders else dry_run(args)
 
 
 if __name__ == "__main__":

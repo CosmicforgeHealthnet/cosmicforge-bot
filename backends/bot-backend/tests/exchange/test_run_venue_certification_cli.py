@@ -83,3 +83,11 @@ def test_live_readiness_transport_refuses_every_http_mutation():
         with pytest.raises(CertificationRefused, match="LIVE_READINESS_HTTP_MUTATION_REFUSED"):
             transport.request(method, "https://example.invalid")
     assert calls == ["GET"]
+
+
+def test_live_orders_cannot_resolve_an_account_without_explicit_dedicated_session(cli, monkeypatch, tmp_path):
+    monkeypatch.delenv("CFTRADEX_LIVE_CERT_ENABLED", raising=False)
+    with pytest.raises(SystemExit, match="dedicated LIVE certification session not enabled"):
+        cli.main(["--venue", "binance", "--live-orders", "--account-id", "brk_x", "--user-id", "u",
+                  "--operator", "op", "--authorization-ref", "owner-ref", "--scope", "dedicated",
+                  "--max-notional", "1", "--allow-orders", "--out-dir", str(tmp_path / "evidence")])

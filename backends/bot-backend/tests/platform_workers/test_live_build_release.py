@@ -436,3 +436,38 @@ def test_the_go_live_gate_records_the_build_keys_as_evidence(ledger, monkeypatch
     assert c.status == G.FAIL and c.reason == LB.COMMIT_MISMATCH
     assert c.evidence["keys"] == {"source_constant": True, "source_allowlist": True, "artifact_manifest": True,
                                   "manifest_pinned": True, "commit_match": False, "source_match": False}
+
+
+def test_ci_attested_release_requires_host_signature_and_exact_evidence(monkeypatch, tmp_path):
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.generate()
+    pub = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    monkeypatch.setenv(LB.CI_PUBLIC_KEY_ENV, base64.b64encode(pub).decode())
+    monkeypatch.setenv("SERVICE", "bot-backend")
+    monkeypatch.setenv("BUILD_VERSION", "1" * 40)
+    monkeypatch.setattr(LB, "running_source_sha256", lambda: "2" * 64)
+    manifest = tmp_path / "manifest.json"
+    monkeypatch.setattr(LB, "LIVE_RELEASE_MANIFEST_PATH", str(manifest))
+    payload = {"repository": LB.CI_REPOSITORY, "git_commit": "1" * 40, "run_id": 123,
+               "run_attempt": 1, "verified_jobs": sorted(LB.CI_REQUIRED_JOBS), "service": "bot-backend",
+               "source_tree_sha256": "2" * 64, "base_image_id": "sha256:" + "3" * 64, "release_id": "ci-123-1-bot"}
+
+    def write(value, signer=key):
+        signature = signer.sign(json.dumps(value, sort_keys=True, separators=(",", ":")).encode())
+        manifest.write_text(json.dumps({"schema": LB.CI_MANIFEST_SCHEMA, "payload": value,
+                                        "signature": base64.b64encode(signature).decode()}))
+
+    write(payload)
+    assert LB.live_build_status().capable
+    write(payload, Ed25519PrivateKey.generate())
+    assert not LB.live_build_status().capable
+    for changes in ({"verified_jobs": []}, {"service": "admin-backend"}, {"git_commit": "4" * 40},
+                    {"source_tree_sha256": "5" * 64}, {"repository": "other/repo"}):
+        write({**payload, **changes})
+        assert not LB.live_build_status().capable
+    write(payload)
+    monkeypatch.delenv(LB.CI_PUBLIC_KEY_ENV)
+    assert not LB.live_build_status().capable

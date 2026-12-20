@@ -990,3 +990,28 @@ def test_no_certified_event_can_claim_more_than_ninety_days(db):
             register._append(completed_at=completed, expires_at=expires, **common)
     with db.connect() as conn:
         assert conn.execute(f"SELECT COUNT(*) FROM {S.CERT_EVENT_TABLE}").fetchone()[0] == before
+
+
+def test_live_order_certification_requires_attested_build_and_dedicated_bounded_session(monkeypatch):
+    from shared_lib.core import live_build, production
+    live = permit(environment=C.LIVE, account_ref="dedicated-live", max_notional=50)
+    monkeypatch.setattr(live_build, "live_build_capable", lambda: False)
+    assert CF.live_order_permit_refusal(live) == "LIVE_CERTIFICATION_NOT_PERMITTED_IN_THIS_BUILD"
+    monkeypatch.setattr(live_build, "live_build_capable", lambda: True)
+    monkeypatch.delenv("CFTRADEX_LIVE_CERT_ENABLED", raising=False)
+    assert CF.live_order_permit_refusal(live) == "LIVE_CERTIFICATION_SESSION_DISABLED"
+    monkeypatch.setenv("CFTRADEX_LIVE_CERT_ENABLED", "true")
+    monkeypatch.setenv("CFTRADEX_LIVE_CERT_ACCOUNT_ID", "dedicated-live")
+    monkeypatch.setenv("CFTRADEX_LIVE_CERT_SYMBOL", live.symbol)
+    monkeypatch.setenv("CFTRADEX_LIVE_CERT_AUTH_REF", live.owner_authorization_ref)
+    monkeypatch.setenv("CFTRADEX_LIVE_CERT_MAX_NOTIONAL", "50")
+    monkeypatch.setattr(production, "order_submission_gate", lambda env: {"enabled": False})
+    assert CF.live_order_permit_refusal(live) == "LIVE_ORDER_SUBMISSION_DISABLED"
+    monkeypatch.setattr(production, "order_submission_gate", lambda env: {"enabled": True})
+    assert CF.live_order_permit_refusal(live) is None
+    assert CF.live_order_permit_refusal(permit(environment=C.LIVE, account_ref="other", max_notional=50)) == (
+        "LIVE_CERTIFICATION_SCOPE_MISMATCH")
+    assert CF.live_order_permit_refusal(permit(environment=C.LIVE, account_ref="dedicated-live", max_notional=51)) == (
+        "LIVE_CERTIFICATION_SCOPE_MISMATCH")
+    assert CF.live_order_permit_refusal(permit(environment=C.LIVE, account_ref="dedicated-live", max_notional=50,
+                                               leverage=2)) == "LIVE_CERTIFICATION_SCOPE_MISMATCH"

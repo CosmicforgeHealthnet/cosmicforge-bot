@@ -49,6 +49,13 @@ for pair in postgres:/var/lib/postgresql/data:pg-data bot-trading:/var/lib/cosmi
     { echo "Unexpected mount for $service at $destination"; exit 2; }
 done
 anchor="$(compose_at "$previous" ps -aq bot-trading)"
+# A formerly live serving worker must retain a capable recovery artifact even
+# if new LIVE entries are being disabled. CAPABLE keeps risk reduction open.
+if "$DOCKER" inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$anchor" |
+  grep -Fxq 'LIVE_ORDER_SUBMISSION_ENABLED=true'; then
+  [ "$VPS_ATTESTED_BUILD" = true ] ||
+    { echo "Refused: a previously live worker requires a live-capable recovery profile"; exit 2; }
+fi
 "$DOCKER" inspect -f '{{range .Mounts}}{{println .Destination .Name}}{{end}}' "$anchor" |
   grep -Fxq "/var/lib/cosmicforge-anchor ${COMPOSE_PROJECT_NAME}_golive-anchor" ||
   { echo "Unexpected existing revocation anchor; reconcile the reviewed host mount before deployment"; exit 2; }
@@ -86,14 +93,59 @@ for file in containers/backend.Dockerfile staging/{deploy,rollback,restore,lib}.
     { echo "Reviewed host file differs from the tested revision: deploy/$file"; exit 2; }
 done
 release_diagnostic IMAGE_BUILD
+if [ "$VPS_ATTESTED_BUILD" = true ]; then
+  cmp -s "$VPS_LIB/containers/live-release.Dockerfile" "$build_dir/deploy/containers/live-release.Dockerfile" ||
+    { echo "Reviewed live-release overlay differs from tested revision"; exit 2; }
+  "$PY" "$VPS_LIB/vps/verify-ci.py" --evidence-json "$@" > "$build_dir/.ci-release-evidence.json"
+fi
+# The previous accepted images must also be live-capable before BOTH is allowed:
+# automatic rollback must never strand a live account without recovery support.
+if [ "$VPS_LIVE_ENABLED" = true ]; then
+  for service in bot-backend user-backend admin-backend; do
+    "$DOCKER" run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges       -e CFTRADEX_RELEASE_PUBLIC_KEY_B64 --entrypoint python "cosmicforge/$service:$previous"       -c 'from shared_lib.core.live_build import live_build_capable; assert live_build_capable(), "Rollback artifact is not live capable"'
+  done
+fi
 for service in bot-backend user-backend admin-backend; do
   image="cosmicforge/$service:$revision"
   if vps_accepted "$revision"; then
     "$DOCKER" image inspect "$image" >/dev/null
   else
+    base="$image"
+    [ "$VPS_ATTESTED_BUILD" != true ] || base="$image-base"
     "$DOCKER" build -f "$VPS_LIB/containers/backend.Dockerfile" \
       --build-arg "SERVICE=$service" --build-arg "BUILD_REVISION=$revision" \
-      --label "org.opencontainers.image.revision=$revision" -t "$image" "$build_dir"
+      --label "org.opencontainers.image.revision=$revision" -t "$base" "$build_dir"
+    if [ "$VPS_ATTESTED_BUILD" = true ]; then
+      digest="$("$DOCKER" run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --entrypoint python "$base" -c 'from shared_lib.core.live_build import running_source_sha256; print(running_source_sha256())')"
+      [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 2
+      base_id="$("$DOCKER" image inspect -f '{{.Id}}' "$base")"
+      ctx="$(mktemp -d "$build_dir/.live-overlay.XXXXXXXX")"
+      mkdir "$ctx/live-release"
+      "$PY" - "$build_dir/.ci-release-evidence.json" "$ctx/payload" "$service" "$digest" "$base_id" <<'PY'
+import json, sys
+from pathlib import Path
+src, target, service, digest, base_id = sys.argv[1:]
+payload = json.loads(Path(src).read_text())
+payload.update(service=service, source_tree_sha256=digest, base_image_id=base_id,
+               release_id="ci-" + str(payload["run_id"]) + "-" + str(payload["run_attempt"]) + "-" + service)
+Path(target).write_bytes(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
+PY
+      openssl pkeyutl -sign -rawin -inkey "$VPS_RELEASE_SIGNING_KEY" -in "$ctx/payload" -out "$ctx/signature"
+      "$PY" - "$ctx" <<'PY'
+import base64, json, sys
+from pathlib import Path
+ctx = Path(sys.argv[1])
+doc = {"schema": "cosmicforge.ci-live-release/1", "payload": json.loads((ctx / "payload").read_bytes()),
+       "signature": base64.b64encode((ctx / "signature").read_bytes()).decode()}
+(ctx / "live-release/manifest.json").write_text(json.dumps(doc, sort_keys=True))
+(ctx / "payload").unlink()
+(ctx / "signature").unlink()
+PY
+      "$DOCKER" build -f "$VPS_LIB/containers/live-release.Dockerfile" --build-arg "BASE_IMAGE=$base" \
+        --label "org.opencontainers.image.revision=$revision" -t "$image" "$ctx"
+      rm -rf -- "$ctx"
+    fi
   fi
 done
 release_diagnostic SAFE_PROFILE
@@ -104,11 +156,13 @@ from shared_lib.core.security.broker_security import assert_broker_encryption_co
 settings.assert_production_secrets()
 assert_broker_encryption_configured()
 import sys
-expected_demo = sys.argv[1] == "true"
-if (not settings.production or settings.LIVE_ORDER_SUBMISSION_ENABLED
+from shared_lib.core.live_build import live_build_capable
+expected_demo, expected_live, expected_attested = (v == "true" for v in sys.argv[1:])
+if (not settings.production or settings.LIVE_ORDER_SUBMISSION_ENABLED != expected_live
         or settings.DEMO_ORDER_SUBMISSION_ENABLED != expected_demo
-        or settings.BROKER_MUTATIONS_DISABLED == expected_demo):
-    raise SystemExit("Unsafe or mismatched VPS release profile")' "$VPS_DEMO_ENABLED"
+        or settings.BROKER_MUTATIONS_DISABLED == expected_demo
+        or (expected_attested and not live_build_capable())):
+    raise SystemExit("Unsafe or mismatched VPS release profile")' "$VPS_DEMO_ENABLED" "$VPS_LIVE_ENABLED" "$VPS_ATTESTED_BUILD"
 done
 release_diagnostic DATABASE_TARGET
 compose_at "$revision" run --rm --no-deps -T migrate python -c '

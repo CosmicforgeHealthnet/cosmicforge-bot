@@ -34,7 +34,7 @@ from shared_lib.broker.rate_budget import RateBudget
 
 from . import contract as C
 from .certification import (REHEARSAL_ACCOUNT_PREFIX, CertificationRefused, CertificationRegister, CertificationRunner,
-                            OperatorPermit)
+                            OperatorPermit, live_order_permit_refusal)
 from .factory import ADAPTER_VERSIONS, adapter_for
 from .http_faults import HTTPFaultInjector
 
@@ -195,8 +195,10 @@ class CertificationHarness:
         if live_readiness_only:
             if permit.environment != C.LIVE or permit.allow_orders:
                 raise CertificationRefused("LIVE_READINESS_REQUIRES_READ_ONLY_PERMIT")
-        elif permit.environment != C.DEMO:
-            raise CertificationRefused("LIVE_CERTIFICATION_NOT_PERMITTED_IN_THIS_BUILD")
+        elif permit.environment == C.LIVE:
+            refusal = live_order_permit_refusal(permit)
+            if refusal or transport_factory is not None:
+                raise CertificationRefused(refusal or "LIVE_CERTIFICATION_MOCKED_TRANSPORT_REFUSED")
         if (permit.account_ref, permit.venue, permit.environment) != (
                 auth.account_id, auth.broker_type.lower(), normalize_environment(auth.environment).value.upper()):
             raise CertificationRefused("PERMIT_ACCOUNT_VENUE_ENVIRONMENT_MISMATCH")
@@ -221,7 +223,7 @@ class CertificationHarness:
         self._rate_budget = rate_budget if rate_budget is not None else RateBudget(db)
         self._sleep = sleep
         self._http, self._external_done, self._ran = [], False, False
-        self.faults = None if self.live_readiness_only else HTTPFaultInjector(
+        self.faults = None if permit.environment == C.LIVE else HTTPFaultInjector(
             self._transport_factory(), permit.venue, signing_secret=auth.api_secret,
             external_reduce=self._reduce_externally)
         try:

@@ -200,6 +200,35 @@ class OperatorPermit:
             raise C.ContractViolation("a permit has a validity period and a leverage of at least 1")
 
 
+def live_order_permit_refusal(permit: OperatorPermit) -> Optional[str]:
+    """Dedicated, root-configured, bounded certification account only.
+    Ordinary customers never receive this infrastructure-only permit.
+    """
+    import os
+    import math
+    from shared_lib.core.live_build import live_build_capable
+    from shared_lib.core.production import order_submission_gate
+    if not live_build_capable():
+        return "LIVE_CERTIFICATION_NOT_PERMITTED_IN_THIS_BUILD"
+    if os.environ.get("CFTRADEX_LIVE_CERT_ENABLED") != "true":
+        return "LIVE_CERTIFICATION_SESSION_DISABLED"
+    try:
+        cap = float(os.environ.get("CFTRADEX_LIVE_CERT_MAX_NOTIONAL", ""))
+    except ValueError:
+        return "LIVE_CERTIFICATION_CAP_MISSING"
+    if (not permit.allow_orders or permit.environment != C.LIVE or not math.isfinite(cap)
+            or not 0 < permit.max_notional <= cap or permit.leverage != 1
+            or permit.expires_at_ms - permit.issued_at_ms > 7_200_000
+            or permit.account_ref != os.environ.get("CFTRADEX_LIVE_CERT_ACCOUNT_ID")
+            or permit.symbol != os.environ.get("CFTRADEX_LIVE_CERT_SYMBOL")
+            or permit.owner_authorization_ref != os.environ.get("CFTRADEX_LIVE_CERT_AUTH_REF")
+            or str(permit.account_ref).startswith(REHEARSAL_ACCOUNT_PREFIX)):
+        return "LIVE_CERTIFICATION_SCOPE_MISMATCH"
+    if not order_submission_gate("LIVE")["enabled"]:
+        return "LIVE_ORDER_SUBMISSION_DISABLED"
+    return None
+
+
 def permit_refusal(permit: Any, adapter: Any, account_ref: str, now_ms: int, *,
                    live_readiness_only: bool = False) -> Optional[str]:
     """Why this permit does not allow a run with this adapter on this account now (``None`` when it does)."""
@@ -212,7 +241,9 @@ def permit_refusal(permit: Any, adapter: Any, account_ref: str, now_ms: int, *,
     if permit.environment != adapter.environment:
         return "PERMIT_ENVIRONMENT_MISMATCH"
     if adapter.environment == C.LIVE and not (live_readiness_only and not permit.allow_orders):
-        return "LIVE_CERTIFICATION_NOT_PERMITTED_IN_THIS_BUILD"
+        refusal = live_order_permit_refusal(permit)
+        if refusal:
+            return refusal
     if not str(account_ref or "").strip() or permit.account_ref != str(account_ref):
         return "PERMIT_ACCOUNT_MISMATCH"
     if int(now_ms) < int(permit.issued_at_ms):
@@ -289,7 +320,9 @@ class CertificationRegister:
         if not str(operator_ref or "").strip():
             raise CertificationRefused("OPERATOR_REQUIRED")
         if status == CERTIFIED and environment == C.LIVE:
-            raise CertificationRefused("LIVE_CERTIFICATION_NOT_PERMITTED_IN_THIS_BUILD")
+            from shared_lib.core.live_build import live_build_capable
+            if not live_build_capable() or not (document or {}).get("live_order_evidence_validated"):
+                raise CertificationRefused("LIVE_CERTIFICATION_NOT_PERMITTED_IN_THIS_BUILD")
         if status == CERTIFIED and (completed_at is None or expires_at is None
                                     or int(expires_at) > int(completed_at) + CERTIFICATION_VALIDITY_MS):
             # Section K4: evidence is valid for CERTIFICATION_VALIDITY_DAYS after the run completed, never longer.
@@ -372,9 +405,33 @@ class CertificationRegister:
         checks = {spec.check_id: {"status": rows[spec.check_id]["status"] if spec.check_id in rows else NOT_RUN,
                                   "reason": rows[spec.check_id]["reason"] if spec.check_id in rows else "NOT_RECORDED"}
                   for spec in CATALOGUE}
+        live_orders = started["environment"] == C.LIVE and json.loads(started["document"])["allow_orders"]
+        # Fault injection is exercised on the current DEMO adapter, never deliberately induced with real funds.
+        # All other CORE checks, including actual order, stop, cancel, close and reconciliation, remain required.
+        live_order_evidence_validated = False
+        if live_orders:
+            recorded = json.loads(started["document"])
+            permit = OperatorPermit(started["operator_ref"], recorded["owner_authorization_ref"], started["venue"],
+                                    started["environment"], started["account_ref"], started["authorized_scope"],
+                                    recorded["symbol"], recorded["max_notional"], started["started_at"],
+                                    recorded["permit_expires_at_ms"], True, recorded["leverage"])
+            refusal = live_order_permit_refusal(permit)
+            if refusal:
+                raise CertificationRefused(refusal)
+            demo = self.status(started["venue"], C.DEMO, completed_at, adapter_version=started["adapter_version"])
+            if not demo.certified:
+                raise CertificationRefused("CURRENT_DEMO_ADAPTER_CERTIFICATION_REQUIRED")
+            live_order_evidence_validated = all(
+                checks[k]["status"] == PASS for k in ("ENTRY_SUBMIT", "ENTRY_FILL", "PROTECTION_READ_BACK",
+                                                       "CLOSE_POSITION", "RECONCILIATION", "FINAL_ACCOUNT_STATE")
+            ) and any(a["action"] == "PLACE_ORDER" and a["phase"] == "OUTCOME" and a["client_order_id"]
+                      for a in actions)
         failed = [f"{check_id}:{entry['reason']}" for check_id, entry in checks.items() if entry["status"] == FAIL]
         missing = [f"{spec.check_id}:{checks[spec.check_id]['status']}:{checks[spec.check_id]['reason']}"
-                   for spec in CATALOGUE if spec.scope == CORE and checks[spec.check_id]["status"] not in (PASS, FAIL)]
+                   for spec in CATALOGUE if spec.scope == CORE and not (live_orders and spec.phase == FAULT)
+                   and checks[spec.check_id]["status"] not in (PASS, FAIL)]
+        if live_orders and not live_order_evidence_validated:
+            missing.append("LIVE_ORDER_EVIDENCE_INCOMPLETE")
         outcome = FAILED if failed else INCOMPLETE if missing else PASSED
         operations = tuple(sorted(
             name for name, (capability, needed) in OPERATIONS.items()
@@ -408,6 +465,7 @@ class CertificationRegister:
                       "evidence_hashes": {check_id: rows[check_id]["evidence_hash"] for check_id in sorted(rows)},
                       "actions_hash": stable_hash(actions), "validity_days": CERTIFICATION_VALIDITY_DAYS,
                       "rehearsal": rehearsal, "live_readiness_only": live_readiness,
+                      "live_order_evidence_validated": live_order_evidence_validated,
                       "framework_version": CERTIFICATION_FRAMEWORK_VERSION})
         return CertificationResult(run_id, started["venue"], started["environment"], outcome, recorded_status, checks,
                                    reasons, operations, expires_at, cleanup_complete)
@@ -499,6 +557,9 @@ class CertificationRegister:
             return CertificationStatus(venue, environment, decisive["status"], str(reason), **common)
         if not self.verify_run(decisive["run_id"]):
             return CertificationStatus(venue, environment, NOT_CERTIFIED, "RUN_EVIDENCE_INTEGRITY_FAILED", **common)
+        if environment == C.LIVE and (not document.get("live_order_evidence_validated")
+                or not self.status(venue, C.DEMO, now_ms, adapter_version=decisive["adapter_version"]).certified):
+            return CertificationStatus(venue, environment, NOT_CERTIFIED, "CURRENT_DEMO_AND_LIVE_EVIDENCE_REQUIRED", **common)
         if int(now_ms) < int(decisive["completed_at"]) - CLOCK_TOLERANCE_MS:
             return CertificationStatus(venue, environment, NOT_CERTIFIED, "CERTIFICATION_DATED_IN_THE_FUTURE", **common)
         expired = None
@@ -638,6 +699,13 @@ class CertificationRunner:
         refusal = permit_refusal(self.permit, self.adapter, self.account_ref, self.clock())
         if refusal is not None:
             raise CertificationRefused(refusal)
+        if self.permit.environment == C.LIVE:
+            demo = self.register.status(self.permit.venue, C.DEMO, self.clock(),
+                                        adapter_version=self.adapter.adapter_version)
+            if not demo.certified:
+                raise CertificationRefused("CURRENT_DEMO_ADAPTER_CERTIFICATION_REQUIRED")
+            if self.faults is not None:
+                raise CertificationRefused("LIVE_FAULT_INJECTION_NOT_PERMITTED")
         self._run_id = self.register.start_run(self.permit, adapter_version=self.adapter.adapter_version,
                                                source_commit=self.source_commit, started_at=self.clock())
         try:
@@ -780,6 +848,17 @@ class CertificationRunner:
             known.append(venue_order_id)
 
     def _place(self, request: C.OrderRequest) -> C.OrderInfo:
+        if self.permit.environment == C.LIVE and not (request.reduce_only or request.close_position):
+            refusal = live_order_permit_refusal(self.permit)
+            if refusal:
+                raise _Fail(refusal)
+            if request.side != C.BUY or request.order_type != C.LIMIT or not request.price:
+                raise _Fail("LIVE_CERTIFICATION_REQUIRES_BOUNDED_LIMIT")
+            if any(not (o.reduce_only or o.close_position) for o in self.adapter.open_orders(self._symbol)):
+                raise _Fail("LIVE_CERTIFICATION_UNRESOLVED_ENTRY_ORDER")
+            held = self._position().quantity
+            if (held + request.quantity) * max(request.price, self._mark()) > self.permit.max_notional:
+                raise _Fail("LIVE_CERTIFICATION_NOTIONAL_CAP")
         from app.trading_intelligence.execution.entry_permit import certification_order_permit
         def send():
             with certification_order_permit(self.db, self._run_id, self.permit, request):
@@ -955,17 +1034,22 @@ class CertificationRunner:
         self._step("PROTECTION_REPLACE", self._protection_replace)
         self._step("UNKNOWN_SUBMIT_RECONCILE", self._unknown_submit_reconcile)
         self._step("CANCEL", self._cancel_check)
-        self._step("LOST_ACKNOWLEDGMENT", self._lost_acknowledgment)
-        self._step("CONNECTION_INTERRUPTION", self._connection_interruption)
-        self._step("RATE_LIMIT", self._rate_limit)
-        self._step("CLOCK_DRIFT", self._clock_drift)
+        if self.permit.environment != C.LIVE:
+            self._step("LOST_ACKNOWLEDGMENT", self._lost_acknowledgment)
+            self._step("CONNECTION_INTERRUPTION", self._connection_interruption)
+            self._step("RATE_LIMIT", self._rate_limit)
+            self._step("CLOCK_DRIFT", self._clock_drift)
         self._step("RESTART_WITH_PROTECTED_POSITION", self._restart)
-        self._step("MANUAL_POSITION_CHANGE", self._manual_position_change)
+        if self.permit.environment != C.LIVE:
+            self._step("MANUAL_POSITION_CHANGE", self._manual_position_change)
         self._step("CLOSE_POSITION", self._close_position, gate=True)
         self._step("CANCEL_OBSOLETE_PROTECTION", self._cancel_obsolete_protection)
 
     def _test_scope(self) -> Mapping[str, Any]:
         rules = self._require_rules()
+        if self.permit.environment == C.LIVE:
+            if any(p.side != C.FLAT for p in self.adapter.positions()) or self.adapter.open_orders():
+                raise _Skip(NOT_RUN, "LIVE_CERTIFICATION_ACCOUNT_NOT_EMPTY")
         if not self._flat_at_start:
             # existing positions are protected: an account that is not flat on the symbol is not used
             raise _Skip(NOT_RUN, "ACCOUNT_NOT_FLAT_ON_TEST_SYMBOL")
@@ -1010,8 +1094,17 @@ class CertificationRunner:
 
     def _entry_submit(self) -> Mapping[str, Any]:
         self._bounded(self._entry_quantity)
-        self._entry_request = C.OrderRequest(self._symbol, C.BUY, C.MARKET, self._next_id(),
-                                             quantity=self._entry_quantity)
+        if self.permit.environment == C.LIVE:
+            # A limit caps the entry price; never submit an unbounded risk-increasing market order in certification.
+            price = RC.quantize_limit_price(self._require_rules(), C.BUY,
+                                            self._mark() * (1 + self.config.price_buffer_fraction))
+            if 2 * self._entry_quantity * price > self.permit.max_notional:
+                raise _Skip(NOT_RUN, "LIVE_ENTRY_PRICE_EXCEEDS_PERMIT")
+            self._entry_request = C.OrderRequest(self._symbol, C.BUY, C.LIMIT, self._next_id(),
+                                                 quantity=self._entry_quantity, price=price, time_in_force="IOC")
+        else:
+            self._entry_request = C.OrderRequest(self._symbol, C.BUY, C.MARKET, self._next_id(),
+                                                 quantity=self._entry_quantity)
         info = self._place(self._entry_request)
         evidence = {"client_order_id": self._entry_request.client_order_id, "venue_order_id": info.venue_order_id,
                     "status": info.status, "quantity": self._entry_quantity}

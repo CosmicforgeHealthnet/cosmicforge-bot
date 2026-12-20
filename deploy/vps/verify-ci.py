@@ -38,7 +38,9 @@ def check_run(run, jobs, revision, attempt, run_id):
 
 
 def main():
-    revision, run_id, attempt = sys.argv[1:]
+    args = sys.argv[1:]
+    evidence_json = bool(args and args[0] == "--evidence-json")
+    revision, run_id, attempt = args[1:] if evidence_json else args
     if not (re.fullmatch(r"[a-f0-9]{40}", revision) and re.fullmatch(r"[1-9][0-9]{0,18}", run_id)
             and re.fullmatch(r"[1-9][0-9]{0,8}", attempt)):
         raise ValueError("invalid release identifiers")
@@ -55,7 +57,11 @@ def main():
     with urlopen(Request(url + "/jobs?filter=latest&per_page=100", headers=headers), timeout=15) as result:
         jobs = json.load(result)["jobs"]
     check_run(run, jobs, revision, int(attempt), int(run_id))
-    print(f"Verified the required CI jobs for {revision} in run {run_id}, attempt {attempt}")
+    if evidence_json:
+        print(json.dumps({"repository": REPO, "git_commit": revision, "run_id": int(run_id),
+                          "run_attempt": int(attempt), "verified_jobs": sorted(REQUIRED_JOBS)}, sort_keys=True))
+    else:
+        print(f"Verified the required CI jobs for {revision} in run {run_id}, attempt {attempt}")
 
 
 if __name__ == "__main__":
