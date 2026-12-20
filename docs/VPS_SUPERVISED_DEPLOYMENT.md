@@ -64,8 +64,9 @@ $RepoNames | Where-Object { $_ -match '^(VPS_|CFTRADEX_)' }
 $Run = gh run list -R $Repo -w ci.yml --branch main --event push --commit $Revision --limit 1 --json databaseId --jq '.[0].databaseId'
 if (!$Run) { throw 'No main push CI' }
 $Jobs = gh api "repos/$Repo/actions/runs/$Run/jobs?per_page=100" | ConvertFrom-Json
-if ($Jobs.total_count -ne 9 -or @($Jobs.jobs | Where-Object conclusion -eq 'success').Count -ne 8 -or
-    @($Jobs.jobs | Where-Object { $_.name -eq 'Deploy tested main revision to VPS' -and $_.conclusion -eq 'skipped' }).Count -ne 1) { throw 'Inspect main CI before proceeding' }
+if ($Jobs.total_count -ne 10 -or @($Jobs.jobs | Where-Object conclusion -eq 'success').Count -ne 8 -or
+    @($Jobs.jobs | Where-Object { $_.name -eq 'Deploy tested main revision to VPS' -and $_.conclusion -eq 'skipped' }).Count -ne 1 -or
+    @($Jobs.jobs | Where-Object { $_.name -eq 'Publish accepted release to Vercel' -and $_.conclusion -eq 'skipped' }).Count -ne 1) { throw 'Inspect main CI before proceeding' }
 "Main $Revision   CI $Run"
 Test-Path -LiteralPath $DeployKey
 ```
@@ -372,8 +373,10 @@ if ($Probe.total_count -ne 1 -or $Probe.jobs[0].conclusion -ne 'success' -or
 function Start-TradeXRelease {
     Invoke-TradeXRun 'ci.yml'
     $Actual = gh api "repos/$Repo/actions/runs/$LastTradeXRun/jobs?per_page=100" | ConvertFrom-Json
-    if ($Actual.total_count -ne 9 -or @($Actual.jobs | Where-Object { $_.conclusion -ne 'success' -or $_.head_sha -cne $Revision }).Count) {
-        throw 'Require all nine jobs on the tested revision'
+    if ($Actual.total_count -ne 10 -or @($Actual.jobs | Where-Object { $_.head_sha -cne $Revision }).Count -or
+        @($Actual.jobs | Where-Object conclusion -eq 'success').Count -ne 9 -or
+        @($Actual.jobs | Where-Object { $_.name -eq 'Publish accepted release to Vercel' -and $_.conclusion -eq 'skipped' }).Count -ne 1) {
+        throw 'Require nine successful jobs and the deliberately skipped publication job on the tested revision'
     }
     "Verified https://github.com/$Repo/actions/runs/$LastTradeXRun"
 }
@@ -594,7 +597,7 @@ test "$(curl -sS -o /dev/null -w '%{http_code}' https://admin-api.cftradex.com/a
 
 ### Release the website and portals together
 
-Keep the existing production environment and its secret binding `CFTRADEX_VERCEL_TOKEN`. An inability to list secrets does not establish that one is missing. The protected job needs Vercel team access to read project settings, stage and inspect deployments, and promote the accepted SHA on all three projects. First use also requires creation and configuration of `cosmicforge-bot-website`, GitHub installation access to this repository, and permission to attach the apex and www domains. Never print secret values or provide a Vercel token to the build.
+The separate `Publish accepted release to Vercel` job depends on successful `Deploy tested main revision to VPS`. A publication failure does not invalidate completed VPS acceptance. After resolving a publication-only failure, retry only the publication job for the same current main SHA. Keep the existing production environment and its secret binding `CFTRADEX_VERCEL_TOKEN`. An inability to list secrets does not establish that one is missing. The protected job needs Vercel team access to read project settings, stage and inspect deployments, and promote the accepted SHA on all three projects. First use also requires creation and configuration of `cosmicforge-bot-website`, GitHub installation access to this repository, and permission to attach the apex and www domains. Never print secret values or provide a Vercel token to the build.
 
 Include the reviewed VPS Compose overlay and Nginx origin map in the host cutover above. The release service compares the overlay byte for byte with the approved host copy. Check that the gateway accepts a credentialless GET to /public/pricing and a JSON POST preflight to /public/session from https://cftradex.com. It must reject that origin on /api/v1/auth/csrf and reject https://www.cftradex.com on /public/pricing. Keep the restricted admin gateway and all broker mutation gates unchanged.
 
