@@ -574,20 +574,23 @@ def status(db, *, user_id=None):
             "daily_loss_limit_source": "PER_BOT_EFFECTIVE_POLICY"}
 
 
-def _infrastructure_account_ready(account):
+def _infrastructure_account_ready(account, now=None):
     # A fresh, genuinely reconciled account retains the usual risk requirement.
     if account.get("status") != "SYNCED":
         return False
     if account.get("reconciliation_status") == "SYNCED" and "equity" in (account.get("risk") or {}):
         return True
-    # Only a flat, unconfigured DEMO account without unresolved local lineage
-    # gets the onboarding classification. Never describe it as trading-ready.
+    # The sealed onboarding exception must use complete fresh read-only
+    # reconciliation, not merely an empty ordinary order book. Binance's
+    # native conditional book is separate; unavailable/nonempty/stale evidence
+    # must not make infrastructure acceptance succeed.
+    from .account_observation import read_only_ready
+    now = int(time.time() * 1000) if now is None else now
     return (account.get("idle_demo_onboarding") is True
             and account.get("environment") == "DEMO"
-            and account.get("reconciliation_status") == "ACCOUNT_OWNER_MAPPING_REQUIRED"
             and account.get("orders_read") == "ACCOUNT_WIDE"
             and account.get("orders") == []
-            and account.get("protection_uncertain") == [])
+            and read_only_ready(account, now))
 
 
 def health_summary(db):
@@ -613,8 +616,8 @@ def health_summary(db):
         "broker_account_reconciliation_health": (
             "SYNCED" if accounts and read_only + owned_synced == len(accounts) else "NOT_SYNCED"),
         "blocked_accounts": sum(str(a.get("execution_permission", "")).startswith("BLOCKED") for a in accounts),
-        "infrastructure_ready_accounts": sum(_infrastructure_account_ready(a) for a in accounts),
-        "idle_demo_onboarding_accounts": sum(_infrastructure_account_ready(a) and
+        "infrastructure_ready_accounts": sum(_infrastructure_account_ready(a, now) for a in accounts),
+        "idle_demo_onboarding_accounts": sum(_infrastructure_account_ready(a, now) and
             a.get("reconciliation_status") == "ACCOUNT_OWNER_MAPPING_REQUIRED" for a in accounts),
         "risk_engine_health": "HEALTHY" if accounts and all(a.get("status") == "SYNCED" and "equity" in a.get("risk", {}) for a in accounts) else "AWAITING_ACCOUNT_RISK",
         "reconciliation_health": "SYNCED" if accounts and all(a.get("status") == "SYNCED" and a.get("reconciliation_status") == "SYNCED" for a in accounts) else "NOT_SYNCED"}
