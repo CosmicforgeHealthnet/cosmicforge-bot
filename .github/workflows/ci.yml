@@ -588,7 +588,14 @@ jobs:
   publish-vercel:
     name: Publish accepted release to Vercel
     needs: deploy-vps
-    if: needs.deploy-vps.result == 'success' && vars.CFTRADEX_PUBLISH_PORTALS == 'true'
+    # The optional host-bundle signer can be skipped when an existing signed bundle is valid.
+    # Evaluate this gate in that case, but never publish after a failed/skipped VPS deployment
+    # or cancellation. The supervisor still independently verifies all eight jobs and the bundle.
+    if: >-
+      always() && !cancelled() &&
+      github.repository == 'CosmicforgeHealthnet/cosmicforge-bot' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.deploy-vps.result == 'success' && vars.CFTRADEX_PUBLISH_PORTALS == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
