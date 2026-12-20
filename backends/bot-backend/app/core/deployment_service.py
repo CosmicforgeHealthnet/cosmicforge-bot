@@ -374,31 +374,28 @@ def deploy(db, user_id: str, request: C.DeploymentRequest, *, service=None, now_
         risk_acknowledged_at=utc_now_iso(), deploy_request_id=request.request_id)
     acknowledged_at = create.risk_acknowledged_at
 
-    # Atomic invariant: one occupying bot per account. The write lock is taken
-    # BEFORE the re-check so a concurrent deploy waits and then sees the row.
-    scope = getattr(db, "scope", None)
-    from contextlib import nullcontext
-    with (scope() if callable(scope) else nullcontext()):
-        with db.connect() as c:
-            c.execute("BEGIN IMMEDIATE")
-            ensure_schema(c)
-            if c.execute(f"SELECT 1 FROM bot_instances WHERE broker_account_id=? AND status IN ({','.join('?' for _ in OCCUPYING_STATUSES)})",
-                         (account["id"], *OCCUPYING_STATUSES)).fetchone():
-                raise DeploymentRefused(409, {**evaluation, "can_deploy": False,
-                                              "blockers": [C.blocker(C.ACCOUNT_ALREADY_HAS_BOT)]})
-            try:
-                instance = service.create_bot_instance(create)
-            except BrokerCapabilityGateError as exc:
-                raise DeploymentRefused(422, {**evaluation, "can_deploy": False,
-                                              "blockers": [C.blocker(C.BROKER_CAPABILITY_INCOMPLETE, reason=exc.reason_code)]})
-            except sqlite3.IntegrityError:
-                raise DeploymentRefused(409, {**evaluation, "can_deploy": False,
-                                              "blockers": [C.blocker(C.ACCOUNT_ALREADY_HAS_BOT)]})
-            consent_id = f"consent_{uuid.uuid4().hex[:16]}"
-            c.execute(f"INSERT INTO {CONSENT_TABLE} VALUES(?,?,?,?,?,?,?,?,?,?)",
-                      (consent_id, user_id, instance.id, account["id"], profile.level, profile.version, C.CONSENT_VERSION,
-                       acknowledged_at, request.request_id,
-                       json.dumps({**evaluation, "request_fingerprint": request.fingerprint()}, default=str)))
+    # Atomic invariant: the write lock covers the occupancy re-check, all
+    # nested service reads/writes, and the durable consent insert. A plain
+    # db.scope() would commit nested connect() blocks and release the lock.
+    with db.atomic_write() as c:
+        ensure_schema(c)
+        if c.execute(f"SELECT 1 FROM bot_instances WHERE broker_account_id=? AND status IN ({','.join('?' for _ in OCCUPYING_STATUSES)})",
+                     (account["id"], *OCCUPYING_STATUSES)).fetchone():
+            raise DeploymentRefused(409, {**evaluation, "can_deploy": False,
+                                          "blockers": [C.blocker(C.ACCOUNT_ALREADY_HAS_BOT)]})
+        try:
+            instance = service.create_bot_instance(create)
+        except BrokerCapabilityGateError as exc:
+            raise DeploymentRefused(422, {**evaluation, "can_deploy": False,
+                                          "blockers": [C.blocker(C.BROKER_CAPABILITY_INCOMPLETE, reason=exc.reason_code)]})
+        except sqlite3.IntegrityError:
+            raise DeploymentRefused(409, {**evaluation, "can_deploy": False,
+                                          "blockers": [C.blocker(C.ACCOUNT_ALREADY_HAS_BOT)]})
+        consent_id = f"consent_{uuid.uuid4().hex[:16]}"
+        c.execute(f"INSERT INTO {CONSENT_TABLE} VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (consent_id, user_id, instance.id, account["id"], profile.level, profile.version, C.CONSENT_VERSION,
+                   acknowledged_at, request.request_id,
+                   json.dumps({**evaluation, "request_fingerprint": request.fingerprint()}, default=str)))
     try:
         from app.observability import account_recorder
         account_state = evaluation.get("account") or {}

@@ -221,7 +221,7 @@ class DB:
         """Per-thread state (created lazily: DB objects are built in many places)."""
         local = self.__dict__.get("_scoped")
         if local is None:
-            local = self.__dict__["_scoped"] = threading.local()
+            local = self.__dict__.setdefault("_scoped", threading.local())
         return local
 
     def _open(self) -> sqlite3.Connection:
@@ -288,6 +288,30 @@ class DB:
             conn.close()
 
     @contextmanager
+    def atomic_write(self) -> Iterator[sqlite3.Connection]:
+        """One explicit write transaction spanning nested connect() helpers.
+
+        Unlike scope(), inner connect() blocks must not commit or release the
+        write lock. The outer block owns commit/rollback; an exception from
+        a nested block makes the entire transaction rollback-only.
+        """
+        local = self._local()
+        if getattr(local, "atomic_write_active", False):
+            raise RuntimeError("Nested atomic write transactions are not supported")
+        with self.scope():
+            with self.connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                local.atomic_write_active = True
+                local.atomic_write_failed = False
+                try:
+                    yield conn
+                    if local.atomic_write_failed:
+                        raise RuntimeError("Atomic write transaction was marked rollback-only")
+                finally:
+                    local.atomic_write_active = False
+                    local.atomic_write_failed = False
+
+    @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
         """
         Get a database connection as a context manager.
@@ -299,9 +323,17 @@ class DB:
 
         Inside ``db.scope()`` the thread's scoped connection is reused (see there).
         """
-        scoped = getattr(self._local(), "conn", None)
+        local = self._local()
+        scoped = getattr(local, "conn", None)
         if scoped is not None:
             METRICS.connections_reused += 1
+            if getattr(local, "atomic_write_active", False):
+                try:
+                    yield scoped
+                except BaseException:
+                    local.atomic_write_failed = True
+                    raise
+                return
             try:
                 yield scoped
             except BaseException:
