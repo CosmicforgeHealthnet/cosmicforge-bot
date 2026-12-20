@@ -84,3 +84,25 @@ def test_runtime_onboarding_classification():
                     {"protection_uncertain": [{}]}, {"idle_demo_onboarding": False},
                     {"reconciliation_status": "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS"}):
         assert not _infrastructure_account_ready({**account, **changes})
+
+
+def test_demo_release_profile_checks_explicit_gate_state_and_reconciliation():
+    body = {**health(), "status": "ok", "reconciliation_health": "SYNCED",
+            "risk_engine_health": "HEALTHY", "demo_system_gate": True,
+            "broker_mutations_disabled": False}
+    body["trading"]["auto_trading_enabled_accounts"] = 1
+
+    def demo_verdict(value, emergency=401):
+        return gate.evaluate(200, value, emergency_status=emergency, require_demo=True,
+                             expect_revision="candidate")["verdict"]
+
+    assert demo_verdict(body) == gate.READY
+    assert verdict(body) == gate.UNSAFE
+    assert all(level == check.OK for level in checks(body, acceptance=False, require_demo=True).values())
+    for change in ({"demo_system_gate": False}, {"live_system_gate": True},
+                   {"live_system_gate": None}, {"broker_mutations_disabled": True}):
+        assert demo_verdict({**body, **change}) == gate.UNSAFE
+    assert demo_verdict(body, emergency=200) == gate.UNSAFE
+    assert demo_verdict(body, emergency=None) == gate.NOT_READY
+    assert demo_verdict({**body, "reconciliation_health": "NOT_SYNCED"}) == gate.DEGRADED
+    assert demo_verdict({**body, "runtime_revision": "wrong"}) == gate.NOT_READY

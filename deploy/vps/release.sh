@@ -60,6 +60,7 @@ release_diagnostic CI_EVIDENCE
 # Only the host operator can attest to the venue state for the first handover.
 # A later deployment from a supervised, sealed baseline keeps the lock in place.
 if ! vps_accepted "$previous"; then
+  [ "$VPS_ACCEPTANCE" = true ] || { echo "A supervised sealed baseline is required before DEMO activation"; exit 2; }
   require_venue_review "$previous" "$revision"
 fi
 release_diagnostic REVISION_LINEAGE
@@ -102,8 +103,12 @@ for service in bot-trading user-backend admin-backend; do
 from shared_lib.core.security.broker_security import assert_broker_encryption_configured
 settings.assert_production_secrets()
 assert_broker_encryption_configured()
-if not settings.production or not settings.BROKER_MUTATIONS_DISABLED or settings.LIVE_ORDER_SUBMISSION_ENABLED or settings.DEMO_ORDER_SUBMISSION_ENABLED:
-    raise SystemExit("Unsafe acceptance profile")'
+import sys
+expected_demo = sys.argv[1] == "true"
+if (not settings.production or settings.LIVE_ORDER_SUBMISSION_ENABLED
+        or settings.DEMO_ORDER_SUBMISSION_ENABLED != expected_demo
+        or settings.BROKER_MUTATIONS_DISABLED == expected_demo):
+    raise SystemExit("Unsafe or mismatched VPS release profile")' "$VPS_DEMO_ENABLED"
 done
 release_diagnostic DATABASE_TARGET
 compose_at "$revision" run --rm --no-deps -T migrate python -c '
