@@ -5,7 +5,7 @@ umask 077
 export LC_ALL=C
 [ "$#" -eq 3 ] && [[ "$1" =~ ^[0-9a-f]{40}$ ]] || exit 2
 revision="$1"
-source /usr/local/lib/cosmicforge-trading/vps/host-env.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/host-env.sh"
 source "$VPS_LIB/staging/lib.sh"
 repo=/opt/cosmicforge-trading/repo
 fetch_url=git@github.com:CosmicforgeHealthnet/cosmicforge-bot.git

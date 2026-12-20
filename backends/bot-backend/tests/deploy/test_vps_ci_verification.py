@@ -188,8 +188,27 @@ def test_deployment_and_access_probe_are_separate_and_main_only():
     ci = yaml.load((workflows / "ci.yml").read_text(), Loader=yaml.BaseLoader)
     jobs = ci["jobs"]
     deploy = jobs["deploy-vps"]
-    assert {jobs[key]["name"] for key in deploy["needs"]} == verify_ci.REQUIRED_JOBS
-    assert len(deploy["needs"]) == 8
+    # All eight independent CI jobs remain mandatory; the new automated
+    # host-bundle inspection/signing jobs are additional dependencies.
+    required = {key for key, job in jobs.items() if job["name"] in verify_ci.REQUIRED_JOBS}
+    assert len(required) == 8
+    assert {jobs[key]["name"] for key in required} == verify_ci.REQUIRED_JOBS
+    assert set(deploy["needs"]) == required | {"inspect-host-bundle", "authorize-host-bundle"}
+    for key in required:
+        assert f"needs.{key}.result == 'success'" in deploy["if"]
+    inspect = jobs["inspect-host-bundle"]
+    signer = jobs["authorize-host-bundle"]
+    assert set(signer["needs"]) == required | {"inspect-host-bundle"}
+    assert signer["if"] == "needs.inspect-host-bundle.outputs.approval_required == 'true'"
+    assert signer["environment"] == "vps-host-bundle-signing"
+    assert inspect["permissions"] == {"contents": "read"}
+    assert signer["permissions"] == {"contents": "write"}
+    assert "github.ref == 'refs/heads/main'" in inspect["if"]
+    assert f"github.repository == '{verify_ci.REPO}'" in inspect["if"]
+    assert "needs.inspect-host-bundle.result == 'success'" in deploy["if"]
+    assert "needs.authorize-host-bundle.result == 'success'" in deploy["if"]
+    assert "(needs.authorize-host-bundle.result == 'skipped' && needs.inspect-host-bundle.outputs.approval_required == 'false')" in deploy["if"]
+    assert "CFTRADEX_HOST_BUNDLE_SIGNING_KEY" not in str(deploy)
     assert "vars.VPS_AUTO_DEPLOY == 'true'" in deploy["if"]
     assert "github.event_name == 'push'" in deploy["if"]
     assert "github.event_name == 'workflow_dispatch'" in deploy["if"]
