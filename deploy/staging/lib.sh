@@ -166,6 +166,16 @@ compose_at() {  # compose_at TAG <compose args...>: the stack file interpolated 
   IMAGE_TAG="$tag" "${COMPOSE[@]}" "$@"
 }
 
+require_live_recovery_images() {
+  local tag="$1" service
+  for service in bot-backend user-backend admin-backend; do
+    "$DOCKER" run --rm --network none --read-only --cap-drop ALL \
+      --security-opt no-new-privileges -e CFTRADEX_RELEASE_PUBLIC_KEY_B64 \
+      --entrypoint python "cosmicforge/$service:$tag" \
+      -c 'from shared_lib.core.live_build import live_build_capable; assert live_build_capable(), "Rollback artifact is not live capable"' || return 1
+  done
+}
+
 schema_range() {  # the schema range an image understands, read from the image itself
   "$DOCKER" run --rm -w /srv/cosmicforge/backends/shared "cosmicforge/bot-backend:$1" \
     python -m shared_lib.persistence.sql build-range

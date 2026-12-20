@@ -101,9 +101,7 @@ fi
 # The previous accepted images must also be live-capable before BOTH is allowed:
 # automatic rollback must never strand a live account without recovery support.
 if [ "$VPS_LIVE_ENABLED" = true ]; then
-  for service in bot-backend user-backend admin-backend; do
-    "$DOCKER" run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges       -e CFTRADEX_RELEASE_PUBLIC_KEY_B64 --entrypoint python "cosmicforge/$service:$previous"       -c 'from shared_lib.core.live_build import live_build_capable; assert live_build_capable(), "Rollback artifact is not live capable"'
-  done
+  require_live_recovery_images "$previous"
 fi
 for service in bot-backend user-backend admin-backend; do
   image="cosmicforge/$service:$revision"
