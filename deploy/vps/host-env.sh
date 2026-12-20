@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Loaded by the root-installed launcher and by operators for manual rollback.
-VPS_LIB=/usr/local/lib/cosmicforge-trading
+VPS_LIB="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)" || return 2
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export COMPOSE_PROJECT_NAME=cosmicforge-trading COMPOSE_PROFILES=
 export STAGING_ENV_FILE=/etc/cosmicforge-trading/trading.env

@@ -87,6 +87,34 @@ def matching_file(revision, name, path):
             hashlib.sha256(git("show", f"{revision}:deploy/{name}").encode()).hexdigest())
 
 
+def active_bundle():
+    pointer = ROOT / "active"
+    if not os.path.lexists(pointer):
+        return ROOT  # Legacy host, before the one-time supervisor bootstrap.
+    if not pointer.is_symlink() or pointer.lstat().st_uid != 0:
+        raise ValueError("invalid active host bundle pointer")
+    target = pointer.resolve(strict=True)
+    if target.parent != ROOT / "bundles" or not re.fullmatch(r"[a-f0-9]{64}", target.name):
+        raise ValueError("active bundle is outside the approved store")
+    for directory in (ROOT / "bundles", target):
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError("unsafe active bundle directory")
+    return target
+
+
+def bundle_matches(revision):
+    active = active_bundle()
+    if active == ROOT:
+        return all(matching_file(revision, name, ROOT / name) for name in BUNDLE)
+    stable = {"vps/queue-release.sh", "vps/request-release.sh", "vps/sshd.conf",
+              "vps/sudoers", "vps/bundle-supervisor.py", "vps/nginx-common.inc",
+              "vps/nginx-user.inc", "vps/nginx-admin.inc", "vps/nginx-zones.conf"}
+    dynamic = (set(BUNDLE) - stable) | {"containers/live-release.Dockerfile"}
+    return (all(matching_file(revision, name, ROOT / name) for name in stable)
+            and all(matching_file(revision, name, active / name) for name in dynamic))
+
+
 def reader(revision, run_id):
     path = CONFIG / "secrets/github_actions_reader"
     if not owned(path, private=True):
@@ -197,12 +225,13 @@ def audit(revision, run_id):
     record("outbound_git", lambda: git("ls-remote", "--exit-code", f"git@github.com:{REPO}.git",
                                        "refs/heads/main").strip() == revision + "\trefs/heads/main")
     record("actions_reader", lambda: reader(revision, run_id))
-    record("bundle_matches", lambda: all(matching_file(revision, name, ROOT / name) for name in BUNDLE))
+    record("bundle_matches", lambda: bundle_matches(revision))
     for file, path in (("sshd.conf", "/etc/ssh/sshd_config.d/90-cosmicforge-trading-ci.conf"),
                        ("sudoers", "/etc/sudoers.d/cosmicforge-trading-ci")):
         record(file, lambda: matching_file(revision, "vps/" + file, Path(path)))
     record("executable_launchers", lambda: all(os.access(ROOT / "vps" / name, os.X_OK)
-                                              for name in ("request-release.sh", "queue-release.sh", "release.sh")))
+                                              for name in ("request-release.sh", "queue-release.sh"))
+           and os.access(active_bundle() / "vps/release.sh", os.X_OK))
     record("environment_present", lambda: all((CONFIG / name).stat().st_size > 0
                                               for name in ("trading.env", "secrets/postgres_password")))
     record("no_active_lock", lambda: STATE.is_dir() and not os.path.lexists(STATE / "lock"))

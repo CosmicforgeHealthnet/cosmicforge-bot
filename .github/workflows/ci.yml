@@ -416,6 +416,120 @@ jobs:
         done || true
         IMAGE_TAG=ci-good docker compose -f docker-compose.staging.yml -f drill/no-egress.override.yml logs --no-color --tail 200 || true
 
+  inspect-host-bundle:
+    name: Inspect versioned VPS host bundle
+    if: github.repository == 'CosmicforgeHealthnet/cosmicforge-bot' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.inspect.outputs.digest }}
+      approval_required: ${{ steps.inspect.outputs.approval_required }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+    - id: inspect
+      name: Check for an existing signed bundle tag
+      run: |
+        set -euo pipefail
+        digest="$(python3 -I deploy/vps/bundle-supervisor.py manifest . | sha256sum | cut -d' ' -f1)"
+        [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+        rc=0
+        git ls-remote --exit-code origin "refs/tags/cftradex-host-bundle-$digest" >/dev/null || rc=$?
+        case "$rc" in
+          0) approval_required=false ;;
+          2) approval_required=true ;;
+          *) exit "$rc" ;;
+        esac
+        printf 'digest=%s\napproval_required=%s\n' "$digest" "$approval_required" >> "$GITHUB_OUTPUT"
+        echo "Host bundle: $digest; new automated signature required: $approval_required"
+
+  authorize-host-bundle:
+    name: Automatically sign new VPS host bundle
+    needs:
+    - inspect-host-bundle
+    - python-lint
+    - bot-backend-tests
+    - legacy-runtime-postgres
+    - user-backend-tests
+    - admin-and-shared-tests
+    - frontend-user
+    - frontend-admin
+    - containers
+    if: needs.inspect-host-bundle.outputs.approval_required == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Dedicated environment restricted to main. No required reviewers or
+    # waiting period: tested main automatically signs changed host bundles.
+    # Never put this key in ordinary CI or the deployment SSH environment.
+    environment: vps-host-bundle-signing
+    permissions:
+      contents: write
+    concurrency:
+      group: vps-host-bundle-signing
+      cancel-in-progress: false
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+    - name: Independently construct exact manifest without running checkout code
+      env:
+        EXPECTED_DIGEST: ${{ needs.inspect-host-bundle.outputs.digest }}
+      run: |
+        set -euo pipefail
+        python3 -I - <<'PYCODE'
+        import hashlib, json, os, subprocess
+        from pathlib import Path
+        files = (
+            "containers/backend.Dockerfile", "containers/live-release.Dockerfile",
+            "staging/deploy.sh", "staging/rollback.sh", "staging/restore.sh", "staging/lib.sh",
+            "staging/release_gate.py", "staging/docker-compose.staging.yml",
+            "vps/compose.yml", "vps/host-env.sh", "vps/release.sh", "vps/verify-ci.py",
+            "vps/bundle-supervisor.py", "vps/queue-release.sh", "vps/request-release.sh",
+            "vps/sshd.conf", "vps/sudoers",
+        )
+        hashes = {}
+        for name in files:
+            data = subprocess.check_output(["git", "show", "HEAD:deploy/" + name])
+            if not 0 < len(data) <= 2 * 1024 * 1024:
+                raise SystemExit("invalid host bundle file size")
+            hashes[name] = hashlib.sha256(data).hexdigest()
+        payload = (json.dumps({"schema": "cftradex.host-bundle/1",
+                               "repository": "CosmicforgeHealthnet/cosmicforge-bot",
+                               "files": hashes}, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        if hashlib.sha256(payload).hexdigest() != os.environ["EXPECTED_DIGEST"]:
+            raise SystemExit("host bundle manifest mismatch")
+        (Path(os.environ["RUNNER_TEMP"]) / "cf-host-manifest").write_bytes(payload)
+        PYCODE
+    - name: Sign and publish immutable approval tag
+      env:
+        EXPECTED_DIGEST: ${{ needs.inspect-host-bundle.outputs.digest }}
+        HOST_BUNDLE_SIGNING_KEY: ${{ secrets.CFTRADEX_HOST_BUNDLE_SIGNING_KEY }}
+      run: |
+        set -euo pipefail
+        : "${HOST_BUNDLE_SIGNING_KEY:?Set the dedicated signing environment secret}"
+        [[ "$EXPECTED_DIGEST" =~ ^[0-9a-f]{64}$ && "$GITHUB_REF" == refs/heads/main ]]
+        [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+        tag="cftradex-host-bundle-$EXPECTED_DIGEST"
+        rc=0
+        git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null || rc=$?
+        if [[ "$rc" == 0 ]]; then
+          echo "Approval tag already exists; the VPS will independently verify its signature."
+          exit 0
+        fi
+        [[ "$rc" == 2 ]]
+        umask 077
+        keydir="$(mktemp -d "$RUNNER_TEMP/cf-host-signing.XXXXXXXX")"
+        trap 'rm -rf -- "$keydir"' EXIT
+        printf '%s\n' "$HOST_BUNDLE_SIGNING_KEY" > "$keydir/key"
+        unset HOST_BUNDLE_SIGNING_KEY
+        openssl pkeyutl -sign -rawin -inkey "$keydir/key" -in "$RUNNER_TEMP/cf-host-manifest" -out "$keydir/signature"
+        [[ "$(wc -c < "$keydir/signature")" == 64 ]]
+        base64 -w0 "$keydir/signature" > "$keydir/annotation"
+        git -c user.name='CF TradeX Host Approval' -c user.email='actions@users.noreply.github.com' tag -a "$tag" -F "$keydir/annotation" "$GITHUB_SHA"
+        git push origin "refs/tags/$tag"
+
   deploy-vps:
     name: Deploy tested main revision to VPS
     needs:
@@ -427,9 +541,21 @@ jobs:
     - frontend-user
     - frontend-admin
     - containers
+    - inspect-host-bundle
+    - authorize-host-bundle
     # GitHub Free private repositories cannot enforce branch protection. The VPS independently
     # verifies this exact main revision and all eight successful CI jobs before deployment.
-    if: github.repository == 'CosmicforgeHealthnet/cosmicforge-bot' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true'
+    if: >-
+      always() && !cancelled() &&
+      github.repository == 'CosmicforgeHealthnet/cosmicforge-bot' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.VPS_AUTO_DEPLOY == 'true' &&
+      needs.python-lint.result == 'success' && needs.bot-backend-tests.result == 'success' &&
+      needs.legacy-runtime-postgres.result == 'success' && needs.user-backend-tests.result == 'success' &&
+      needs.admin-and-shared-tests.result == 'success' && needs.frontend-user.result == 'success' &&
+      needs.frontend-admin.result == 'success' && needs.containers.result == 'success' &&
+      needs.inspect-host-bundle.result == 'success' &&
+      (needs.authorize-host-bundle.result == 'success' ||
+       (needs.authorize-host-bundle.result == 'skipped' && needs.inspect-host-bundle.outputs.approval_required == 'false'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
