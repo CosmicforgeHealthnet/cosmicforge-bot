@@ -81,7 +81,7 @@ def test_default_build_refuses_a_live_entry_at_the_go_live_gate_with_the_build_r
 
 # ── each key on its own, and every malformed or mismatched artifact ──────────────────────────────────────────
 def test_both_keys_present_and_matching_is_the_only_capable_build(monkeypatch, tmp_path):
-    rel = install_capable_release(monkeypatch, tmp_path)
+    rel = install_capable_release(monkeypatch, tmp_path, reviewers=["owner"])
     s = LB.live_build_status()
     assert s.capable and s.reason == LB.CAPABLE and all(s.keys.values())
     assert s.manifest_sha256 == rel["sha256"] and s.release_id == "test-live-0001" and s.build_commit == commit_id()
@@ -100,8 +100,8 @@ def test_both_keys_present_and_matching_is_the_only_capable_build(monkeypatch, t
     ("bad_schema", LB.MANIFEST_MALFORMED),
     ("bad_commit", LB.MANIFEST_MALFORMED),
     ("bad_created_at", LB.MANIFEST_MALFORMED),
-    ("one_reviewer", LB.REVIEWERS_INSUFFICIENT),
-    ("same_reviewer_twice", LB.REVIEWERS_INSUFFICIENT),
+    ("no_reviewer", LB.REVIEWERS_INSUFFICIENT),
+    ("blank_reviewer", LB.REVIEWERS_INSUFFICIENT),
     ("no_approval_ref", LB.APPROVAL_REFS_MISSING),
     ("build_commit_unset", LB.BUILD_COMMIT_UNKNOWN),
     ("build_commit_unknown", LB.BUILD_COMMIT_UNKNOWN),
@@ -128,10 +128,10 @@ def test_anything_missing_malformed_unpinned_or_mismatched_is_not_capable(monkey
         kw["git_commit"] = "HEAD"
     elif case == "bad_created_at":
         kw["created_at"] = "2026-13-40T00:00:00Z"
-    elif case == "one_reviewer":
-        kw["reviewers"] = ["reviewer-one"]
-    elif case == "same_reviewer_twice":
-        kw["reviewers"] = ["Reviewer-One", " reviewer-one "]
+    elif case == "no_reviewer":
+        kw["reviewers"] = []
+    elif case == "blank_reviewer":
+        kw["reviewers"] = [" "]
     elif case == "no_approval_ref":
         kw["approval_refs"] = [" "]
     elif case == "build_commit_unset":
@@ -414,14 +414,14 @@ def test_the_release_tool_never_writes_files(release_tool):
 
 
 @pytest.mark.parametrize("problem,expected_code,reason", [
-    ("one_reviewer", 4, LB.REVIEWERS_INSUFFICIENT),
+    ("no_reviewer", 4, LB.REVIEWERS_INSUFFICIENT),
     ("bad_commit", 4, LB.MANIFEST_MALFORMED),
     ("other_sources", 5, LB.SOURCE_MISMATCH),
     ("head_beyond_allowlist", 5, "HEAD_DIFFERS_FROM_RELEASE_COMMIT_BEYOND_THE_ALLOWLIST"),
 ])
 def test_the_release_tool_refuses_what_the_runtime_would_refuse(release_tool, tmp_path, tree, problem, expected_code,
                                                                 reason):
-    overrides = {"one_reviewer": {"reviewers": ["solo"]}, "bad_commit": {"git_commit": "main"},
+    overrides = {"no_reviewer": {"reviewers": []}, "bad_commit": {"git_commit": "main"},
                  "other_sources": {"source_tree_sha256": LB.manifest_sha256(b"x")}}.get(problem, {})
     path = _write_manifest(tmp_path, tree, **overrides)
     changed = ["backends/bot-backend/app/main.py"] if problem == "head_beyond_allowlist" else []

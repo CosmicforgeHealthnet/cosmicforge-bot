@@ -4,8 +4,8 @@ One append-only, hash-chained event log (``golive_events``) holds every decision
 operator live switches, account approvals, customer live consents, demo-run evidence, beta invitations and
 enrolments -- and every revocation of one. State is the fold of events; nothing is a mutable flag.
 
-**Separation of duties.** Turning an exchange's live switch ON and granting an account approval are two-step:
-one operator requests, a *different* operator approves (``SELF_APPROVAL_REFUSED``). Turning a switch OFF,
+**Audited confirmation.** Turning an exchange's live switch ON and granting an account approval are two-step:
+an authenticated operator requests and confirms, and may perform both actions. Turning a switch OFF,
 revoking an approval and invalidating evidence take one operator and are never delayed: closing is always
 easier than opening.
 

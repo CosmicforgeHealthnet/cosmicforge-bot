@@ -4,7 +4,7 @@
 # image (deploy/containers/backend.Dockerfile) carries no manifest and is therefore NOT live-capable:
 # shared_lib.core.live_build answers LIVE_NOT_PERMITTED_IN_THIS_BUILD / LIVE_RELEASE_MANIFEST_ABSENT.
 #
-# Used only after scripts/release/live_release_manifest.py has validated the manifest and two reviewers have pinned
+# Used only after scripts/release/live_release_manifest.py has validated the manifest and the authorized reviewer has approved and pinned
 # its SHA-256 in shared_lib/core/live_release_allowlist.py (a reviewed source change). The base image must have been
 # built with --build-arg BUILD_REVISION=<the manifest's git_commit>. The build context is a directory holding only
 # live-release/manifest.json:

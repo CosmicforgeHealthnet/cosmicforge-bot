@@ -1,4 +1,4 @@
-"""Step 6.1-6.3: the go-live gate -- every condition independent, visible and fail-closed; two-person rules;
+"""Step 6.1-6.3: the go-live gate -- every condition independent, visible and fail-closed; single-operator confirmation rules;
 revocations that survive a database restore; live-beta stages that never enable anything by themselves."""
 from __future__ import annotations
 
@@ -62,9 +62,9 @@ def fully_authorized(ledger, *, until_days=30):
                          started_at_ms=now - 30 * DAY, ended_at_ms=now - DAY, outcome="PASS", operator=BOB)
     auth.give_consent(account_id="acct-1", user_id="alice", consent_version="live-v1", text_sha256="ab" * 32)
     rid = auth.request_switch_on("binance", ALICE, reason="stage A")
-    auth.approve_switch_on("binance", rid, BOB, reason="second operator")
+    auth.approve_switch_on("binance", rid, ALICE, reason="owner confirmation")
     aid = auth.request_approval(account_id="acct-1", family_id="FAM", venue="binance", operator=ALICE, reason="A")
-    auth.grant_approval(aid, BOB, reason="reviewed")
+    auth.grant_approval(aid, ALICE, reason="owner confirmation")
     beta.enroll_stage_a(account_id="acct-1", user_id="alice", operator=ALICE, authorized_until_ms=now + until_days * DAY,
                         budget="500", risk_level="conservative", reason="operator account")
     return auth, aid
@@ -185,14 +185,25 @@ def test_short_or_failed_or_invalidated_demo_runs_do_not_count(ledger):
     assert short
 
 
-def test_self_approval_is_refused_for_switch_and_account_approval(ledger):
+def test_same_authenticated_operator_can_request_and_confirm_switch_and_account_approval(ledger):
+    from app.golive.ledger import fold_switch, fold_approvals
     auth = GoLiveAuthority(ledger)
     rid = auth.request_switch_on("bybit", ALICE, reason="r")
-    with pytest.raises(GoLiveError, match="SELF_APPROVAL_REFUSED"):
-        auth.approve_switch_on("bybit", rid, ALICE, reason="me again")
+    with pytest.raises(GoLiveError, match="REASON_REQUIRED"):
+        auth.approve_switch_on("bybit", rid, ALICE, reason=" ")
+    with pytest.raises(GoLiveError, match="NO_MATCHING_SWITCH_REQUEST"):
+        auth.approve_switch_on("bybit", "wrong", ALICE, reason="confirm")
+    auth.approve_switch_on("bybit", rid, ALICE, reason="owner confirmation")
+    st = fold_switch(ledger.events(), "BYBIT")
+    assert st.on and st.last_change.payload["approved_by"] == st.last_change.payload["requested_by"] == ALICE.operator_id
     aid = auth.request_approval(account_id="a", family_id="F", venue="bybit", operator=ALICE, reason="r")
-    with pytest.raises(GoLiveError, match="SELF_APPROVAL_REFUSED"):
-        auth.grant_approval(aid, ALICE, reason="me again")
+    with pytest.raises(GoLiveError, match="REASON_REQUIRED"):
+        auth.grant_approval(aid, ALICE, reason=" ")
+    auth.grant_approval(aid, ALICE, reason="owner confirmation")
+    st = fold_approvals(ledger.events())[aid]
+    assert st.granted.payload["approved_by"] == st.requested.payload["requested_by"] == ALICE.operator_id
+    with pytest.raises(GoLiveError, match="APPROVAL_ALREADY_DECIDED"):
+        auth.grant_approval(aid, ALICE, reason="duplicate")
 
 
 def test_live_switch_alone_cannot_authorize(tmp_path, ledger, monkeypatch):

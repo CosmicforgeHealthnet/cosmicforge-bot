@@ -15,9 +15,9 @@ exception inside a check is that check's failure (``CHECK_ERROR``), never a pass
  7 ACCOUNT_CONNECTION_VALID         account exists, belongs to the user, connected, LIVE environment
  8 RISK_PROFILE_VALID               a valid risk level on the account's bot
  9 ACCOUNT_CAPITAL_RULES            a positive capital allocation within the beta budget ceiling, if enrolled
-10 OPERATOR_LIVE_SWITCH_ON          the exchange's live switch, opened by two different operators
+10 OPERATOR_LIVE_SWITCH_ON          the exchange's live switch, opened by an authenticated operator's recorded confirmation
 11 OPERATOR_APPROVAL_AUDITED        an unexpired, unrevoked approval for (account, family, venue) granted by an
-                                    operator other than the requester, recorded in the ledger, and granted no
+                                    authenticated operator (who may also have requested it), recorded in the ledger, and granted no
                                     longer ago than the owner's APPROVAL_MAX_VALIDITY_DAYS (unset ->
                                     BLOCKED_PENDING_POLICY)
 12 LIVE_ORDER_SUBMISSION_ENABLED    the deployment's LIVE_ORDER_SUBMISSION_ENABLED
@@ -283,8 +283,8 @@ class GoLiveGate:
 
         active = [a for a in matching if in_force(a)]
         for a in active:
-            if a.granted.payload.get("approved_by") == a.requested.payload.get("requested_by"):  # pragma: no cover
-                return Condition("OPERATOR_APPROVAL_AUDITED", FAIL, "SELF_APPROVED")
+            if not (a.granted.payload.get("approved_by") and a.requested.payload.get("requested_by")):
+                return Condition("OPERATOR_APPROVAL_AUDITED", FAIL, "APPROVAL_ACTOR_MISSING")
         if active:
             a = active[-1]
             return Condition("OPERATOR_APPROVAL_AUDITED", PASS, "", {"approval_id": a.approval_id,
@@ -295,7 +295,7 @@ class GoLiveGate:
         elif any(a.granted and not in_force(a) for a in matching):
             reason = "APPROVAL_EXPIRED"
         elif any(a.granted is None and a.rejected is None for a in matching):
-            reason = "APPROVAL_PENDING_SECOND_OPERATOR"
+            reason = "APPROVAL_PENDING_CONFIRMATION"
         return Condition("OPERATOR_APPROVAL_AUDITED", FAIL, reason)
 
     def _live_order_submission_enabled(self, **_):

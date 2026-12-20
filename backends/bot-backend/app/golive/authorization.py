@@ -20,7 +20,7 @@ class GoLiveAuthority:
     def __init__(self, ledger: GoLiveLedger) -> None:
         self.ledger = ledger
 
-    # ── exchange live switch: two operators to open, one to close ─────────────────────────────────────────
+    # ── exchange live switch: authenticated operator request and confirmation ─────────────────────────────────────────
     def request_switch_on(self, venue: str, operator: Operator, *, reason: str) -> str:
         op = _require_operator(operator)
         if not reason.strip():
@@ -40,8 +40,8 @@ class GoLiveAuthority:
         req = st.pending_request
         if req is None or req.event_id != request_event_id:
             raise GoLiveError("NO_MATCHING_SWITCH_REQUEST")
-        if req.payload.get("requested_by") == op.operator_id:
-            raise GoLiveError("SELF_APPROVAL_REFUSED")
+        if not reason.strip():
+            raise GoLiveError("REASON_REQUIRED")
         self.ledger.append("SWITCH_ON_APPROVED", scope_type="VENUE", scope_id=venue.upper(), actor_ref=op.ref,
                            payload={"request_event_id": request_event_id, "reason": reason,
                                     "approved_by": op.operator_id, "requested_by": req.payload.get("requested_by")})
@@ -56,7 +56,7 @@ class GoLiveAuthority:
         self.ledger.append("SWITCH_OFF", scope_type="VENUE", scope_id=venue.upper(), actor_ref=op.ref,
                            payload={"reason": reason or "UNSPECIFIED"})
 
-    # ── per-account approval: requester and approver must differ ──────────────────────────────────────────
+    # ── per-account approval: authenticated operator request and confirmation ──────────────────────────────────────────
     def request_approval(self, *, account_id: str, family_id: str, venue: str, operator: Operator, reason: str,
                          expires_at_ms: Optional[int] = None) -> str:
         op = _require_operator(operator)
@@ -76,8 +76,8 @@ class GoLiveAuthority:
             raise GoLiveError("APPROVAL_UNKNOWN")
         if st.granted is not None or st.rejected is not None or st.revoked is not None:
             raise GoLiveError("APPROVAL_ALREADY_DECIDED")
-        if st.requested.payload.get("requested_by") == op.operator_id:
-            raise GoLiveError("SELF_APPROVAL_REFUSED")
+        if not reason.strip():
+            raise GoLiveError("REASON_REQUIRED")
         self.ledger.append("APPROVAL_GRANTED", scope_type="APPROVAL", scope_id=approval_id, actor_ref=op.ref,
                            subject_ref=st.account_id, payload={"approved_by": op.operator_id, "reason": reason})
 

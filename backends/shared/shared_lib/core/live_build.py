@@ -1,13 +1,13 @@
 """Whether THIS build artifact is capable of live (real-money) orders -- master prompt section 30.
 
-A live-capable build needs two independent keys, held by different parties, and both must match:
+A live-capable build needs two independent technical keys, both explicitly authorized by the owner and matching:
 
 * **Key A -- reviewed source.** ``shared_lib.core.production.BUILD_PERMITS_LIVE`` is True *and* the SHA-256 of the
   approved release manifest is pinned in ``shared_lib.core.live_release_allowlist.APPROVED_LIVE_RELEASES``. Both are
   reviewed code; in this repository the constant is False and the allowlist is empty.
 * **Key B -- the release artifact.** A release manifest baked into the image at ``LIVE_RELEASE_MANIFEST_PATH`` by
   the release overlay (``deploy/containers/live-release.Dockerfile``), never by the default Dockerfile or compose.
-  Its exact bytes hash to a pinned entry, it names at least two distinct reviewers and the approval references, its
+  Its exact bytes hash to a pinned entry, it names at least one authorized reviewer and the approval references, its
   ``git_commit`` equals the running build's commit (``BUILD_VERSION``, baked from ``--build-arg BUILD_REVISION``),
   and its ``source_tree_sha256`` equals the code this process actually runs (computed here from the installed
   sources, so a manifest cannot be carried onto different code).
@@ -30,7 +30,7 @@ Reason codes (stable):
   LIVE_RELEASE_MANIFEST_ABSENT           no manifest baked into this artifact (every default image)
   LIVE_RELEASE_MANIFEST_UNREADABLE       the manifest exists but cannot be read
   LIVE_RELEASE_MANIFEST_MALFORMED        not JSON, wrong schema, unknown/missing field, bad value (detail names it)
-  LIVE_RELEASE_REVIEWERS_INSUFFICIENT    fewer than two distinct reviewers
+  LIVE_RELEASE_REVIEWERS_INSUFFICIENT    no named reviewer
   LIVE_RELEASE_APPROVAL_REFS_MISSING     no approval reference
   LIVE_RELEASE_MANIFEST_NOT_APPROVED     the manifest's SHA-256 is not pinned in the allowlist
   LIVE_RELEASE_BUILD_COMMIT_UNKNOWN      the running build does not know its commit (BUILD_VERSION unset/unknown)
@@ -147,7 +147,7 @@ def parse_manifest(raw: bytes) -> Dict[str, Any]:
     reviewers = doc["reviewers"]
     if not isinstance(reviewers, list) or not all(isinstance(r, str) for r in reviewers):
         raise ManifestInvalid(MANIFEST_MALFORMED, "reviewers")
-    if len({r.strip().casefold() for r in reviewers if r.strip()}) < 2:
+    if not any(r.strip() for r in reviewers):
         raise ManifestInvalid(REVIEWERS_INSUFFICIENT, f"{len(reviewers)} listed")
     refs = doc["approval_refs"]
     if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):

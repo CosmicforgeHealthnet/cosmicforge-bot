@@ -25,7 +25,7 @@ Customer routes (the customer's own access token; ownership of the account is ch
     GET  /api/v1/golive/beta/{account_id}
 
 None of these routes enables live trading: the gate decides, and in this build it refuses (BUILD_PERMITS_LIVE).
-Approvals and switch openings need a second operator; closing needs one.
+Approvals and switch openings require separate audited request and confirmation actions, which may be performed by the same authenticated operator.
 """
 from __future__ import annotations
 
