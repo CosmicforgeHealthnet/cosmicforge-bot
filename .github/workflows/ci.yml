@@ -458,13 +458,33 @@ jobs:
           -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keydir/known_hosts" \
           -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 \
           "cfdeploy@$VPS_HOST" "deploy $GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT"
+
+  publish-vercel:
+    name: Publish accepted release to Vercel
+    needs: deploy-vps
+    if: needs.deploy-vps.result == 'success' && vars.CFTRADEX_PUBLISH_PORTALS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    environment: vps-production
+    concurrency:
+      group: vps-production
+      cancel-in-progress: false
+    steps:
+    - name: Verify Vercel publication credentials are configured
+      env:
+        VERCEL_TOKEN: ${{ secrets.CFTRADEX_VERCEL_TOKEN }}
+      run: |
+        if [ -z "$VERCEL_TOKEN" ]; then
+          echo "::error::Set CFTRADEX_VERCEL_TOKEN in the vps-production GitHub Actions environment."
+          exit 1
+        fi
     - uses: actions/checkout@v4
-      if: vars.CFTRADEX_PUBLISH_PORTALS == 'true'
       with:
         ref: ${{ github.sha }}
         persist-credentials: false
     - name: Publish website and both portals after gateway cutover and VPS acceptance
-      if: vars.CFTRADEX_PUBLISH_PORTALS == 'true'
       env:
         VERCEL_TOKEN: ${{ secrets.CFTRADEX_VERCEL_TOKEN }}
         GH_TOKEN: ${{ github.token }}
