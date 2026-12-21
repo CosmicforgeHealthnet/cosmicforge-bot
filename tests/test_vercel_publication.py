@@ -12,6 +12,28 @@ publisher = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(publisher)
 
 
+class PortalAssetTests(unittest.TestCase):
+    def test_api_address_can_live_in_a_same_origin_modulepreload(self):
+        html = (b'<script type="module" src="/assets/main-a.js"></script>'
+                b'<link rel="modulepreload" href="/assets/client-b.js">')
+        with patch.object(publisher, "asset", side_effect=[
+                html, b"const entry = true;", b'const api = "https://api.cftradex.com";']) as fetch:
+            publisher.check_portal("user")
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], [
+            "https://app.cftradex.com/",
+            "https://app.cftradex.com/assets/main-a.js",
+            "https://app.cftradex.com/assets/client-b.js",
+        ])
+
+    def test_external_or_unrecognized_preload_is_never_fetched(self):
+        html = (b'<script type="module" src="/assets/main-a.js"></script>'
+                b'<link rel="modulepreload" href="https://other.invalid/client.js">')
+        with patch.object(publisher, "asset", return_value=html) as fetch:
+            with self.assertRaisesRegex(RuntimeError, "Unrecognized entry module"):
+                publisher.check_portal("user")
+        self.assertEqual(fetch.call_count, 1)
+
+
 class StagingPolicyTests(unittest.TestCase):
     def setUp(self):
         self.project = publisher.PORTALS["user"][0]
