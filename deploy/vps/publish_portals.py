@@ -55,16 +55,23 @@ def require_staging(portal, project):
         raise RuntimeError(f"Unexpected project, publishing policy or Git link for {portal}")
 
 
-def wait_ready(project, deployment, sha):
+def wait_ready(portal, project, deployment, sha):
     for _ in range(120):
         result = vercel(f"/v13/deployments/{deployment}?withGitRepoInfo=true")
         state = result["readyState"]
         if state == "READY":
             git = result["gitSource"]
-            if (result["projectId"] != project or result["target"] != "production"
+            if (result["id"] != deployment or result["projectId"] != project or result["target"] != "production"
                     or git["type"] != "github" or str(git["repoId"]) != str(REPO_ID)
-                    or git["sha"] != sha or result["autoAssignCustomDomains"] is not False):
-                raise RuntimeError("Unexpected deployment source, target or alias policy")
+                    or git["sha"] != sha):
+                raise RuntimeError("Unexpected deployment identity, source or target")
+            # GET deployment does not always return the project-level automatic
+            # domain assignment setting. Never interpret absence as False:
+            # re-read the authoritative project setting and separately verify
+            # that the public aliases did not move during staging.
+            if "autoAssignCustomDomains" in result and result["autoAssignCustomDomains"] is not False:
+                raise RuntimeError("Unexpected deployment alias policy")
+            require_staging(portal, project)
             return
         if state not in {"INITIALIZING", "QUEUED", "BUILDING"}:
             raise RuntimeError(f"{deployment} ended in {state}")
@@ -76,11 +83,14 @@ class EntryPoint(HTMLParser):
     def __init__(self):
         super().__init__()
         self.modules = []
+        self.preloads = []
 
     def handle_starttag(self, tag, attrs):
         source = dict(attrs)
         if tag == "script" and source.get("type") == "module" and source.get("src"):
             self.modules.append(source["src"])
+        if tag == "link" and source.get("rel") == "modulepreload" and source.get("href"):
+            self.preloads.append(source["href"])
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -104,9 +114,18 @@ def check_portal(portal):
     origin = f"https://{domain}"
     page = EntryPoint()
     page.feed(asset(origin + "/", {"text/html"}, 256 * 1024).decode("utf-8"))
-    if len(page.modules) != 1 or not re.fullmatch(r"/assets/[\w.-]+\.js", page.modules[0], re.ASCII):
+    scripts = page.modules + page.preloads
+    if (len(page.modules) != 1 or len(scripts) > 16 or len(set(scripts)) != len(scripts)
+            or not all(re.fullmatch(r"/assets/[\w.-]+\.js", path, re.ASCII) for path in scripts)):
         raise RuntimeError(f"Unrecognized entry module on {domain}")
-    js = asset(origin + page.modules[0], {"text/javascript", "application/javascript"}, 16 * 1024 * 1024)
+    bundles, total = [], 0
+    for path in scripts:
+        chunk = asset(origin + path, {"text/javascript", "application/javascript"}, 16 * 1024 * 1024)
+        total += len(chunk)
+        if total > 32 * 1024 * 1024:
+            raise RuntimeError(f"Portal scripts exceed verification limit on {domain}")
+        bundles.append(chunk)
+    js = b"\n".join(bundles)
     user = b"https://api.cftradex.com"
     admin = b"https://admin-api.cftradex.com"
     def referenced(endpoint):
@@ -269,6 +288,30 @@ def check_website_alias():
             raise RuntimeError("Website HTML or canonical URL failed verification")
 
 
+def production_alias_targets(projects):
+    """Snapshot public alias targets without exposing tokens or deployment URLs."""
+    targets = {}
+    for portal, (project, domain) in projects.items():
+        domains = (domain, "www." + domain) if portal == "website" else (domain,)
+        for name in domains:
+            try:
+                result = vercel(f"/v13/deployments/{name}")
+            except HTTPError as exc:
+                if exc.code != 404:
+                    raise
+                targets[name] = None
+                continue
+            if result["projectId"] != project or not result["id"]:
+                raise RuntimeError(f"Unexpected production alias ownership for {name}")
+            targets[name] = result["id"]
+    return targets
+
+
+def require_unchanged_aliases(projects, baseline):
+    if production_alias_targets(projects) != baseline:
+        raise RuntimeError("Production aliases changed before explicit promotion")
+
+
 def publish(sha):
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid commit")
@@ -278,8 +321,10 @@ def publish(sha):
     for portal, (project, _) in PORTALS.items():
         require_staging(portal, project)
     website = website_project()
+    projects = {**PORTALS, "website": (website, APEX)}
+    baseline = production_alias_targets(projects)
     staged = {}
-    for portal, (project, domain) in {**PORTALS, "website": (website, APEX)}.items():
+    for portal, (project, domain) in projects.items():
         result = vercel("/v13/deployments?forceNew=1", {
             "name": f"cosmicforge-bot-{portal}", "project": project, "target": "production",
             "gitSource": {"type": "github", "repoId": REPO_ID, "ref": "main", "sha": sha},
@@ -287,12 +332,16 @@ def publish(sha):
             "projectSettings": {"commandForIgnoringBuildStep": "exit 1"},
         })
         staged[project] = (result["id"], domain)
-    for project, (deployment, _) in staged.items():
-        wait_ready(project, deployment, sha)
+    for portal, (project, _) in projects.items():
+        deployment, _ = staged[project]
+        wait_ready(portal, project, deployment, sha)
+        if deployment in baseline.values():
+            raise RuntimeError("Staged deployment is already a production alias target")
     require_tip(sha)
     check_gateway()
     check_website_gateway()
     website_domains(website)
+    require_unchanged_aliases(projects, baseline)
     for project, (deployment, domain) in staged.items():
         require_tip(sha)
         vercel(f"/v10/projects/{project}/promote/{deployment}", {})
