@@ -83,11 +83,14 @@ class EntryPoint(HTMLParser):
     def __init__(self):
         super().__init__()
         self.modules = []
+        self.preloads = []
 
     def handle_starttag(self, tag, attrs):
         source = dict(attrs)
         if tag == "script" and source.get("type") == "module" and source.get("src"):
             self.modules.append(source["src"])
+        if tag == "link" and source.get("rel") == "modulepreload" and source.get("href"):
+            self.preloads.append(source["href"])
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -111,9 +114,18 @@ def check_portal(portal):
     origin = f"https://{domain}"
     page = EntryPoint()
     page.feed(asset(origin + "/", {"text/html"}, 256 * 1024).decode("utf-8"))
-    if len(page.modules) != 1 or not re.fullmatch(r"/assets/[\w.-]+\.js", page.modules[0], re.ASCII):
+    scripts = page.modules + page.preloads
+    if (len(page.modules) != 1 or len(scripts) > 16 or len(set(scripts)) != len(scripts)
+            or not all(re.fullmatch(r"/assets/[\w.-]+\.js", path, re.ASCII) for path in scripts)):
         raise RuntimeError(f"Unrecognized entry module on {domain}")
-    js = asset(origin + page.modules[0], {"text/javascript", "application/javascript"}, 16 * 1024 * 1024)
+    bundles, total = [], 0
+    for path in scripts:
+        chunk = asset(origin + path, {"text/javascript", "application/javascript"}, 16 * 1024 * 1024)
+        total += len(chunk)
+        if total > 32 * 1024 * 1024:
+            raise RuntimeError(f"Portal scripts exceed verification limit on {domain}")
+        bundles.append(chunk)
+    js = b"\n".join(bundles)
     user = b"https://api.cftradex.com"
     admin = b"https://admin-api.cftradex.com"
     def referenced(endpoint):
