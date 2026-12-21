@@ -75,15 +75,34 @@ def test_stale_snapshot_still_fails_strict_health():
 
 def test_runtime_onboarding_classification():
     from app.trading_intelligence.integration.production_runtime import _infrastructure_account_ready
+    now = 100_000
+    evidence = {"status": "SYNCED_READ_ONLY", "entry_permission": "BLOCKED",
+                "open_position_count": 0, "ordinary_order_count": 0,
+                "conditional_order_count": 0, "orders_observed_at": now}
     account = {"status": "SYNCED", "environment": "DEMO",
                "idle_demo_onboarding": True, "reconciliation_status": "ACCOUNT_OWNER_MAPPING_REQUIRED",
-               "orders_read": "ACCOUNT_WIDE", "orders": [], "protection_uncertain": []}
-    assert _infrastructure_account_ready(account)
+               "orders_read": "ACCOUNT_WIDE", "orders": [], "protection_uncertain": [],
+               "account_reconciliation": evidence}
+    assert _infrastructure_account_ready(account, now)
     for changes in ({"environment": "LIVE"}, {"status": "STALE"},
                     {"orders_read": "SKIPPED_IDLE_ACCOUNT"}, {"orders": [{}]},
                     {"protection_uncertain": [{}]}, {"idle_demo_onboarding": False},
-                    {"reconciliation_status": "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS"}):
-        assert not _infrastructure_account_ready({**account, **changes})
+                    {"reconciliation_status": "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS"},
+                    {"account_reconciliation": None}):
+        assert not _infrastructure_account_ready({**account, **changes}, now)
+    for changes in ({"conditional_order_count": 1}, {"status": "READ_UNAVAILABLE"},
+                    {"status": "UNMANAGED_BROKER_EXPOSURE"}, {"entry_permission": "ALLOWED"}):
+        assert not _infrastructure_account_ready(
+            {**account, "account_reconciliation": {**evidence, **changes}}, now)
+    assert not _infrastructure_account_ready(account, now + 120_001)
+    assert not _infrastructure_account_ready(account, now - 1)
+
+
+def test_strategy_owned_account_still_requires_risk_context():
+    from app.trading_intelligence.integration.production_runtime import _infrastructure_account_ready
+    account = {"status": "SYNCED", "environment": "DEMO", "reconciliation_status": "SYNCED"}
+    assert not _infrastructure_account_ready(account, 100_000)
+    assert _infrastructure_account_ready({**account, "risk": {"equity": 100}}, 100_000)
 
 
 def test_demo_release_profile_checks_explicit_gate_state_and_reconciliation():

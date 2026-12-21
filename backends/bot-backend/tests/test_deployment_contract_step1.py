@@ -234,6 +234,50 @@ def test_concurrent_deployments_create_exactly_one_bot(db):
     assert [b.status for b in bots] == ["active"]
 
 
+def test_deploy_rolls_back_bot_if_creation_fails_after_insert(db, monkeypatch):
+    with db.connect() as c:
+        svc.ensure_schema(c)
+    original = BotInstanceService.create_bot_instance
+
+    def fail_after_insert(self, create):
+        original(self, create)
+        raise RuntimeError("simulated failure before consent")
+
+    monkeypatch.setattr(BotInstanceService, "create_bot_instance", fail_after_insert)
+    with pytest.raises(RuntimeError, match="simulated failure"):
+        svc.deploy(db, ALICE, request(), account_state_reader=balance())
+    assert service(db).get_user_bot_instances(ALICE) == []
+    with db.connect() as c:
+        assert c.execute("SELECT COUNT(*) FROM deployment_consents").fetchone()[0] == 0
+
+
+def test_nested_db_helpers_do_not_release_the_atomic_write_transaction(db):
+    with db.atomic_write() as outer:
+        assert outer.in_transaction
+        with db.connect() as inner:
+            assert inner is outer
+            inner.execute("SELECT id FROM broker_accounts WHERE id=?", ("demo-a",)).fetchone()
+        assert outer.in_transaction
+        with db.connect() as inner:
+            inner.execute("UPDATE broker_accounts SET label=? WHERE id=?", ("updated", "demo-a"))
+        assert outer.in_transaction
+    with db.connect() as c:
+        assert c.execute("SELECT label FROM broker_accounts WHERE id=?", ("demo-a",)).fetchone()[0] == "updated"
+
+
+def test_caught_nested_failure_marks_atomic_write_rollback_only(db):
+    with pytest.raises(RuntimeError, match="rollback-only"):
+        with db.atomic_write():
+            try:
+                with db.connect() as c:
+                    c.execute("UPDATE broker_accounts SET label=? WHERE id=?", ("not committed", "demo-a"))
+                    raise ValueError("inner failure")
+            except ValueError:
+                pass
+    with db.connect() as c:
+        assert c.execute("SELECT label FROM broker_accounts WHERE id=?", ("demo-a",)).fetchone()[0] == "demo-a label"
+
+
 def test_the_one_bot_per_account_invariant_is_the_deploy_transaction_not_an_index(db):
     """Accounts with several active bots exist in the engine's model (they are
     blocked as ACCOUNT_EXECUTION_OWNER_AMBIGUOUS); the deployment path is what
