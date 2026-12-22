@@ -150,7 +150,9 @@ exit "$MOCK_STATUS"
 
 
 @pytest.mark.parametrize("fault", [None, "missing_origin", "missing_header", "wrong_origin_allowed",
-                                   "admin_public", "session_public", "wrong_payload", "redirect", "missing_credentials"])
+                                   "admin_public", "session_public", "wrong_payload", "redirect", "missing_credentials",
+                                   "admin_dashboard_public", "admin_login_public", "admin_login_cookie",
+                                   "admin_wrong_origin_allowed", "admin_wrong_realm_allowed"])
 def test_gateway_must_match_credentialed_browser_and_denial_contracts(monkeypatch, fault):
     import io
     from urllib.error import HTTPError
@@ -161,16 +163,47 @@ def test_gateway_must_match_credentialed_browser_and_denial_contracts(monkeypatc
 
     def serve(req, timeout):
         origin = req.get_header("Origin")
-        if req.selector == "/api/v1/auth/me" and fault != "session_public":
-            raise HTTPError(req.full_url, 401, "no session", {"Access-Control-Allow-Origin": origin,
-                            "Access-Control-Allow-Credentials": "true"}, None)
+        path, method = req.selector, req.get_method()
+        cors = {"Access-Control-Allow-Origin": origin, "Access-Control-Allow-Credentials": "true"}
+
+        def denied(status, headers=None):
+            raise HTTPError(req.full_url, status, "denied", headers or {}, None)
+
         if req.host == "admin-api.cftradex.com":
-            if fault != "admin_public":
-                raise HTTPError(req.full_url, 403, "denied", {}, None)
-        elif req.selector == "/api/v1/admin-auth/csrf":
-            raise HTTPError(req.full_url, 404, "hidden", {}, None)
-        elif origin == "https://admin.cftradex.com" and fault != "wrong_origin_allowed":
-            raise HTTPError(req.full_url, 403, "denied", {}, None)
+            if origin != "https://admin.cftradex.com":
+                assert path == "/api/v1/admin-auth/csrf"
+                if fault != "admin_wrong_origin_allowed":
+                    denied(403)
+            elif path == "/api/v1/auth/csrf":
+                if fault != "admin_wrong_realm_allowed":
+                    denied(404)
+            elif path == "/api/v1/admin-auth/login":
+                if method == "POST":
+                    assert req.data == b"" and not req.has_header("Authorization") and not req.has_header("Cookie")
+                    if fault != "admin_login_public":
+                        denied(422, {**cors, **({"Set-Cookie": "bad"} if fault == "admin_login_cookie" else {})})
+                else:
+                    assert method == "OPTIONS" and req.get_header("Access-control-request-method") == "POST"
+            elif path == "/api/v1/admin-auth/me":
+                if fault != "admin_public":
+                    denied(401, cors)
+            elif path == "/admin-api/api/admin/dashboard/stats":
+                if fault != "admin_dashboard_public":
+                    denied(401, cors)
+            else:
+                assert path == "/api/v1/admin-auth/csrf"
+        else:
+            assert req.host == "api.cftradex.com"
+            if path == "/api/v1/admin-auth/csrf":
+                denied(404)
+            elif origin == "https://admin.cftradex.com":
+                if fault != "wrong_origin_allowed":
+                    denied(403)
+            elif path == "/api/v1/auth/me":
+                if fault != "session_public":
+                    denied(401, cors)
+            else:
+                assert path == "/api/v1/auth/csrf"
         response = io.BytesIO(b"{}" if fault == "wrong_payload" else b'{"csrf_token":null}')
         response.status = 204 if req.get_method() == "OPTIONS" else 200
         response.url = req.full_url + ("/" if fault == "redirect" else "")
@@ -371,3 +404,4 @@ strict_health_check() { echo "health:$VPS_LIVE_ENABLED:$VPS_DEMO_ENABLED:$VPS_AC
         assert result.returncode == 5
         for phase in ("api", "trading", "health"):
             assert f"{phase}:" not in result.stdout
+
