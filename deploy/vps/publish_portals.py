@@ -141,13 +141,14 @@ def check_portal(portal):
 
 
 def check_session_boundary(admin=False):
-    # Positive admin-network checks must run on the trusted network, never from a public runner.
+    # Production admin access is location-independent, but never anonymous.
     origin = "https://admin.cftradex.com" if admin else "https://app.cftradex.com"
     base = "https://admin-api.cftradex.com" if admin else "https://api.cftradex.com"
     realm = "/api/v1/admin-auth" if admin else "/api/v1/auth"
     paths = [realm + "/me"]
     if admin:
         check_csrf(base + realm + "/csrf", origin)
+        check_admin_login(base + realm + "/login", origin)
         paths.append("/admin-api/api/admin/dashboard/stats")
     for path in paths:
         url = base + path
@@ -181,23 +182,52 @@ def check_csrf(url, origin):
                     raise RuntimeError("Preflight does not allow the portal request")
 
 
+def check_admin_login(url, origin):
+    """Test the actual browser login path without credentials or account state."""
+    headers = {"Origin": origin, "Access-Control-Request-Method": "POST",
+               "Access-Control-Request-Headers": "content-type,x-csrf-token"}
+    with urlopen(Request(url, method="OPTIONS", headers=headers), timeout=15) as result:
+        methods = {v.strip() for v in result.headers.get("Access-Control-Allow-Methods", "").split(",")}
+        allowed = {v.strip().lower() for v in result.headers.get("Access-Control-Allow-Headers", "").split(",")}
+        if (result.url != url or result.status not in (200, 204)
+                or result.headers.get("Access-Control-Allow-Origin") != origin
+                or result.headers.get("Access-Control-Allow-Credentials") != "true"
+                or "POST" not in methods or not {"content-type", "x-csrf-token"} <= allowed
+                or "*" in allowed or result.headers.get("Set-Cookie")):
+            raise RuntimeError("Admin login preflight rejected")
+    headers = {"Origin": origin, "Content-Type": "application/x-www-form-urlencoded"}
+    try:
+        with urlopen(Request(url, method="POST", data=b"", headers=headers), timeout=15):
+            raise RuntimeError("Credentialless admin login unexpectedly succeeded")
+    except HTTPError as exc:
+        with exc:
+            if (exc.url != url or exc.code != 422
+                    or exc.headers.get("Access-Control-Allow-Origin") != origin
+                    or exc.headers.get("Access-Control-Allow-Credentials") != "true"
+                    or exc.headers.get("Set-Cookie")):
+                raise RuntimeError("Expected CORS-enabled validation rejection for admin login") from exc
+
+
 def check_gateway():
-    # The GitHub runner must be outside the office/VPN allowlist.
+    # Public runners exercise both portals, not a bypassed/trusted IP path.
     url = "https://api.cftradex.com/api/v1/auth/csrf"
     check_csrf(url, "https://app.cftradex.com")
     check_session_boundary()
+    check_session_boundary(admin=True)
     # Both origins are trusted by the shared authentication process. The gateway
     # must still enforce their separation before either portal gets published.
     for url, expected, headers in (
         (url, 403, {"Origin": "https://admin.cftradex.com"}),
         ("https://api.cftradex.com/api/v1/admin-auth/csrf", 404, {}),
-        ("https://admin-api.cftradex.com/api/v1/admin-auth/csrf", 403, {}),
+        ("https://admin-api.cftradex.com/api/v1/admin-auth/csrf", 403, {"Origin": "https://app.cftradex.com"}),
+        ("https://admin-api.cftradex.com/api/v1/admin-auth/csrf", 403, {"Origin": "https://untrusted.invalid"}),
+        ("https://admin-api.cftradex.com/api/v1/auth/csrf", 404, {"Origin": "https://admin.cftradex.com"}),
     ):
         try:
             with urlopen(Request(url, headers=headers), timeout=15):
                 raise RuntimeError("Unexpected cross-portal access")
         except HTTPError as exc:
-            if exc.code != expected or exc.url != url:
+            if exc.code != expected or exc.url != url or exc.headers.get("Access-Control-Allow-Origin"):
                 raise RuntimeError("Unexpected gateway denial") from exc
 
 
@@ -368,8 +398,8 @@ def publish(sha):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--check-public", action="store_true", help="Read-only checks from outside the admin ACL")
-    mode.add_argument("--check-admin", action="store_true", help="Read-only checks from the approved admin network")
+    mode.add_argument("--check-public", action="store_true", help="Anonymous gateway checks for all public portals")
+    mode.add_argument("--check-admin", action="store_true", help="Anonymous admin login and session boundary checks")
     mode.add_argument("--publish", action="store_true", help="Only for the gated deployment job")
     args = parser.parse_args()
     if args.publish:

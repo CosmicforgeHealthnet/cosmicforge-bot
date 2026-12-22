@@ -566,11 +566,13 @@ fi
 
 Put approved office or VPN CIDRs as `allow CIDR;` lines before `deny all;`. Use the real client address at the gateway. If a trusted proxy terminates traffic upstream, confirm its existing verified-client-IP configuration before relying on the ACL.
 
+**Existing CF TradeX shared container gateway: location-independent admin access.** The manually provisioned ACL above is a fail-closed bootstrap for generic host-Nginx installations. On the existing production shared container gateway, the signed release helper now migrates the recognized inline admin ACL after confirming mandatory production MFA in both running API services. It leaves the separate origins, TLS, private relays, auth rate limits, admin sessions and all broker mutation switches unchanged. It validates Nginx, tests the actual login route without credentials, verifies anonymous dashboard rejection and restores the original include if any probe fails. Do not copy the migration to an unrecognized gateway or edit an unrelated vhost. The root-owned backup retains the original policy for operator recovery. Admin accounts must already be enrolled in authenticator MFA or complete the existing operator-issued one-time enrollment bootstrap process; no password-only session is permitted.
+
 ## 11. Check the live gateway and publish through CI
 
-For already provisioned portals, run `python3 -I deploy/vps/publish_portals.py --check-public` from the exact checkout outside the admin network. Run `python3 -I deploy/vps/publish_portals.py --check-admin` from an approved network. Neither mode publishes, submits credentials or needs a Vercel token. The public check fetches the served JavaScript, validates production API addresses, then verifies unauthenticated gateway behavior. The admin check confirms CSRF, CORS and anonymous session and dashboard rejection. Successful deployment and promotion automatically repeat the public checks. If either portal has never been published, validate the API checks below before first publication. Test authorized sessions and MFA separately.
+For the location-independent CF TradeX gateway, run `python3 -I deploy/vps/publish_portals.py --check-public` and `python3 -I deploy/vps/publish_portals.py --check-admin` from the exact checkout on any network. Neither mode publishes, submits credentials or needs a Vercel token. The public check fetches the served JavaScript, validates production API addresses, then verifies unauthenticated gateway behavior for both portals. The admin check confirms CSRF, login POST preflight and credentialless rejection, CORS and anonymous session and dashboard rejection. Successful deployment and promotion automatically repeat these checks. If either portal has never been published, validate the API checks below before first publication. Test authorized sessions and MFA separately.
 
-Run the admin checks from the allowlisted network and again from outside it. Use the existing authorized SSH session where its network is allowed.
+Run the admin checks from an independent network. An intentionally restricted legacy bootstrap gateway will fail the positive admin checks until the reviewed migration is applied.
 
 ```bash
 preflight() {
@@ -585,9 +587,9 @@ preflight https://api.cftradex.com/api/v1/auth/csrf https://admin.cftradex.com
 curl -sS -o /dev/null -w '%{http_code}\n' https://api.cftradex.com/api/v1/admin-auth/login
 ```
 
-Require the exact allowed origin and `Access-Control-Allow-Credentials: true` on each allowed preflight, no allowed-origin response for the unrelated origin, 404 on the user host's admin route, and 403 from outside the admin ACL.
+Require the exact allowed origin and `Access-Control-Allow-Credentials: true` on each allowed preflight, no allowed-origin response for the unrelated origin, and 404 on the user host's admin route. Location-independent admin access must not return 403 solely due to the client's network.
 
-Verify anonymous CSRF responses and the restricted dashboard from the approved admin network first.
+Verify anonymous CSRF responses and protected dashboard rejection from any network.
 
 ```bash
 curl -fsS -H 'Origin: https://app.cftradex.com' https://api.cftradex.com/api/v1/auth/csrf | jq -e '. == {"csrf_token":null}'
@@ -599,7 +601,7 @@ test "$(curl -sS -o /dev/null -w '%{http_code}' https://admin-api.cftradex.com/a
 
 The separate `Publish accepted release to Vercel` job depends on successful `Deploy tested main revision to VPS`. A publication failure does not invalidate completed VPS acceptance. After resolving a publication-only failure, retry only the publication job for the same current main SHA. Keep the existing production environment and its secret binding `CFTRADEX_VERCEL_TOKEN`. An inability to list secrets does not establish that one is missing. The protected job needs Vercel team access to read project settings, stage and inspect deployments, and promote the accepted SHA on all three projects. First use also requires creation and configuration of `cosmicforge-bot-website`, GitHub installation access to this repository, and permission to attach the apex and www domains. Never print secret values or provide a Vercel token to the build.
 
-Include the reviewed VPS Compose overlay and Nginx origin map in the host cutover above. The release service compares the overlay byte for byte with the approved host copy. Check that the gateway accepts a credentialless GET to /public/pricing and a JSON POST preflight to /public/session from https://cftradex.com. It must reject that origin on /api/v1/auth/csrf and reject https://www.cftradex.com on /public/pricing. Keep the restricted admin gateway and all broker mutation gates unchanged.
+Include the reviewed VPS Compose overlay and Nginx origin map in the host cutover above. The release service compares the overlay byte for byte with the approved host copy. Check that the gateway accepts a credentialless GET to /public/pricing and a JSON POST preflight to /public/session from https://cftradex.com. It must reject that origin on /api/v1/auth/csrf and reject https://www.cftradex.com on /public/pricing. Keep the admin authentication realm, MFA, rate limits, origin boundaries and all broker mutation gates unchanged.
 
 After approval, the existing `VPS_AUTO_DEPLOY` and `CFTRADEX_PUBLISH_PORTALS` switches must both be true for automatic publication. Only successful CI for current main followed by protected VPS acceptance can publish. Keep Git builds ignored and automatic domain assignment disabled. The website project is located by team and name, then checked against the GitHub repository ID, branch and root directory. Domain conflicts or pending verification block promotion. Resolve any DNS challenge with the domain owner. Never force a transfer.
 

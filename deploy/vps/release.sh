@@ -26,7 +26,7 @@ reconcile_website_gateway() (
   helper="$(mktemp "$STATE/gateway-helper.XXXXXXXX")"
   trap 'rm -f -- "$helper"' EXIT
   git_read show "$revision:deploy/vps/reconcile-gateway.py" > "$helper"
-  printf '%s  %s\n' 'a84553ef266d87056ea6e753d33982a4efb90f0cd79894b183a4e37010d4795b' "$helper" | sha256sum --check --status
+  printf '%s  %s\n' '5de30a318d007c52e370c30b1d384bd03508eaf39a41833a78814f5ba8eff4ab' "$helper" | sha256sum --check --status
   "$PY" -I "$helper"
 )
 
