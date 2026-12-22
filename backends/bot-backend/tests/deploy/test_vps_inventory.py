@@ -92,26 +92,54 @@ def test_portal_release_verifies_the_served_entry_module(monkeypatch, role, sour
             publish.check_portal(role)
 
 
-@pytest.mark.parametrize("status", [401, 403, 404])
-def test_allowlisted_admin_requires_anonymous_session_denial_and_cors(monkeypatch, status):
+@pytest.mark.parametrize("status, fault", [(401, None), (403, None), (404, None),
+                                             (401, "missing_origin"), (401, "missing_credentials")])
+def test_admin_requires_anonymous_session_denial_and_cors(monkeypatch, status, fault):
     seen = []
     headers = {"Access-Control-Allow-Origin": "https://admin.cftradex.com",
-               "Access-Control-Allow-Credentials": "true", "Access-Control-Allow-Methods": "GET",
+               "Access-Control-Allow-Credentials": "true", "Access-Control-Allow-Methods": "GET, POST",
                "Access-Control-Allow-Headers": "content-type,x-csrf-token"}
 
     def fetch(req, timeout):
-        assert req.get_method() in {"GET", "OPTIONS"} and not req.has_header("Authorization")
-        seen.append(req.selector)
+        method = req.get_method()
+        assert req.host == "admin-api.cftradex.com"
+        assert req.get_header("Origin") == "https://admin.cftradex.com"
+        assert not req.has_header("Authorization") and not req.has_header("Cookie")
+        seen.append((method, req.selector))
         if req.selector.endswith("/csrf"):
+            assert method in {"GET", "OPTIONS"}
             response = io.BytesIO(b'{"csrf_token":null}')
             response.url, response.status, response.headers = req.full_url, 200, headers
             return response
-        raise HTTPError(req.full_url, status, "denied", headers, None)
+        if req.selector == "/api/v1/admin-auth/login":
+            if method == "OPTIONS":
+                assert req.get_header("Access-control-request-method") == "POST"
+                response = io.BytesIO()
+                response.url, response.status, response.headers = req.full_url, 200, headers
+                return response
+            assert method == "POST" and req.data == b""
+            raise HTTPError(req.full_url, 422, "validation rejected", headers, None)
+        assert method == "GET"
+        assert req.selector in {"/api/v1/admin-auth/me", "/admin-api/api/admin/dashboard/stats"}
+        denial_headers = dict(headers)
+        if fault == "missing_origin":
+            denial_headers.pop("Access-Control-Allow-Origin")
+        elif fault == "missing_credentials":
+            denial_headers.pop("Access-Control-Allow-Credentials")
+        raise HTTPError(req.full_url, status, "denied", denial_headers, None)
 
     monkeypatch.setattr(publish, "urlopen", fetch)
-    if status == 401:
+    if status == 401 and fault is None:
         publish.check_session_boundary(admin=True)
-        assert seen[-2:] == ["/api/v1/admin-auth/me", "/admin-api/api/admin/dashboard/stats"]
+        assert seen == [
+            ("GET", "/api/v1/admin-auth/csrf"),
+            ("OPTIONS", "/api/v1/admin-auth/csrf"),
+            ("OPTIONS", "/api/v1/admin-auth/login"),
+            ("POST", "/api/v1/admin-auth/login"),
+            ("GET", "/api/v1/admin-auth/me"),
+            ("GET", "/admin-api/api/admin/dashboard/stats"),
+        ]
     else:
         with pytest.raises(RuntimeError):
             publish.check_session_boundary(admin=True)
+
