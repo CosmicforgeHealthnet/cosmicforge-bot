@@ -22,7 +22,8 @@ User=root
 Group=root
 UMask=0027
 Environment=LC_ALL=C
-ExecStart=/usr/bin/python3 -I /var/lib/cosmicforge-trading/deploy-state/production-monitor/producer.py --publish
+LoadCredential=producer.py:/var/lib/cosmicforge-trading/deploy-state/production-monitor/producer.py
+ExecStart=/usr/bin/python3 -I %d/producer.py --publish
 TimeoutStartSec=150
 NoNewPrivileges=true
 CapabilityBoundingSet=

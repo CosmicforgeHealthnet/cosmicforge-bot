@@ -158,10 +158,10 @@ export default function KYCStatus() {
                     </h1>
 
                     <p className="text-muted-foreground mb-8">
-                        {isApproved ? "Your identity has been successfully verified. You now have full access." :
+                        {isApproved ? "Your identity has been verified. Trading access depends on your account’s trading requirements." :
                             isRejected ? "There were issues with your verification. Please check the details below." :
                                 needsResubmission ? "Our team needs you to correct your submission. Please check the details below, update the affected step and submit again." :
-                                    isSubmitted ? "Your documents are being reviewed by our team. This usually takes 1-2 business days. Live trading stays locked until your verification is approved." :
+                                    isSubmitted ? "Your documents are with the review team. You can check the decision here." :
                                         "Please complete all remaining steps, then submit your verification for review."}
                     </p>
 

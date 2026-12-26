@@ -196,7 +196,7 @@ export function GovernanceActionDialog({ action, onClose, onRecorded, onSettled 
         setOpened({ action, count: action === null ? opened.count : opened.count + 1 });
     }
     return (
-        <Modal isOpen={action !== null} onClose={onClose} className="max-w-2xl">
+        <Modal isOpen={action !== null} label="Strategy governance action" className="max-w-2xl">
             {action !== null && (
                 <DialogBody key={opened.count} action={action} onClose={onClose} onRecorded={onRecorded} onSettled={onSettled} />
             )}

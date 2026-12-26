@@ -29,7 +29,8 @@ KEY_REFRESH = Lock()
 CHECKS = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
           "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage",
           "market_data", "reconciliation", "rollback_inputs", "resources", "periodic_monitor")
-SAMPLER_STATES = ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "NO_COMPLETION",
+SAMPLER_STATES = ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "SCRIPT_PATH_MISSING",
+                  "SCRIPT_PATH_UNREADABLE", "INVOCATION_REFUSED", "NO_COMPLETION",
                   "RECENT_COMPLETION", "STALE_COMPLETION")
 
 

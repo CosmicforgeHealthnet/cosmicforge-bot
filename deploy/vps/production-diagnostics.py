@@ -378,11 +378,29 @@ def deployment_lock():
     return info.st_dev, info.st_ino
 
 
+def sampler_launch_failure(invocation):
+    if not re.fullmatch(r"[a-f0-9]{32}", invocation) or invocation == "0" * 32:
+        return "SERVICE_FAILED"
+    try:
+        output = command("/usr/bin/journalctl", "--boot", "--no-pager", "--output=cat", "--lines=12",
+                         "--unit=" + MONITOR_UNIT + ".service", "_SYSTEMD_INVOCATION_ID=" + invocation, timeout=4)
+    except FAILURES:
+        return "SERVICE_FAILED"
+    for line in output.splitlines():
+        if "can't open file '" in line and "producer.py': [Errno 2]" in line:
+            return "SCRIPT_PATH_MISSING"
+        if "can't open file '" in line and "producer.py': [Errno 13]" in line:
+            return "SCRIPT_PATH_UNREADABLE"
+        if line == "Production observation invocation rejected":
+            return "INVOCATION_REFUSED"
+    return "SERVICE_FAILED"
+
+
 def sampler_state():
     timer = command("/usr/bin/systemctl", "show", "--property=ActiveState", "--value",
                     MONITOR_UNIT + ".timer", timeout=4).strip()
     unit = command("/usr/bin/systemctl", "show", "--property=Result", "--property=ExecMainStatus",
-                   "--property=ExecMainExitTimestampMonotonic", MONITOR_UNIT + ".service", timeout=4)
+                   "--property=ExecMainExitTimestampMonotonic", "--property=InvocationID", MONITOR_UNIT + ".service", timeout=4)
     values = dict(line.split("=", 1) for line in unit.splitlines() if "=" in line)
     result = choice(values.get("Result"), {"success", "resources", "timeout", "exit-code", "signal",
                     "core-dump", "start-limit-hit", "watchdog", "protocol"})
@@ -392,7 +410,11 @@ def sampler_state():
     if timer != "active":
         state = "TIMER_INACTIVE"
     elif result != "success":
-        state = "EXECUTION_REFUSED" if result == "exit-code" and status == 203 else "SERVICE_FAILED"
+        state = "SERVICE_FAILED"
+        if result == "exit-code" and status == 203:
+            state = "EXECUTION_REFUSED"
+        elif result == "exit-code" and status == 2:
+            state = sampler_launch_failure(values.get("InvocationID", ""))
     elif age is None:
         state = "NO_COMPLETION"
     else:
@@ -576,6 +598,7 @@ def main(argv):
             return 2
         requested_revision = argv[1]
     else:
+        print("Production observation invocation rejected", file=sys.stderr)
         return 2
     try:
         report = snapshot(supervised_revision=requested_revision)

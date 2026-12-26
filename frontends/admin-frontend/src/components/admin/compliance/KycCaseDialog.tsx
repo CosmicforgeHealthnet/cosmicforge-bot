@@ -512,7 +512,7 @@ interface KycCaseDialogProps {
 /** Review dialog for one KYC case: applicant details, documents, selfie and the decision. */
 export function KycCaseDialog({ caseId, onClose, onDecided }: KycCaseDialogProps) {
     return (
-        <Modal isOpen={caseId !== null} onClose={onClose}>
+        <Modal isOpen={caseId !== null} label="KYC review">
             {caseId !== null && (
                 <KycCaseContent key={caseId} caseId={caseId} onClose={onClose} onDecided={onDecided} />
             )}

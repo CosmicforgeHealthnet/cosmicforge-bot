@@ -35,7 +35,7 @@ export function ActionConfirmModal({
     const ready = confirmationValue.trim().toUpperCase() === action.confirmation_phrase;
 
     return (
-        <Modal isOpen={open} onClose={onClose} className="max-w-2xl">
+        <Modal isOpen={open} label="Confirm machine learning action" className="max-w-2xl">
             <div className="flex items-center justify-between border-b border-border px-6 py-4">
                 <div>
                     <div className="text-lg font-semibold text-foreground">{action.label}</div>
@@ -43,7 +43,7 @@ export function ActionConfirmModal({
                         Confirm this protected ML admin action before it is queued.
                     </div>
                 </div>
-                <button type="button" className="text-muted-foreground transition hover:text-foreground" onClick={onClose}>
+                <button type="button" className="text-muted-foreground transition hover:text-foreground" onClick={onClose} aria-label="Close">
                     <X className="h-5 w-5" />
                 </button>
             </div>
