@@ -25,17 +25,37 @@ jobs:
     if: >-
       github.repository == 'CosmicforgeHealthnet/cosmicforge-bot' && github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
-        (github.event.workflow_run.conclusion == 'success' &&
-         github.event.workflow_run.head_repository.full_name == github.repository &&
+        (github.event.workflow_run.head_repository.full_name == github.repository &&
          contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))
     name: Verify the deployed revision and production checks
     runs-on: ubuntu-latest
     environment: vps-production
     permissions:
+      actions: read
       id-token: write
     timeout-minutes: 10
     steps:
+      - name: Confirm the completed CI run accepted this VPS revision
+        id: vps-release
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN: ${{ github.event.workflow_run.id }}
+          EXPECTED_REVISION: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_RUN" =~ ^[1-9][0-9]{0,18}$ && "$EXPECTED_REVISION" =~ ^[a-f0-9]{40}$ ]]
+          verdict="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN/jobs?filter=all&per_page=100" --jq '
+            .jobs | map(select(.name == "Deploy tested main revision to VPS")) | max_by(.run_attempt) |
+            [ .head_sha, .status, .conclusion ] | join(":")')"
+          if [[ "$verdict" == "$EXPECTED_REVISION:completed:success" ]]; then
+            echo 'accepted=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'This CI run did not accept the expected revision on the VPS.'
+          fi
       - name: Read the restricted operational verdict
+        if: github.event_name != 'workflow_run' || steps.vps-release.outputs.accepted == 'true'
         env:
           EXPECTED_REVISION: ${{ github.event.workflow_run.head_sha || inputs.expected_revision || github.sha }}
         shell: python
@@ -114,7 +134,8 @@ jobs:
           if (last_matching_observation is not None
                   and last_matching_observation["checks"].get("periodic_monitor") != "PASS"):
               state = last_matching_observation.get("periodic_monitor_state")
-              if state in ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "NO_COMPLETION", "STALE_COMPLETION"):
+              if state in ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "SCRIPT_PATH_MISSING",
+                           "SCRIPT_PATH_UNREADABLE", "INVOCATION_REFUSED", "NO_COMPLETION", "STALE_COMPLETION"):
                   exit_status = last_matching_observation.get("periodic_monitor_exit_status")
                   detail = (f" (exit status {exit_status})" if type(exit_status) is int and 1 <= exit_status <= 255
                             else "")
