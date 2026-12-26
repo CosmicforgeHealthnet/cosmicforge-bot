@@ -6,6 +6,7 @@ export COMPOSE_PROJECT_NAME=cosmicforge-trading COMPOSE_PROFILES=
 export STAGING_ENV_FILE=/etc/cosmicforge-trading/trading.env
 export POSTGRES_PASSWORD_FILE=/etc/cosmicforge-trading/secrets/postgres_password
 export DEPLOY_STATE_DIR=/var/lib/cosmicforge-trading/deploy-state
+export VPS_DIAGNOSTICS_MOUNT="$DEPLOY_STATE_DIR/production-monitor/publication"
 export DEPLOY_BACKUP_DIR=/var/backups/cosmicforge-trading
 export DEPLOY_COMPOSE_OVERRIDE="$VPS_LIB/vps/compose.yml"
 export DEPLOY_VPS=1 DEPLOY_API_SERVICES="bot-api user-backend admin-backend"

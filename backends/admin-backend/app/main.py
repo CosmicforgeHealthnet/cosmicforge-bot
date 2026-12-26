@@ -14,6 +14,7 @@ from app.api.health import router as health_router
 from app.api.ml_monitoring import router as ml_monitoring_router
 from app.api.news import router as news_router
 from app.api.profitability import router as profitability_router
+from app.api.production_diagnostics import router as production_diagnostics_router
 from app.api.revenue import router as revenue_router
 from app.api.signals import router as signals_router
 from app.api.users import router as users_router
@@ -91,6 +92,7 @@ app.include_router(dashboard_router)
 app.include_router(users_router)
 app.include_router(revenue_router)
 app.include_router(profitability_router)
+app.include_router(production_diagnostics_router)
 app.include_router(bot_monitor_router)
 app.include_router(signals_router)
 app.include_router(events_router)

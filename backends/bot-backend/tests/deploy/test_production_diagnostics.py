@@ -1,0 +1,164 @@
+"""Contract tests for the root collector and its redaction boundary."""
+import importlib.util
+import json
+from pathlib import Path
+import runpy
+import sqlite3
+import subprocess
+import time
+
+import pytest
+
+DEPLOY = Path(__file__).resolve().parents[4] / "deploy/vps"
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, DEPLOY / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+diag = load("production-diagnostics")
+REVISION = "a" * 40
+
+
+def test_runtime_projection_drops_free_form_values(monkeypatch):
+    private = "PRIVATE_AUTH_HEADER_OR_ACCOUNT_IDENTIFIER"
+    health = {"process_role": "trading", "runtime_revision": REVISION, "live_system_gate": False,
+              "executor_token": private, "execution_mode": private,
+              "runtime": {"state": "HEALTHY", "faults": [private], "lease": {"heartbeat_age_seconds": "4"}},
+              "trading": {"execution_reasons": [private], "latest_decision": {"symbol": private, "age_seconds": 9}}}
+    monkeypatch.setattr(diag, "docker", lambda *args: json.dumps(health))
+    result = diag.runtime_health("id")
+    assert result["revision"] == REVISION
+    assert result["live_system_gate"] is False
+    assert result["live_config_enabled"] is None
+    assert result["execution_mode"] is None
+    assert result["lease_heartbeat_age_seconds"] is None
+    assert result["decision_age_seconds"] == 9
+    assert private not in json.dumps(result)
+
+
+def test_log_classification_does_not_export_text(monkeypatch):
+    monkeypatch.setattr(diag.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(
+        args, 0, "ERROR: account=PRIVATE password=SECRET\nWARNING: RATE_LIMIT_BACKOFF\n",
+        "CRITICAL: PROTECTION_STATE_UNKNOWN_OPERATOR_REVIEW signed-url=SECRET\n"))
+    assert diag.log_counts("id") == {"sampled_lines": 3, "error_lines": 2, "warning_lines": 1,
+                                     "protection_review_lines": 1, "rate_limit_lines": 1}
+
+
+def test_snapshot_cannot_pass_without_effective_gate_and_matching_runtime_revision(monkeypatch):
+    rows = [("a" * 64, service, {"running": True, "health": "healthy", "image_revision": REVISION})
+            for service, count in diag.SERVICES.items() for _ in range(count)]
+    monkeypatch.setattr(diag, "deployment", lambda: {"revision": REVISION, "accepted_revision": True})
+    monkeypatch.setattr(diag, "private_file", lambda *args: REVISION)
+    monkeypatch.setattr(diag, "containers", lambda: rows)
+    monkeypatch.setattr(diag, "metrics", lambda *_: None)
+    monkeypatch.setattr(diag, "log_counts", lambda *_: {})
+    monkeypatch.setattr(diag, "docker", lambda *args, **kwargs: "invalid JSON with a sensitive value")
+    monkeypatch.setattr(diag, "runtime_health", lambda *_: dict.fromkeys((
+        "lease_heartbeat_age_seconds", "runner_alive", "cati_task_alive", "cycles_completed", "market_data",
+        "discovered_accounts", "account_reconciliation", "live_system_gate", "live_config_enabled",
+        "role", "lease_owned"), None) | {"state": "HEALTHY", "revision": "b" * 40})
+    result = diag.snapshot()
+    assert result["checks"]["containers"] == "PASS"
+    assert result["checks"]["live_entries_closed"] == "REVIEW"
+    assert result["checks"]["runtime"] == "REVIEW"
+    assert result["checks"]["postgresql"] == "UNAVAILABLE"
+    assert result["checks"]["runtime_database"] == "UNAVAILABLE"
+    assert "sensitive value" not in json.dumps(result)
+
+
+def test_read_only_projection_distinguishes_complete_books_from_missing_evidence(tmp_path, monkeypatch, capsys):
+    dbfile = tmp_path / "diagnostics.sqlite"
+    now = int(time.time() * 1000)
+    secret = "PRIVATE_ACCOUNT_KEY_1234"
+    raw = {"broker": "BINANCE", "environment": "DEMO", "status": "SYNCED", "credential": "READY",
+           "balance": {"equity": "321.12"}, "positions": [], "account_reconciliation": {
+               "status": "SYNCED_READ_ONLY", "orders_observed_at": now,
+               "ordinary_order_count": 0, "conditional_order_count": 0}, "key": secret}
+    with sqlite3.connect(dbfile) as db:
+        db.executescript("""
+            CREATE TABLE broker_accounts(id TEXT,user_id TEXT,broker_id TEXT,environment TEXT,status TEXT);
+            CREATE TABLE cati_production_state(account_id TEXT,user_id TEXT,observed_at INTEGER,document TEXT);
+            CREATE TABLE positions(status TEXT);
+            CREATE TABLE pending_entries(state TEXT,submit_state TEXT);
+            CREATE TABLE cati_production_protection_uncertainty(account_id TEXT);
+        """)
+        db.executemany("INSERT INTO broker_accounts VALUES (?, 'person', ?, 'demo', 'connected')",
+                       [(secret, "binance"), ("other", "oanda")])
+        db.execute("INSERT INTO cati_production_state VALUES (?, 'person', ?, ?)", (secret, now, json.dumps(raw)))
+    script = tmp_path / "probe.py"
+    script.write_text(diag.RUNTIME_DB.replace("/var/lib/cosmicforge/cosmicforge.db", str(dbfile)))
+    runpy.run_path(str(script))
+    output = capsys.readouterr().out
+    assert secret not in output
+    assert "321.12" not in output
+    data = json.loads(output)
+    assert data["sqlite_quick_check"] is True
+    assert data["broker_aggregates"]["BINANCE"]["conditional_books"] == 1
+    assert data["broker_aggregates"]["BINANCE"]["conditional_orders"] == 0
+    assert data["broker_aggregates"]["OANDA"] == {"connected": 1, "missing_or_stale": 1}
+
+
+def test_release_pins_both_monitor_programs_and_preserves_supervisor_boundary():
+    import hashlib
+
+    release = (DEPLOY / "release.sh").read_text()
+    supervisor = (DEPLOY / "bundle-supervisor.py").read_text()
+    for name in ("install-production-diagnostics.py", "production-diagnostics.py"):
+        assert hashlib.sha256((DEPLOY / name).read_bytes()).hexdigest() in release
+        assert name not in supervisor
+    assert release.index("\ninstall_production_monitoring\n") < release.index("\nrelease_diagnostic SAFE_PROFILE\n")
+    assert '"diagnostics"' not in (DEPLOY / "request-release.sh").read_text()
+
+
+def test_monitor_installer_restores_previous_program_when_systemd_fails(tmp_path, monkeypatch):
+    installer = load("install-production-diagnostics")
+    root, units = tmp_path / "monitor", tmp_path / "units"
+    units.mkdir()
+    source = tmp_path / "collector.py"
+    source.write_text("pass\n")
+    monkeypatch.setattr(installer, "ROOT", root)
+    monkeypatch.setattr(installer, "UNITS", units)
+    monkeypatch.setattr(installer.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(installer.os, "chown", lambda *args: None)
+    monkeypatch.setattr(installer, "trusted", lambda *args: None)
+    calls = []
+
+    def systemctl(*args, check=True):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0)
+    monkeypatch.setattr(installer, "systemctl", systemctl)
+    installer.install(source, REVISION)
+    expected_timer = (units / f"{installer.NAME}.timer").read_bytes()
+    assert (root / "producer.py").read_text() == "pass\n"
+    source.write_text("assert True\n")
+
+    def fail_reload(*args, check=True):
+        if args == ("daemon-reload",) and check:
+            raise subprocess.CalledProcessError(1, args)
+        return systemctl(*args, check=check)
+
+    monkeypatch.setattr(installer, "systemctl", fail_reload)
+    with pytest.raises(subprocess.CalledProcessError):
+        installer.install(source, "b" * 40)
+    assert (root / "producer.py").read_text() == "pass\n"
+    assert (units / f"{installer.NAME}.timer").read_bytes() == expected_timer
+    assert ("start", f"{installer.NAME}.timer") in calls
+
+
+def test_collector_writes_atomic_latest_and_retains_history(tmp_path, monkeypatch):
+    monkeypatch.setattr(diag, "MONITOR_ROOT", tmp_path)
+    (tmp_path / "publication").mkdir()
+    (tmp_path / "history").mkdir()
+    first = {"schema": diag.SCHEMA, "observed_at_unix": int(time.time()), "checks": {}}
+    diag.publish(first)
+    second = first | {"checks": {"live_entries_closed": "PASS"}}
+    diag.publish(second)
+    latest = tmp_path / "publication/latest.json"
+    assert json.loads(latest.read_text()) == second
+    assert latest.stat().st_mode & 0o777 == 0o640
+    history, = (tmp_path / "history").iterdir()
+    assert list(map(json.loads, history.read_text().splitlines())) == [first, second]

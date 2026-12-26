@@ -1,0 +1,100 @@
+name: CF TradeX production diagnostics
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: cftradex-production-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    if: >-
+      github.repository == 'CosmicforgeHealthnet/cosmicforge-bot' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
+         contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))
+    name: Verify the deployed revision and production checks
+    runs-on: ubuntu-latest
+    environment: vps-production
+    permissions:
+      id-token: write
+    timeout-minutes: 8
+    steps:
+      - name: Read the restricted operational verdict
+        env:
+          EXPECTED_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          import time
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlencode
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          opener = build_opener(NoRedirect)
+          expected = os.environ["EXPECTED_REVISION"]
+          if not re.fullmatch(r"[a-f0-9]{40}", expected):
+              raise SystemExit("Invalid expected revision")
+          signer = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&" + urlencode(
+              {"audience": "cftradex-production-diagnostics"})
+          endpoint = "https://admin-api.cftradex.com/admin-api/api/admin/ops/actions-production-snapshot"
+
+          def read_json(url, headers):
+              with opener.open(Request(url, headers=headers), timeout=12) as result:
+                  payload = result.read(16385)
+              if len(payload) > 16384:
+                  raise ValueError
+              data = json.loads(payload)
+              if not isinstance(data, dict):
+                  raise ValueError
+              return data
+
+          deadline = time.monotonic() + 350
+          report = None
+          while time.monotonic() < deadline:
+              try:
+                  identity = read_json(signer, {
+                      "Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"],
+                  })["value"]
+                  candidate = read_json(endpoint, {"X-CF-Ops-Identity": identity})
+                  observed = candidate.get("observed_at_unix")
+                  if (candidate.get("schema") == "cftradex.production-diagnostics/1"
+                          and candidate.get("revision") == expected and type(observed) is int
+                          and -30 <= time.time() - observed <= 390
+                          and (candidate.get("checks") or {}).get("stable_observation_window") == "PASS"):
+                      report = candidate
+                      break
+              except HTTPError as exc:
+                  if exc.code in (401, 403):
+                      raise SystemExit("Production diagnostics identity was refused") from None
+                  if exc.code not in (404, 429, 500, 502, 503, 504):
+                      raise SystemExit("Production diagnostics returned an unexpected response") from None
+              except (URLError, TimeoutError, ValueError, KeyError, TypeError):
+                  pass
+              time.sleep(15)
+          if report is None:
+              raise SystemExit("A fresh production observation for this revision is unavailable")
+          checks = report["checks"]
+          required = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
+                      "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage")
+          if any(checks.get(name) != "PASS" for name in required):
+              raise SystemExit("A required operational check needs administrator review")
+          if any(checks.get(name) != "PASS" for name in ("market_data", "reconciliation", "rollback_inputs", "resources")):
+              print("::warning::One or more operational observations need administrator review.")
+          print("The approved revision has fresh runtime and closed LIVE entry evidence.")

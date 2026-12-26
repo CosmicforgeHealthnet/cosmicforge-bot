@@ -1,0 +1,114 @@
+"""Read-only production evidence for MFA administrators and the named CI workflow."""
+from functools import lru_cache
+import json
+from pathlib import Path
+import re
+from threading import Lock
+import time
+from urllib.request import HTTPRedirectHandler, build_opener
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
+import jwt
+
+from app.core.config import settings
+from app.core.deps import require_admin
+
+router = APIRouter(prefix="/api/admin/ops")
+ISSUER = "https://token.actions.githubusercontent.com"
+AUDIENCE = "cftradex-production-diagnostics"
+REPOSITORY = "CosmicforgeHealthnet/cosmicforge-bot"
+WORKFLOW_REF = REPOSITORY + "/.github/workflows/production-diagnostics.yml@refs/heads/main"
+REPORT = Path("/run/cf-production-diagnostics/latest.json")
+SCHEMA = "cftradex.production-diagnostics/1"
+HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+KEY_REFRESH = Lock()
+CHECKS = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
+          "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage",
+          "market_data", "reconciliation", "rollback_inputs", "resources")
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+@lru_cache(maxsize=2)
+def issuer_keys(time_bucket):
+    # The cache TTL is keyed to ten-minute buckets. A forged or stale kid
+    # cannot force a new connection for every request.
+    try:
+        with build_opener(NoRedirect).open(ISSUER + "/.well-known/jwks", timeout=4) as response:
+            payload = response.read(64 * 1024 + 1)
+        if len(payload) > 64 * 1024:
+            return {}
+        keys = jwt.PyJWKSet.from_json(payload).keys
+        return {key.key_id: key.key for key in keys if key.algorithm_name == "RS256"}
+    except (OSError, ValueError, TypeError, jwt.PyJWTError):
+        return {}
+
+
+def verify_workflow(token: str) -> bool:
+    if not token or len(token) > 8192:
+        return False
+    try:
+        header = jwt.get_unverified_header(token)
+        kid = header.get("kid")
+        if header.get("alg") != "RS256" or not isinstance(kid, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", kid):
+            return False
+        with KEY_REFRESH:
+            key = issuer_keys(int(time.time()) // 600).get(kid)
+        if key is None:
+            return False
+        claims = jwt.decode(token, key, algorithms=["RS256"], audience=AUDIENCE, issuer=ISSUER, leeway=20,
+                            options={"require": ["iss", "aud", "exp", "iat", "nbf", "sub"]})
+        return (claims.get("sub") == f"repo:{REPOSITORY}:environment:vps-production"
+                and claims.get("repository_id") == "1128569565"
+                and claims.get("repository_owner_id") == "210897347"
+                and claims.get("workflow_ref") == WORKFLOW_REF
+                and claims.get("ref") == "refs/heads/main"
+                and claims.get("runner_environment") == "github-hosted"
+                and claims.get("event_name") in {"schedule", "workflow_dispatch", "workflow_run"}
+                and type(claims["iat"]) is int and type(claims["exp"]) is int
+                and 0 < claims["exp"] - claims["iat"] <= 600)
+    except (ValueError, TypeError, jwt.PyJWTError):
+        return False
+
+
+def snapshot():
+    if not settings.production:
+        raise HTTPException(404, "Production diagnostics unavailable", headers=HEADERS)
+    try:
+        with REPORT.open("rb") as stream:
+            payload = stream.read(96 * 1024 + 1)
+        if len(payload) > 96 * 1024:
+            raise ValueError
+        data = json.loads(payload)
+        if (not isinstance(data, dict) or data.get("schema") != SCHEMA
+                or type(data.get("observed_at_unix")) is not int):
+            raise ValueError
+        return data
+    except (OSError, ValueError):
+        raise HTTPException(503, "Production diagnostics unavailable", headers=HEADERS) from None
+
+
+@router.get("/production-snapshot")
+def admin_snapshot(response: Response, _admin: dict = Depends(require_admin)):
+    response.headers.update(HEADERS)
+    return snapshot()
+
+
+@router.get("/actions-production-snapshot", include_in_schema=False)
+def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default="")):
+    if not settings.production or not verify_workflow(x_cf_ops_identity):
+        raise HTTPException(401, "Production diagnostics identity rejected", headers=HEADERS)
+    report = snapshot()
+    deployment = report.get("deployment") or {}
+    serving = deployment.get("revision")
+    checks = report.get("checks") or {}
+    response.headers.update(HEADERS)
+    # This GitHub repository is public. The workflow never receives account
+    # aggregates, resource observations, raw logs or incident statistics.
+    return {"schema": SCHEMA, "observed_at_unix": report["observed_at_unix"],
+            "revision": serving if isinstance(serving, str) and re.fullmatch(r"[a-f0-9]{40}", serving) else None,
+            "checks": {name: checks.get(name) if checks.get(name) in ("PASS", "REVIEW", "UNAVAILABLE")
+                       else "UNAVAILABLE" for name in CHECKS}}

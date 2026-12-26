@@ -65,6 +65,13 @@ services:
     cpus: 0.75
     mem_limit: 1536m
     pids_limit: 512
+    group_add: ["10001"]
+    volumes:
+      - type: bind
+        source: ${VPS_DIAGNOSTICS_MOUNT:-/var/lib/cosmicforge-trading/deploy-state/production-monitor/publication}
+        target: /run/cf-production-diagnostics
+        read_only: true
+        bind: {create_host_path: false}
     healthcheck:
       test: ["CMD", "python", "-c", "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5))['database_reachable'] is True"]
     environment:

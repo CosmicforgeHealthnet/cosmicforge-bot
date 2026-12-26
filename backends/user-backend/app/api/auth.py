@@ -526,17 +526,6 @@ def register(user: UserCreate, request: Request):
                 )
             )
 
-            # Update marketing session with converted user ID
-            if user.marketing_session_id:
-                try:
-                    conn.execute(
-                        "UPDATE marketing_sessions SET converted_user_id = ? WHERE id = ?",
-                        (uid, user.marketing_session_id)
-                    )
-                except Exception as exc:
-                    # Attribution is best-effort; it must not fail a sign-up.
-                    logger.warning("[AUTH] marketing session attribution skipped: %s", type(exc).__name__)
-
             audit_event(conn, "user_registered", user_id=uid, email=email, ip=ip)
 
             # Section H Step 8.2: record the legal document versions the form

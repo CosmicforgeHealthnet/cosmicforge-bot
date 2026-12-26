@@ -146,7 +146,7 @@ export default function Login() {
                 </div>
 
                 {error && (
-                    <div className="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm text-center">
+                    <div role="alert" className="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm text-center">
                         {error}
                     </div>
                 )}
@@ -159,8 +159,9 @@ export default function Login() {
                         <form onSubmit={handlePassword} className="space-y-5">
                             {/* Email */}
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+                                <label htmlFor="admin-email" className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
                                 <input
+                                    id="admin-email"
                                     type="email"
                                     required
                                     autoComplete="username"
@@ -173,9 +174,10 @@ export default function Login() {
 
                             {/* Password */}
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
+                                <label htmlFor="admin-password" className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
                                 <div className="relative">
                                     <input
+                                        id="admin-password"
                                         type={showPassword ? "text" : "password"}
                                         required
                                         autoComplete="current-password"
@@ -186,6 +188,7 @@ export default function Login() {
                                     />
                                     <button
                                         type="button"
+                                        aria-label={showPassword ? "Hide password" : "Show password"}
                                         onClick={() => setShowPassword(!showPassword)}
                                         className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
                                     >
@@ -218,6 +221,7 @@ export default function Login() {
                             <input
                                 autoFocus
                                 required
+                                aria-label={useRecovery ? "Recovery code" : "Authenticator code"}
                                 inputMode={useRecovery ? "text" : "numeric"}
                                 autoComplete="one-time-code"
                                 value={code}

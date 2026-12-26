@@ -469,6 +469,20 @@ def test_resend_verification_is_rate_limited(ctx):
 
 # --------------------------------------------------------------------------- registration
 
+def test_registration_persists_marketing_attribution_with_its_audit_and_code(ctx, caplog):
+    session_id = "registration-campaign-session"
+    _execute(ctx, "INSERT INTO marketing_sessions (id, created_at) VALUES (?, ?)", (session_id, utc_now_iso()))
+    response = ctx.client.post(f"{AUTH}/register", json={"email": EMAIL, "password": PASSWORD,
+                                                        "marketing_session_id": session_id})
+    assert response.status_code == 200
+    rows = _rows(ctx, "SELECT marketing_session_id FROM users WHERE id = ?", (response.json()["id"],))
+    assert rows == [{"marketing_session_id": session_id}]
+    audit = _rows(ctx, "SELECT event_type FROM auth_audit_log WHERE user_id = ?", (response.json()["id"],))
+    assert {row["event_type"] for row in audit} >= {"user_registered", "verification_sent"}
+    assert ctx.sent[-1][0:2] == (EMAIL, "verification")
+    assert "marketing session attribution skipped" not in caplog.text
+
+
 def test_reregistering_with_the_same_password_only_resends_the_code(ctx):
     first = _register(ctx)
     first_code = _last_code(ctx)

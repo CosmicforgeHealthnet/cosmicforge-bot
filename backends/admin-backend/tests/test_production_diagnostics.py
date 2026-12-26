@@ -1,0 +1,51 @@
+"""Verify workflow identity and the public-repository evidence boundary."""
+import json
+from types import SimpleNamespace
+import time
+
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import HTTPException, Response
+import jwt
+import pytest
+
+from app.api import production_diagnostics as diag
+
+
+def test_actions_identity_is_bound_to_the_exact_repository_and_workflow(monkeypatch):
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    monkeypatch.setattr(diag, "issuer_keys", lambda _: {"fixture": private.public_key()})
+    now = int(time.time())
+    claims = {"iss": diag.ISSUER, "aud": diag.AUDIENCE, "iat": now, "nbf": now, "exp": now + 300,
+              "sub": f"repo:{diag.REPOSITORY}:environment:vps-production", "repository_id": "1128569565",
+              "repository_owner_id": "210897347", "workflow_ref": diag.WORKFLOW_REF, "ref": "refs/heads/main",
+              "runner_environment": "github-hosted", "event_name": "workflow_run"}
+
+    def token(**changed):
+        return jwt.encode(claims | changed, private, algorithm="RS256", headers={"kid": "fixture"})
+
+    assert diag.verify_workflow(token())
+    for changed in ({"repository_id": "111"}, {"repository_owner_id": "111"}, {"event_name": "pull_request"},
+                    {"ref": "refs/heads/another"}, {"workflow_ref": "another-workflow"}, {"sub": "no-environment"},
+                    {"aud": "another-service"}, {"runner_environment": "self-hosted"}, {"exp": now + 7200}):
+        assert not diag.verify_workflow(token(**changed))
+
+
+def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monkeypatch, tmp_path):
+    report = tmp_path / "snapshot.json"
+    report.write_text(json.dumps({"schema": diag.SCHEMA, "observed_at_unix": int(time.time()),
+        "deployment": {"revision": "a" * 40, "account": "private identifier"},
+        "checks": {"containers": "PASS", "runtime": "private information", "other": "PASS"},
+        "broker_aggregates": {"accounts": 12}}))
+    monkeypatch.setattr(diag, "REPORT", report)
+    monkeypatch.setattr(diag, "settings", SimpleNamespace(production=True))
+    monkeypatch.setattr(diag, "verify_workflow", lambda token: token == "valid")
+    with pytest.raises(HTTPException) as exc:
+        diag.actions_snapshot(Response(), "unauthenticated")
+    assert exc.value.status_code == 401
+    response = Response()
+    result = diag.actions_snapshot(response, "valid")
+    assert result["checks"]["containers"] == "PASS"
+    assert result["checks"]["runtime"] == "UNAVAILABLE"
+    assert set(result["checks"]) == set(diag.CHECKS)
+    assert "private" not in json.dumps(result) and "broker_aggregates" not in result
+    assert response.headers["cache-control"] == "private, no-store"

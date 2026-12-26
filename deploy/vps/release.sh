@@ -30,6 +30,21 @@ reconcile_website_gateway() (
   "$PY" -I "$helper"
 )
 
+# Install only the digest-pinned monitor files. The stable supervisor, sudo
+# and SSH paths cannot be updated through this signed release mechanism.
+install_production_monitoring() (
+  release_diagnostic DEPLOY_PREFLIGHT
+  monitor_stage="$(mktemp -d "$STATE/monitor-stage.XXXXXXXX")"
+  trap 'rm -rf -- "$monitor_stage"' EXIT
+  git_read show "$revision:deploy/vps/install-production-diagnostics.py" > "$monitor_stage/installer.py"
+  git_read show "$revision:deploy/vps/production-diagnostics.py" > "$monitor_stage/collector.py"
+  printf '%s  %s\n' \
+    'baeb274abe8b7822668d03e0af9b8365410ce1f476718836491b0eb085958c4c' "$monitor_stage/installer.py" \
+    '684f05db12214d2eae339b6aee5ac9eb609e4da8e008d056e5d0f05ecbf32c45' "$monitor_stage/collector.py" |
+    sha256sum --check --status
+  "$PY" -I "$monitor_stage/installer.py" "$monitor_stage/collector.py" "$revision"
+)
+
 release_diagnostic DEPLOYMENT_LOCK
 acquire_lock "build and deploy $revision"
 build_dir=
@@ -90,6 +105,7 @@ if [ "$revision" = "$previous" ] && vps_accepted "$revision"; then
   release_diagnostic ACCEPTED_RELEASE_HEALTH
   release_gate "$revision" bot-trading
   strict_health_check "$revision"
+  install_production_monitoring
   reconcile_website_gateway
   echo "$revision is already serving"
   exit 0
@@ -158,6 +174,7 @@ PY
     fi
   fi
 done
+install_production_monitoring
 release_diagnostic SAFE_PROFILE
 for service in bot-trading user-backend admin-backend; do
   compose_at "$revision" run --rm --no-deps -T "$service" python -c \
