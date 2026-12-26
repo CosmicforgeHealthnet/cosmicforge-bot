@@ -2,6 +2,11 @@ name: CF TradeX production diagnostics
 
 on:
   workflow_dispatch:
+    inputs:
+      expected_revision:
+        description: Serving Git SHA to check while a newer release is in CI
+        required: false
+        type: string
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_run:
@@ -28,11 +33,11 @@ jobs:
     environment: vps-production
     permissions:
       id-token: write
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - name: Read the restricted operational verdict
         env:
-          EXPECTED_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+          EXPECTED_REVISION: ${{ github.event.workflow_run.head_sha || inputs.expected_revision || github.sha }}
         shell: python
         run: |
           import json
@@ -65,8 +70,9 @@ jobs:
                   raise ValueError
               return data
 
-          deadline = time.monotonic() + 350
+          deadline = time.monotonic() + 450
           report = None
+          reason = "Production observation was unavailable"
           while time.monotonic() < deadline:
               try:
                   identity = read_json(signer, {
@@ -74,10 +80,17 @@ jobs:
                   })["value"]
                   candidate = read_json(endpoint, {"X-CF-Ops-Identity": identity})
                   observed = candidate.get("observed_at_unix")
-                  if (candidate.get("schema") == "cftradex.production-diagnostics/1"
-                          and candidate.get("revision") == expected and type(observed) is int
-                          and -30 <= time.time() - observed <= 390
-                          and (candidate.get("checks") or {}).get("stable_observation_window") == "PASS"):
+                  checks = candidate.get("checks")
+                  if (candidate.get("schema") != "cftradex.production-diagnostics/1"
+                          or type(observed) is not int or not isinstance(checks, dict)):
+                      reason = "Production observation schema was invalid"
+                  elif candidate.get("revision") != expected:
+                      reason = "Production observation did not match the approved revision"
+                  elif not -30 <= time.time() - observed <= 390:
+                      reason = "Production observation was outside the freshness bound"
+                  elif checks.get("stable_observation_window") != "PASS":
+                      reason = "Production observation did not span a stable deployment window"
+                  else:
                       report = candidate
                       break
               except HTTPError as exc:
@@ -85,11 +98,17 @@ jobs:
                       raise SystemExit("Production diagnostics identity was refused") from None
                   if exc.code not in (404, 429, 500, 502, 503, 504):
                       raise SystemExit("Production diagnostics returned an unexpected response") from None
-              except (URLError, TimeoutError, ValueError, KeyError, TypeError):
-                  pass
+                  reason = f"Production diagnostics returned HTTP {exc.code}"
+                  observation = exc.headers.get("X-CF-Observation-State")
+                  if exc.code == 503 and observation in ("MISSING", "UNREADABLE", "INVALID", "UNAVAILABLE"):
+                      reason = f"Production observation was {observation.lower()}"
+              except (URLError, TimeoutError):
+                  reason = "Production diagnostics HTTPS transport was unavailable"
+              except (ValueError, KeyError, TypeError):
+                  reason = "Production diagnostics response was invalid"
               time.sleep(15)
           if report is None:
-              raise SystemExit("A fresh production observation for this revision is unavailable")
+              raise SystemExit(reason)
           checks = report["checks"]
           required = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
                       "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage")

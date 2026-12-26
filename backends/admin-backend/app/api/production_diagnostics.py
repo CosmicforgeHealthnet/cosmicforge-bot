@@ -91,8 +91,12 @@ def snapshot():
                 or type(data.get("observed_at_unix")) is not int):
             raise ValueError
         return data
-    except (OSError, ValueError):
-        raise HTTPException(503, "Production diagnostics unavailable", headers=HEADERS) from None
+    except (OSError, ValueError) as exc:
+        state = "INVALID" if isinstance(exc, ValueError) else {
+            FileNotFoundError: "MISSING", PermissionError: "UNREADABLE",
+        }.get(type(exc), "UNAVAILABLE")
+        raise HTTPException(503, "Production diagnostics unavailable",
+                            headers={**HEADERS, "X-CF-Observation-State": state}) from None
 
 
 @router.get("/production-snapshot")
