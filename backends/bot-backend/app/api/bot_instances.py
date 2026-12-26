@@ -9,7 +9,7 @@ import json
 import logging
 
 from app.core.auth import get_current_active_user, require_admin, require_permission
-from app.core.bot_instance_service import get_bot_instance_service, BotInstanceService
+from app.core.bot_instance_service import BotActivationIdentityError, BotInstanceService, get_bot_instance_service
 from app.core.plan_gate import is_live_mode, require_live_trading
 from app.models.bot_instance_models import BotInstance
 from shared_lib.persistence.db import DB
@@ -399,6 +399,8 @@ def start_bot_instance(
 
     try:
         return service.start_bot_instance(instance_id)
+    except BotActivationIdentityError as exc:
+        raise HTTPException(status_code=503 if exc.unavailable else 403, detail=exc.detail) from exc
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

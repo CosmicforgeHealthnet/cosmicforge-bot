@@ -13,7 +13,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 from app.core.auth import get_current_active_user, require_permission
-from app.core.bot_instance_service import get_bot_instance_service
+from app.core.bot_instance_service import BotActivationIdentityError, get_bot_instance_service
 from app.models.bot_instance_models import BotInstance
 
 router = APIRouter()
@@ -377,6 +377,8 @@ def resume_auto_pilot(
     live_allowed: Optional[bool] = None
     resumed = []
     blocked = []
+    identity_blockers = {}
+    identity_unavailable = False
     for bot in ap_bots:
         if is_live_mode(getattr(bot, "mode", None)):
             if live_allowed is None:
@@ -387,14 +389,23 @@ def resume_auto_pilot(
         try:
             service.start_bot_instance(bot.id)
             resumed.append(bot.id)
+        except BotActivationIdentityError as exc:
+            identity_blockers[bot.id] = exc.detail
+            identity_unavailable = identity_unavailable or exc.unavailable
         except Exception as e:
             logger.error(f"Failed to resume {bot.id}: {e}")
 
+    if identity_blockers and not resumed and not blocked:
+        raise HTTPException(status_code=503 if identity_unavailable else 403, detail={
+            "message": "One or more live bots could not pass identity verification.",
+            "identity_blockers": identity_blockers,
+        })
+    identity_details = {"identity_blockers": identity_blockers} if identity_blockers else {}
     if blocked:
         detail = live_trading_denied_detail(service.db, user["id"], "resume live bots")
         detail["blocked_ids"] = blocked
         if not resumed:
-            raise HTTPException(status_code=403, detail=detail)
+            raise HTTPException(status_code=403, detail={**detail, **identity_details})
         # Paper bots were resumed; say exactly which live bots were not and why.
         return {
             "message": f"Resumed {len(resumed)} instances; {len(blocked)} live instances were not resumed: "
@@ -402,7 +413,8 @@ def resume_auto_pilot(
             "ids": resumed,
             "blocked_ids": blocked,
             "blocked": detail,
+            **identity_details,
         }
 
-    return {"message": f"Resumed {len(resumed)} instances", "ids": resumed}
+    return {"message": f"Resumed {len(resumed)} instances", "ids": resumed, **identity_details}
 

@@ -4,11 +4,9 @@ Bot Instance Proxy API
 Proxies bot instance requests from frontend to bot-backend service.
 """
 from fastapi import APIRouter, Depends, Request, HTTPException, Body
-from pydantic import BaseModel, Field
-from typing import List
 
 from app.api.auth import get_current_active_user
-from app.api.proxy_utils import proxy_request, BOT_BACKEND_BASE_URL
+from app.api.proxy_utils import proxy_request
 from app.core.broker_service import get_decrypted_credentials
 from app.schemas.bot_instance import BotInstanceCreate
 
@@ -75,52 +73,7 @@ async def start_bot_instance(
     instance_id: str,
     user: dict = Depends(get_current_active_user)
 ):
-    """Proxy: Start a bot instance. Enforces KYC for LIVE bots."""
-    
-    # 1. Fetch bot instance details to check environment (internal call)
-    import httpx
-    from app.api.proxy_utils import BOT_BACKEND_BASE_URL
-    
-    # We need to know if this bot is LIVE.
-    # Assuming bot-backend returns instance config with 'environment' or similar
-    # or we can infer from the result.
-    
-    # Optimization: If we can't easily check, we might skip or fail safe.
-    # But requirement is strict.
-    
-    try:
-        async with httpx.AsyncClient() as client:
-             res = await client.get(
-                 f"{BOT_BACKEND_BASE_URL}/api/v1/bot-instances/{instance_id}",
-                 headers={"Authorization": request.headers.get("authorization", "")}
-             )
-             if res.status_code == 200:
-                 bot_data = res.json()
-                 # Check if 'live' environment
-                 # This depends on bot-backend schema. Assuming 'environment' field or similar.
-                 # If we injected 'broker_credentials' earlier, it might not be stored there?
-                 # Actually, usually bot instance conf persists 'environment' or 'broker_id'.
-                 
-                 # Let's assume schema has 'config' -> 'environment' or top level 'environment'
-                 # If in doubt, we only gate if we explicitly see "live".
-                 env = bot_data.get("environment") or bot_data.get("config", {}).get("environment", "paper")
-                 
-                 if env == "live":
-                     # 2. Check KYC
-                     from shared_lib.core.policy.kyc_policy import check_kyc_gate, KYCAction
-                     allowed, msg = check_kyc_gate(user["id"], KYCAction.START_LIVE_TRADING)
-                     if not allowed:
-                         raise HTTPException(403, f"KYC Required: {msg}")
-                         
-    except HTTPException:
-        raise
-    except Exception as e:
-        # If we can't verify, do we block?
-        # Safety first: if it might be live, block? 
-        # For now, log and proceed if we can't determine, or maybe fail?
-        # Let's assume if we can't reach bot backend, proxy_request will fail anyway.
-        pass
-
+    """Start a bot through the service that enforces ownership and activation policy."""
     return await proxy_request(request, f"/api/v1/bot-instances/{instance_id}/start")
 
 

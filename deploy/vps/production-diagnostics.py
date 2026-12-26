@@ -28,6 +28,7 @@ FAILURES = (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError
 SCHEMA = "cftradex.production-diagnostics/1"
 MONITOR_ROOT = STATE / "production-monitor"
 MONITOR_UNIT = "cftradex-production-diagnostics"
+MONITOR_RUNTIME = Path("/run") / MONITOR_UNIT
 VENUES = ("BINANCE", "BYBIT", "BINGX", "OANDA", "IBKR", "IBKR_TWS", "MT4", "MT5", "MT_BRIDGE", "OTHER")
 BROKER_COUNTS = ("connected", "missing_or_stale", "scope_mismatch", "authenticated_reads", "balance_reads",
                  "position_books", "open_positions", "ordinary_books", "ordinary_orders", "conditional_books",
@@ -331,15 +332,15 @@ def runtime_health(cid):
     }
 
 
-def deployment():
+def deployment(state):
     report = {"revision": None, "previous_revision": None, "accepted_revision": False,
               "last_release": None, "rollback_images_present": None,
               "platform_backup_header_verified": None, "platform_backup_age_seconds": None}
-    report["revision"] = revision(private_file(STATE / "current_tag", 200).strip())
+    report["revision"] = revision(private_file(state / "current_tag", 200).strip())
     try:
-        report["previous_revision"] = revision(private_file(STATE / "previous_tag", 200).strip())
-        report["accepted_revision"] = report["revision"] in private_file(STATE / "vps-accepted-tags", 512 * 1024).splitlines()
-        result = read_json(private_file(STATE / "last_result.json", 96 * 1024))
+        report["previous_revision"] = revision(private_file(state / "previous_tag", 200).strip())
+        report["accepted_revision"] = report["revision"] in private_file(state / "vps-accepted-tags", 512 * 1024).splitlines()
+        result = read_json(private_file(state / "last_result.json", 96 * 1024))
         report["last_release"] = choice(result.get("status"), {"DEPLOYED", "ROLLED_BACK", "FAILED", "REJECTED",
                                                                "ROLLBACK_FAILED", "REJECTED_NO_SAFE_BASELINE"})
     except FAILURES:
@@ -368,9 +369,9 @@ def deployment():
     return report
 
 
-def deployment_lock():
+def deployment_lock(state):
     try:
-        info = (STATE / "lock").lstat()
+        info = (state / "lock").lstat()
     except FileNotFoundError:
         return None
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
@@ -423,7 +424,7 @@ def sampler_state():
             "last_exit_status": status, "last_completion_age_seconds": age}
 
 
-def snapshot(supervised_revision=None):
+def snapshot(supervised_revision=None, *, state=STATE):
     observed_at = round(time.time())
     flags = {}
     report = {"schema": SCHEMA, "observed_at_unix": observed_at, "checks": flags,
@@ -439,9 +440,9 @@ def snapshot(supervised_revision=None):
     def check(label, condition):
         flags[label] = "PASS" if condition else "REVIEW"
 
-    deploy = observe("deployment", deployment) or {}
+    deploy = observe("deployment", lambda: deployment(state)) or {}
     report["deployment"] = deploy
-    start_lock = deployment_lock()
+    start_lock = deployment_lock(state)
     inventory = observe("containers", containers)
     rows = inventory or []
     expected = deploy.get("revision")
@@ -527,9 +528,9 @@ def snapshot(supervised_revision=None):
     else:
         flags["postgresql"] = "UNAVAILABLE"
 
-    current = observe("stable_observation_window", lambda: revision(private_file(STATE / "current_tag", 200).strip()))
+    current = observe("stable_observation_window", lambda: revision(private_file(state / "current_tag", 200).strip()))
     final_inventory = observe("stable_observation_window", containers)
-    end_lock = deployment_lock()
+    end_lock = deployment_lock(state)
     stable_lock = start_lock == end_lock and (
         (start_lock is None and supervised_revision is None)
         or (start_lock is not None and supervised_revision is not None and expected == supervised_revision
@@ -543,19 +544,19 @@ def snapshot(supervised_revision=None):
     return report
 
 
-def publish(report):
+def publish(report, *, output=MONITOR_ROOT):
     payload = (json.dumps(report, sort_keys=True, allow_nan=False) + "\n").encode()
     if len(payload) > 96 * 1024:
         raise ValueError("Oversized production snapshot")
     day = datetime.fromtimestamp(report["observed_at_unix"], timezone.utc).date().isoformat()
-    history = MONITOR_ROOT / "history"
+    history = output / "history"
     lock_fd = os.open(history / ".write-lock", os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     with os.fdopen(lock_fd, "wb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        write_report(payload, day, history)
+        write_report(payload, day, history, output / "publication")
 
 
-def write_report(payload, day, history):
+def write_report(payload, day, history, publication):
     path = history / f"{day}.jsonl"
     fd = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "ab") as stream:
@@ -565,7 +566,6 @@ def write_report(payload, day, history):
             if time.time() - older.lstat().st_mtime > 90 * 86400:
                 older.unlink()
 
-    publication = MONITOR_ROOT / "publication"
     fd, name = tempfile.mkstemp(prefix=".snapshot-", dir=publication)
     try:
         with os.fdopen(fd, "wb") as stream:
@@ -576,10 +576,10 @@ def write_report(payload, day, history):
         Path(name).unlink(missing_ok=True)
 
 
-def wait_for_release_unlock(timeout=30):
+def wait_for_release_unlock(*, state=STATE, timeout=30):
     """The signed release requests a sample while its supervisor still owns the lock."""
     deadline = time.monotonic() + timeout
-    while os.path.lexists(STATE / "lock"):
+    while deployment_lock(state) is not None:
         if time.monotonic() >= deadline:
             raise TimeoutError("Release stability check timed out")
         time.sleep(1)
@@ -587,9 +587,12 @@ def wait_for_release_unlock(timeout=30):
 
 def main(argv):
     requested_revision = None
-    if argv == ["--publish"]:
+    state, output = STATE, MONITOR_ROOT
+    if argv in (["--publish"], ["--publish-systemd"]):
+        if argv == ["--publish-systemd"]:
+            state, output = MONITOR_RUNTIME / "state", MONITOR_RUNTIME
         try:
-            wait_for_release_unlock()
+            wait_for_release_unlock(state=state)
         except FAILURES:
             print("Production observation could not wait for the release lock", file=sys.stderr)
             return 30
@@ -601,14 +604,14 @@ def main(argv):
         print("Production observation invocation rejected", file=sys.stderr)
         return 2
     try:
-        report = snapshot(supervised_revision=requested_revision)
+        report = snapshot(supervised_revision=requested_revision, state=state)
         if requested_revision and report["checks"].get("stable_observation_window") != "PASS":
             raise ValueError("Supervised release observation was not stable")
     except FAILURES:
         print("Production observation could not be collected", file=sys.stderr)
         return 31
     try:
-        publish(report)
+        publish(report, output=output)
     except FAILURES:
         print("Production observation could not be published", file=sys.stderr)
         return 32

@@ -13,9 +13,22 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
 
 from shared_lib.persistence.db import DB, utc_now_iso
+from app.core.plan_gate import is_live_mode
 from app.models.bot_instance_models import BotInstance, CreateBotInstanceRequest
+from app.product_safety.execution_safety import evaluate_execution_kyc
 
 logger = logging.getLogger(__name__)
+
+
+class BotActivationIdentityError(ValueError):
+    def __init__(self, *, unavailable: bool):
+        self.unavailable = unavailable
+        self.detail = {
+            "reason": "LIVE_KYC_UNAVAILABLE" if unavailable else "LIVE_KYC_REQUIRED",
+            "message": ("Identity verification is temporarily unavailable." if unavailable
+                        else "Complete identity verification before starting a live bot."),
+        }
+        super().__init__(self.detail["message"])
 
 
 class BotInstanceService:
@@ -613,6 +626,18 @@ class BotInstanceService:
         from app.core.broker_capability_gate import assert_broker_execution_capability
         assert_broker_execution_capability(
             self.db, user_id=instance.user_id, broker_account_id=instance.broker_account_id)
+
+        if is_live_mode(instance.mode):
+            try:
+                with self.db.connect() as conn:
+                    account = conn.execute("SELECT environment FROM broker_accounts WHERE id = ? AND user_id = ?",
+                                           (instance.broker_account_id, instance.user_id)).fetchone()
+            except Exception as exc:
+                raise BotActivationIdentityError(unavailable=True) from exc
+            decision = evaluate_execution_kyc(user_id=instance.user_id,
+                                              broker_environment=account[0] if account else None)
+            if not decision.allowed:
+                raise BotActivationIdentityError(unavailable=decision.state == "UNAVAILABLE")
 
         now = datetime.utcnow().isoformat()
         

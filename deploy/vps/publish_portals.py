@@ -55,22 +55,26 @@ def require_staging(portal, project):
         raise RuntimeError(f"Unexpected project, publishing policy or Git link for {portal}")
 
 
+def is_ready_release(result, project, deployment, sha):
+    git = result.get("gitSource") or {}
+    return (result.get("readyState") == "READY" and result.get("id") == deployment
+            and result.get("projectId") == project and result.get("target") == "production"
+            and git.get("type") == "github" and str(git.get("repoId")) == str(REPO_ID)
+            and git.get("sha") == sha
+            and ("autoAssignCustomDomains" not in result or result["autoAssignCustomDomains"] is False))
+
+
 def wait_ready(portal, project, deployment, sha):
     for _ in range(120):
         result = vercel(f"/v13/deployments/{deployment}?withGitRepoInfo=true")
         state = result["readyState"]
         if state == "READY":
-            git = result["gitSource"]
-            if (result["id"] != deployment or result["projectId"] != project or result["target"] != "production"
-                    or git["type"] != "github" or str(git["repoId"]) != str(REPO_ID)
-                    or git["sha"] != sha):
+            if not is_ready_release(result, project, deployment, sha):
                 raise RuntimeError("Unexpected deployment identity, source or target")
             # GET deployment does not always return the project-level automatic
             # domain assignment setting. Never interpret absence as False:
             # re-read the authoritative project setting and separately verify
             # that the public aliases did not move during staging.
-            if "autoAssignCustomDomains" in result and result["autoAssignCustomDomains"] is not False:
-                raise RuntimeError("Unexpected deployment alias policy")
             require_staging(portal, project)
             return
         if state not in {"INITIALIZING", "QUEUED", "BUILDING"}:
@@ -342,6 +346,25 @@ def require_unchanged_aliases(projects, baseline):
         raise RuntimeError("Production aliases changed before explicit promotion")
 
 
+def check_serving_portals():
+    check_website_alias()
+    check_website_gateway()
+    check_gateway()
+    for portal in PORTALS:
+        check_portal(portal)
+
+
+def aliases_already_serve_release(projects, targets, sha):
+    for project, domain in projects.values():
+        deployment = targets[domain]
+        if not deployment:
+            return False
+        details = vercel(f"/v13/deployments/{deployment}?withGitRepoInfo=true")
+        if not is_ready_release(details, project, deployment, sha):
+            return False
+    return True
+
+
 def publish(sha):
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid commit")
@@ -353,6 +376,13 @@ def publish(sha):
     website = website_project()
     projects = {**PORTALS, "website": (website, APEX)}
     baseline = production_alias_targets(projects)
+    if aliases_already_serve_release(projects, baseline, sha):
+        # A same-revision VPS diagnostic retry should not request new Vercel builds.
+        check_serving_portals()
+        require_tip(sha)
+        require_unchanged_aliases(projects, baseline)
+        print(f"Verified all serving production portals already publish {sha}", flush=True)
+        return
     staged = {}
     for portal, (project, domain) in projects.items():
         result = vercel("/v13/deployments?forceNew=1", {
@@ -388,11 +418,7 @@ def publish(sha):
             time.sleep(5)
         else:
             raise TimeoutError(f"Promotion unconfirmed for {domain}")
-    check_website_alias()
-    check_website_gateway()
-    check_gateway()
-    for portal in PORTALS:
-        check_portal(portal)
+    check_serving_portals()
 
 
 if __name__ == "__main__":
