@@ -127,11 +127,13 @@ export default function Operations() {
                 <section className={card}>
                     <h2 className="font-bold text-lg">Open alerts ({alerts.length})</h2>
                     {alerts.length === 0 ? <div className="text-sm text-muted-foreground">No open or acknowledged alerts.</div> : (
-                        <table className="w-full text-left">
-                            <thead className="text-xs text-muted-foreground"><tr><th className="p-2">Severity</th><th className="p-2">Alert</th>
-                                <th className="p-2">State</th><th className="p-2">Seen</th><th className="p-2">Action</th></tr></thead>
-                            <tbody>{alerts.map((a) => <AlertRow key={a.alert_id} alert={a} onDone={(m) => { setFormError(m); load(); }} />)}</tbody>
-                        </table>
+                        <div className="overflow-x-auto" role="region" aria-label="Open alerts table" tabIndex={0}>
+                            <table className="w-full text-left">
+                                <thead className="text-xs text-muted-foreground"><tr><th className="p-2">Severity</th><th className="p-2">Alert</th>
+                                    <th className="p-2">State</th><th className="p-2">Seen</th><th className="p-2">Action</th></tr></thead>
+                                <tbody>{alerts.map((a) => <AlertRow key={a.alert_id} alert={a} onDone={(m) => { setFormError(m); load(); }} />)}</tbody>
+                            </table>
+                        </div>
                     )}
                 </section>
 
