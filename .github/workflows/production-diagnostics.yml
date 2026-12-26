@@ -23,101 +23,78 @@ jobs:
         (github.event.workflow_run.conclusion == 'success' &&
          github.event.workflow_run.head_repository.full_name == github.repository &&
          contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))
-    name: Collect and verify read-only production evidence
+    name: Verify the deployed revision and production checks
     runs-on: ubuntu-latest
     environment: vps-production
-    timeout-minutes: 5
+    permissions:
+      id-token: write
+    timeout-minutes: 8
     steps:
-      - name: Fetch fixed snapshot over pinned restricted SSH
-        env:
-          VPS_HOST: ${{ vars.VPS_HOST }}
-          VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
-          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$VPS_HOST" == 77.216.185.254 && -n "$VPS_DEPLOY_KEY" && -n "$VPS_KNOWN_HOSTS" ]]
-          umask 077
-          dir="$(mktemp -d "$RUNNER_TEMP/cf-ops.XXXXXXXX")"
-          trap 'rm -rf -- "$dir"' EXIT
-          printf '%s\n' "$VPS_DEPLOY_KEY" > "$dir/key"
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$dir/known_hosts"
-          unset VPS_DEPLOY_KEY VPS_KNOWN_HOSTS
-          target=(ssh -nT -F /dev/null -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes
-            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$dir/known_hosts"
-            -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=20
-            -o ServerAliveCountMax=2 "cfdeploy@$VPS_HOST")
-          ulimit -f 128
-          if ! timeout 125 "${target[@]}" diagnostics > "$dir/snapshot.json" 2>/dev/null; then
-            echo '::error::Pinned production diagnostics unavailable. Check the supervised release and one-time host bootstrap.'
-            exit 1
-          fi
-          python3 -I - "$dir/snapshot.json" "$RUNNER_TEMP/cf-production-snapshot.json" <<'PY'
-          import json, pathlib, sys
-          source, destination = map(pathlib.Path, sys.argv[1:])
-          try:
-              with source.open("rb") as stream:
-                  raw = stream.read(96 * 1024 + 1)
-              if len(raw) > 96 * 1024:
-                  raise ValueError
-              report = json.loads(raw)
-              if (report.get("schema") != "cftradex.production-diagnostics/1"
-                      or type(report.get("observed_at_unix")) is not int
-                      or not isinstance(report.get("checks"), dict)):
-                  raise ValueError
-          except (ValueError, AttributeError):
-              raise SystemExit("Invalid production diagnostics envelope") from None
-          destination.write_text(json.dumps(report, sort_keys=True) + "\n")
-          PY
-      - name: Retain sanitized evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: cf-production-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/cf-production-snapshot.json
-          retention-days: 90
-          if-no-files-found: error
-      - name: Verify the exact deployed revision and operational checks
+      - name: Read the restricted operational verdict
         env:
           EXPECTED_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
         shell: python
         run: |
-          import datetime
           import json
           import os
-          from pathlib import Path
           import re
           import time
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlencode
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-          report = json.loads((Path(os.environ["RUNNER_TEMP"]) / "cf-production-snapshot.json").read_text())
-          sha = os.environ["EXPECTED_REVISION"]
-          if not re.fullmatch(r"[a-f0-9]{40}", sha):
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          opener = build_opener(NoRedirect)
+          expected = os.environ["EXPECTED_REVISION"]
+          if not re.fullmatch(r"[a-f0-9]{40}", expected):
               raise SystemExit("Invalid expected revision")
-          serving = report.get("deployment", {}).get("revision")
-          if not isinstance(serving, str) or not re.fullmatch(r"[a-f0-9]{40}", serving):
-              serving = "UNAVAILABLE"
-          observed = report["observed_at_unix"]
-          fresh = -30 <= time.time() - observed <= 300
+          signer = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&" + urlencode(
+              {"audience": "cftradex-production-diagnostics"})
+          endpoint = "https://admin-api.cftradex.com/admin-api/api/admin/ops/actions-production-snapshot"
+
+          def read_json(url, headers):
+              with opener.open(Request(url, headers=headers), timeout=12) as result:
+                  payload = result.read(16385)
+              if len(payload) > 16384:
+                  raise ValueError
+              data = json.loads(payload)
+              if not isinstance(data, dict):
+                  raise ValueError
+              return data
+
+          deadline = time.monotonic() + 350
+          report = None
+          while time.monotonic() < deadline:
+              try:
+                  identity = read_json(signer, {
+                      "Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"],
+                  })["value"]
+                  candidate = read_json(endpoint, {"X-CF-Ops-Identity": identity})
+                  observed = candidate.get("observed_at_unix")
+                  if (candidate.get("schema") == "cftradex.production-diagnostics/1"
+                          and candidate.get("revision") == expected and type(observed) is int
+                          and -30 <= time.time() - observed <= 390
+                          and (candidate.get("checks") or {}).get("stable_observation_window") == "PASS"):
+                      report = candidate
+                      break
+              except HTTPError as exc:
+                  if exc.code in (401, 403):
+                      raise SystemExit("Production diagnostics identity was refused") from None
+                  if exc.code not in (404, 429, 500, 502, 503, 504):
+                      raise SystemExit("Production diagnostics returned an unexpected response") from None
+              except (URLError, TimeoutError, ValueError, KeyError, TypeError):
+                  pass
+              time.sleep(15)
+          if report is None:
+              raise SystemExit("A fresh production observation for this revision is unavailable")
           checks = report["checks"]
           required = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
-                      "postgresql", "runtime_database", "stable_observation_window")
-          failed = [name for name in required if checks.get(name) != "PASS"]
-          if "protection_and_lineage" in checks and checks["protection_and_lineage"] != "PASS":
-              failed.append("protection_and_lineage")
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              summary.write("# CF TradeX production snapshot\n\n")
-              summary.write(f"- Expected revision `{sha}`\n- Serving revision `{serving}`\n")
-              if fresh:
-                  stamp = datetime.datetime.fromtimestamp(observed, datetime.timezone.utc).isoformat()
-                  summary.write(f"- VPS observation `{stamp}`\n")
-              summary.write("\n| Check | Result |\n| --- | --- |\n")
-              for name, result in sorted(checks.items()):
-                  if re.fullmatch(r"[a-z_]{1,60}", name) and result in {"PASS", "REVIEW", "UNAVAILABLE"}:
-                      summary.write(f"| {name} | {result} |\n")
-          if not fresh or serving != sha:
-              raise SystemExit("Production snapshot is stale or the requested revision is not serving")
-          if failed:
-              raise SystemExit("Required operational evidence needs review: " + ", ".join(failed))
-          if checks.get("market_data") != "PASS" or checks.get("reconciliation") != "PASS":
-              print("::warning::Market data or broker reconciliation requires review. See the sanitized snapshot.")
-          if checks.get("rollback_inputs") != "PASS":
-              print("::warning::Rollback inputs need review. A restore drill is separate from this observation.")
+                      "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage")
+          if any(checks.get(name) != "PASS" for name in required):
+              raise SystemExit("A required operational check needs administrator review")
+          if any(checks.get(name) != "PASS" for name in ("market_data", "reconciliation", "rollback_inputs", "resources")):
+              print("::warning::One or more operational observations need administrator review.")
+          print("The approved revision has fresh runtime and closed LIVE entry evidence.")

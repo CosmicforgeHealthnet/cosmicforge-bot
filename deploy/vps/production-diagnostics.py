@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only production snapshot. Only fixed labels, counts and revisions leave the VPS."""
 from collections import Counter
+from datetime import datetime, timezone
 import json
 import math
 import os
@@ -9,6 +10,8 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
+import tempfile
 import time
 
 PROJECT = "cosmicforge-trading"
@@ -22,6 +25,7 @@ SHA = re.compile(r"[0-9a-f]{40}")
 CONTAINER = re.compile(r"[0-9a-f]{64}")
 FAILURES = (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError)
 SCHEMA = "cftradex.production-diagnostics/1"
+MONITOR_ROOT = STATE / "production-monitor"
 VENUES = ("BINANCE", "BYBIT", "BINGX", "OANDA", "IBKR", "IBKR_TWS", "MT4", "MT5", "MT_BRIDGE", "OTHER")
 BROKER_COUNTS = ("connected", "missing_or_stale", "scope_mismatch", "authenticated_reads", "balance_reads",
                  "position_books", "open_positions", "ordinary_books", "ordinary_orders", "conditional_books",
@@ -472,5 +476,37 @@ def snapshot():
     return report
 
 
+def publish(report):
+    payload = (json.dumps(report, sort_keys=True, allow_nan=False) + "\n").encode()
+    if len(payload) > 96 * 1024:
+        raise ValueError("Oversized production snapshot")
+    day = datetime.fromtimestamp(report["observed_at_unix"], timezone.utc).date().isoformat()
+    history = MONITOR_ROOT / "history"
+    path = history / f"{day}.jsonl"
+    fd = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "ab") as stream:
+        stream.write(payload)
+    for older in history.iterdir():
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\.jsonl", older.name):
+            if time.time() - older.lstat().st_mtime > 90 * 86400:
+                older.unlink()
+
+    publication = MONITOR_ROOT / "publication"
+    fd, name = tempfile.mkstemp(prefix=".snapshot-", dir=publication)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            os.fchmod(stream.fileno(), 0o640)
+            stream.write(payload)
+        os.replace(name, publication / "latest.json")
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
 if __name__ == "__main__":
-    print(json.dumps(snapshot(), sort_keys=True, allow_nan=False))
+    if sys.argv[1:] != ["--publish"]:
+        sys.exit(2)
+    try:
+        publish(snapshot())
+    except FAILURES:
+        sys.exit("Production observation could not be published")
+    print("Sanitized production observation published")

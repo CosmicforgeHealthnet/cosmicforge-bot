@@ -486,7 +486,6 @@ jobs:
             "staging/deploy.sh", "staging/rollback.sh", "staging/restore.sh", "staging/lib.sh",
             "staging/release_gate.py", "staging/docker-compose.staging.yml",
             "vps/compose.yml", "vps/host-env.sh", "vps/release.sh", "vps/verify-ci.py",
-            "vps/production-diagnostics.py",
             "vps/bundle-supervisor.py", "vps/queue-release.sh", "vps/request-release.sh",
             "vps/sshd.conf", "vps/sudoers",
         )

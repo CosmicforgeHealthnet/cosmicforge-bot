@@ -6,7 +6,6 @@ import runpy
 import sqlite3
 import subprocess
 import time
-from types import SimpleNamespace
 
 import pytest
 
@@ -21,7 +20,6 @@ def load(name):
 
 
 diag = load("production-diagnostics")
-supervisor = load("bundle-supervisor")
 REVISION = "a" * 40
 
 
@@ -72,31 +70,6 @@ def test_snapshot_cannot_pass_without_effective_gate_and_matching_runtime_revisi
     assert "sensitive value" not in json.dumps(result)
 
 
-def test_collector_runs_only_inside_root_owned_active_bundle(tmp_path, monkeypatch):
-    target = tmp_path / "bundles" / ("b" * 64) / "vps"
-    target.mkdir(parents=True)
-    (tmp_path / "vps").mkdir()
-    script = target / "production-diagnostics.py"
-    script.touch()
-    active = tmp_path / "active"
-    active.symlink_to(target.parent.relative_to(tmp_path))
-    actual_lstat = Path.lstat
-    monkeypatch.setattr(Path, "lstat", lambda path: SimpleNamespace(st_uid=0) if path == active else actual_lstat(path))
-    monkeypatch.setattr(supervisor, "ROOT", tmp_path)
-    monkeypatch.setattr(supervisor.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(supervisor, "root_owned",
-                        lambda path, **kwargs: pytest.fail("unexpected symlink") if path.is_symlink() else None)
-    commands = []
-    monkeypatch.setattr(supervisor.subprocess, "run", lambda args, **kw: commands.append(args) or
-                        subprocess.CompletedProcess(args, 0))
-    assert supervisor.diagnostics() == 0
-    assert commands == [["/usr/bin/python3", "-I", str(script)]]
-    active.unlink()
-    active.symlink_to(target.parent)
-    assert supervisor.diagnostics() == 2
-    assert len(commands) == 1
-
-
 def test_read_only_projection_distinguishes_complete_books_from_missing_evidence(tmp_path, monkeypatch, capsys):
     dbfile = tmp_path / "diagnostics.sqlite"
     now = int(time.time() * 1000)
@@ -127,3 +100,65 @@ def test_read_only_projection_distinguishes_complete_books_from_missing_evidence
     assert data["broker_aggregates"]["BINANCE"]["conditional_books"] == 1
     assert data["broker_aggregates"]["BINANCE"]["conditional_orders"] == 0
     assert data["broker_aggregates"]["OANDA"] == {"connected": 1, "missing_or_stale": 1}
+
+
+def test_release_pins_both_monitor_programs_and_preserves_supervisor_boundary():
+    import hashlib
+
+    release = (DEPLOY / "release.sh").read_text()
+    supervisor = (DEPLOY / "bundle-supervisor.py").read_text()
+    for name in ("install-production-diagnostics.py", "production-diagnostics.py"):
+        assert hashlib.sha256((DEPLOY / name).read_bytes()).hexdigest() in release
+        assert name not in supervisor
+    assert release.index("\ninstall_production_monitoring\n") < release.index("\nrelease_diagnostic SAFE_PROFILE\n")
+    assert '"diagnostics"' not in (DEPLOY / "request-release.sh").read_text()
+
+
+def test_monitor_installer_restores_previous_program_when_systemd_fails(tmp_path, monkeypatch):
+    installer = load("install-production-diagnostics")
+    root, units = tmp_path / "monitor", tmp_path / "units"
+    units.mkdir()
+    source = tmp_path / "collector.py"
+    source.write_text("pass\n")
+    monkeypatch.setattr(installer, "ROOT", root)
+    monkeypatch.setattr(installer, "UNITS", units)
+    monkeypatch.setattr(installer.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(installer.os, "chown", lambda *args: None)
+    monkeypatch.setattr(installer, "trusted", lambda *args: None)
+    calls = []
+
+    def systemctl(*args, check=True):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0)
+    monkeypatch.setattr(installer, "systemctl", systemctl)
+    installer.install(source, REVISION)
+    expected_timer = (units / f"{installer.NAME}.timer").read_bytes()
+    assert (root / "producer.py").read_text() == "pass\n"
+    source.write_text("assert True\n")
+
+    def fail_reload(*args, check=True):
+        if args == ("daemon-reload",) and check:
+            raise subprocess.CalledProcessError(1, args)
+        return systemctl(*args, check=check)
+
+    monkeypatch.setattr(installer, "systemctl", fail_reload)
+    with pytest.raises(subprocess.CalledProcessError):
+        installer.install(source, "b" * 40)
+    assert (root / "producer.py").read_text() == "pass\n"
+    assert (units / f"{installer.NAME}.timer").read_bytes() == expected_timer
+    assert ("start", f"{installer.NAME}.timer") in calls
+
+
+def test_collector_writes_atomic_latest_and_retains_history(tmp_path, monkeypatch):
+    monkeypatch.setattr(diag, "MONITOR_ROOT", tmp_path)
+    (tmp_path / "publication").mkdir()
+    (tmp_path / "history").mkdir()
+    first = {"schema": diag.SCHEMA, "observed_at_unix": int(time.time()), "checks": {}}
+    diag.publish(first)
+    second = first | {"checks": {"live_entries_closed": "PASS"}}
+    diag.publish(second)
+    latest = tmp_path / "publication/latest.json"
+    assert json.loads(latest.read_text()) == second
+    assert latest.stat().st_mode & 0o777 == 0o640
+    history, = (tmp_path / "history").iterdir()
+    assert list(map(json.loads, history.read_text().splitlines())) == [first, second]
