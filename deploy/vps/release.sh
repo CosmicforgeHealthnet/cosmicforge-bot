@@ -28,6 +28,7 @@ reconcile_website_gateway() (
   git_read show "$revision:deploy/vps/reconcile-gateway.py" > "$helper"
   printf '%s  %s\n' '5de30a318d007c52e370c30b1d384bd03508eaf39a41833a78814f5ba8eff4ab' "$helper" | sha256sum --check --status
   "$PY" -I "$helper"
+  request_production_observation
 )
 
 # Install only the digest-pinned monitor files. The stable supervisor, sudo
@@ -113,7 +114,6 @@ if [ "$revision" = "$previous" ] && vps_accepted "$revision"; then
   strict_health_check "$revision"
   install_production_monitoring
   reconcile_website_gateway
-  request_production_observation
   echo "$revision is already serving"
   exit 0
 fi
@@ -218,4 +218,3 @@ release_diagnostic DEPLOY_PREFLIGHT
 write_state vps-last-requested-revision "$revision"
 bash "$VPS_LIB/staging/deploy.sh" "$revision"
 reconcile_website_gateway
-request_production_observation
