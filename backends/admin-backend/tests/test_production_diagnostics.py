@@ -50,6 +50,7 @@ def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monke
     assert result["checks"]["containers"] == "PASS"
     assert result["checks"]["runtime"] == "UNAVAILABLE"
     assert result["periodic_monitor_state"] == "EXECUTION_REFUSED"
+    assert result["periodic_monitor_exit_status"] == 203
     assert set(result["checks"]) == set(diag.CHECKS)
     assert "private" not in json.dumps(result) and "broker_aggregates" not in result and "periodic_sampler" not in result
     assert response.headers["cache-control"] == "private, no-store"

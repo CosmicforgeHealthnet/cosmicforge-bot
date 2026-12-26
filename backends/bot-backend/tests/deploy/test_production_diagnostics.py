@@ -200,6 +200,19 @@ def test_sampler_status_uses_current_boot_completion_and_fixed_result(monkeypatc
                                     "last_exit_status": 203, "last_completion_age_seconds": 10}
 
 
+@pytest.mark.parametrize("stage,status", [("wait_for_release_unlock", 30), ("snapshot", 31), ("publish", 32)])
+def test_periodic_sampler_reports_the_failed_stage(monkeypatch, stage, status):
+    monkeypatch.setattr(diag, "wait_for_release_unlock", lambda: None)
+    monkeypatch.setattr(diag, "snapshot", lambda **kwargs: {})
+    monkeypatch.setattr(diag, "publish", lambda _: None)
+
+    def fail(*args, **kwargs):
+        raise OSError("private exception detail")
+
+    monkeypatch.setattr(diag, stage, fail)
+    assert diag.main(["--publish"]) == status
+
+
 def test_installer_preserves_group_traversal_under_the_release_umask(tmp_path, monkeypatch):
     installer = load("install-production-diagnostics")
     existing = tmp_path / "existing-publication"

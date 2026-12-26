@@ -72,6 +72,7 @@ jobs:
 
           deadline = time.monotonic() + 450
           report = None
+          last_matching_observation = None
           reason = "Production observation was unavailable"
           while time.monotonic() < deadline:
               try:
@@ -86,13 +87,15 @@ jobs:
                       reason = "Production observation schema was invalid"
                   elif candidate.get("revision") != expected:
                       reason = "Production observation did not match the approved revision"
-                  elif not -30 <= time.time() - observed <= 390:
-                      reason = "Production observation was outside the freshness bound"
-                  elif checks.get("stable_observation_window") != "PASS":
-                      reason = "Production observation did not span a stable deployment window"
                   else:
-                      report = candidate
-                      break
+                      last_matching_observation = candidate
+                      if not -30 <= time.time() - observed <= 390:
+                          reason = "Production observation was outside the freshness bound"
+                      elif checks.get("stable_observation_window") != "PASS":
+                          reason = "Production observation did not span a stable deployment window"
+                      else:
+                          report = candidate
+                          break
               except HTTPError as exc:
                   if exc.code in (401, 403):
                       raise SystemExit("Production diagnostics identity was refused") from None
@@ -107,17 +110,22 @@ jobs:
               except (ValueError, KeyError, TypeError):
                   reason = "Production diagnostics response was invalid"
               time.sleep(15)
+
+          if (last_matching_observation is not None
+                  and last_matching_observation["checks"].get("periodic_monitor") != "PASS"):
+              state = last_matching_observation.get("periodic_monitor_state")
+              if state in ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "NO_COMPLETION", "STALE_COMPLETION"):
+                  exit_status = last_matching_observation.get("periodic_monitor_exit_status")
+                  detail = (f" (exit status {exit_status})" if type(exit_status) is int and 1 <= exit_status <= 255
+                            else "")
+                  print(f"::warning::Last recorded periodic monitor state is {state.lower().replace('_', ' ')}{detail}.")
+              else:
+                  print("::warning::Last recorded periodic monitor state is unavailable.")
           if report is None:
               raise SystemExit(reason)
           checks = report["checks"]
           required = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
                       "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage")
-          if checks.get("periodic_monitor") != "PASS":
-              state = report.get("periodic_monitor_state")
-              if state in ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "NO_COMPLETION", "STALE_COMPLETION"):
-                  print(f"::warning::Periodic monitor state is {state.lower().replace('_', ' ')}.")
-              else:
-                  print("::warning::Periodic monitor state is unavailable.")
           if any(checks.get(name) != "PASS" for name in required):
               raise SystemExit("A required operational check needs administrator review")
           if any(checks.get(name) != "PASS" for name in ("market_data", "reconciliation", "rollback_inputs", "resources")):
