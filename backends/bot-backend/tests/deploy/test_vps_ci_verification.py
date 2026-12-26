@@ -74,6 +74,10 @@ def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failu
                 assert body["gitSource"]["sha"] == sha
                 staged[project] = body["gitSource"]
                 return {"id": name}
+            if path == f"/v13/deployments/previous-{name}?withGitRepoInfo=true":
+                return {"id": f"previous-{name}", "projectId": project, "target": "production",
+                        "readyState": "READY", "gitSource": {"type": "github", "repoId": portals.REPO_ID,
+                                                               "sha": "d" * 40}}
             if path.startswith(f"/v13/deployments/{name}?"):
                 assert len(staged) == 3
                 ready.append(name)
@@ -330,6 +334,52 @@ def test_website_bootstrap_and_domain_guards(monkeypatch, fault):
     else:
         website.website_domains(website.website_project())
         assert created == [website.WEBSITE, website.APEX, "www." + website.APEX]
+
+
+@pytest.mark.parametrize("state", ["serving", "incorrect_sha", "missing", "preview", "changed_alias"])
+def test_portal_retry_verifies_existing_exact_production_deployments(monkeypatch, state):
+    spec = importlib.util.spec_from_file_location("publish_portals", MODULE.with_name("publish_portals.py"))
+    portals = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(portals)
+    sha, site = "a" * 40, "prj_site"
+    projects = {**portals.PORTALS, "website": (site, portals.APEX)}
+    targets = {domain: "dpl_" + portal for portal, (_, domain) in projects.items()}
+    baseline = targets | {"www." + portals.APEX: targets[portals.APEX]}
+    projects_by_deployment = {targets[domain]: project for project, domain in projects.values()}
+    if state == "missing":
+        baseline[portals.APEX] = None
+    snapshots = iter((baseline, baseline | ({portals.APEX: "moved"} if state == "changed_alias" else {})))
+    calls = []
+
+    def api(path, body=None):
+        if body is not None:
+            assert path == "/v13/deployments?forceNew=1"
+            raise RuntimeError("Fresh staging required")
+        deployment = path.removeprefix("/v13/deployments/").removesuffix("?withGitRepoInfo=true")
+        website = deployment == "dpl_website"
+        return {"id": deployment, "projectId": projects_by_deployment[deployment], "readyState": "READY",
+                "target": "preview" if website and state == "preview" else "production",
+                "gitSource": {"type": "github", "repoId": portals.REPO_ID,
+                              "sha": "b" * 40 if website and state == "incorrect_sha" else sha}}
+
+    monkeypatch.setattr(portals, "vercel", api)
+    monkeypatch.setattr(portals, "require_tip", lambda expected: calls.append(("main", expected)))
+    monkeypatch.setattr(portals, "check_gateway", lambda: None)
+    monkeypatch.setattr(portals, "check_website_gateway", lambda: None)
+    monkeypatch.setattr(portals, "require_staging", lambda *_: None)
+    monkeypatch.setattr(portals, "website_project", lambda: site)
+    monkeypatch.setattr(portals, "production_alias_targets", lambda _: next(snapshots))
+    monkeypatch.setattr(portals, "check_serving_portals", lambda: calls.append("serving"))
+    if state == "serving":
+        portals.publish(sha)
+        assert calls == [("main", sha), "serving", ("main", sha)]
+    elif state == "changed_alias":
+        with pytest.raises(RuntimeError, match="Production aliases changed"):
+            portals.publish(sha)
+    else:
+        with pytest.raises(RuntimeError, match="Fresh staging required"):
+            portals.publish(sha)
+        assert "serving" not in calls
 
 
 @pytest.mark.parametrize("fault", [None, "credentialed", "private", "wildcard", "no_plans"])
