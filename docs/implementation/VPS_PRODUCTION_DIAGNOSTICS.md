@@ -1,6 +1,6 @@
 # CF TradeX production diagnostics
 
-The existing supervised release installs a read-only host monitor. Its timer records sanitized observations every five minutes and after a host restart. GitHub Actions verifies the serving revision on demand, after successful main CI and every 15 minutes. A GitHub-hosted workflow authenticates through a short-lived GitHub OIDC identity scoped to this repository, workflow, branch, environment and event.
+The existing supervised release installs a read-only host monitor. Its timer records sanitized observations every five minutes and after a host restart. GitHub Actions verifies the serving revision on demand, after successful main CI and every 15 minutes. A GitHub-hosted workflow authenticates through a short-lived GitHub OIDC identity scoped to this repository, workflow, branch, environment and event. Subject verification uses the repository's configured immutable subject, which includes the numeric repository and owner IDs.
 
 The production repository is public. GitHub receives only the serving SHA, observation timestamp and allowed check statuses. The workflow retains no artifact and publishes only the overall verdict. Detailed sanitized observations stay on the VPS. An administrator with an active session can read the latest through the existing gateway at `/admin-api/api/admin/ops/production-snapshot`. The usual admin authentication and MFA enforcement apply. The workflow identity has access only to the separate status route.
 
