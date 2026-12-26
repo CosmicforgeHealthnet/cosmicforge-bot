@@ -51,3 +51,19 @@ def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monke
     assert set(result["checks"]) == set(diag.CHECKS)
     assert "private" not in json.dumps(result) and "broker_aggregates" not in result
     assert response.headers["cache-control"] == "private, no-store"
+
+
+def test_workflow_observation_error_exposes_only_fixed_states(monkeypatch, tmp_path):
+    report = tmp_path / "private-path.json"
+    monkeypatch.setattr(diag, "REPORT", report)
+    monkeypatch.setattr(diag, "settings", SimpleNamespace(production=True))
+    monkeypatch.setattr(diag, "verify_workflow", lambda token: token == "valid")
+    with pytest.raises(HTTPException) as missing:
+        diag.actions_snapshot(Response(), "valid")
+    assert missing.value.headers["X-CF-Observation-State"] == "MISSING"
+    assert missing.value.status_code == 503
+    report.write_text("private payload")
+    with pytest.raises(HTTPException) as invalid:
+        diag.actions_snapshot(Response(), "valid")
+    assert invalid.value.headers["X-CF-Observation-State"] == "INVALID"
+    assert invalid.value.detail == "Production diagnostics unavailable"

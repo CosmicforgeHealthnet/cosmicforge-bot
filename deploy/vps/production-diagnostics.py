@@ -502,10 +502,20 @@ def publish(report):
         Path(name).unlink(missing_ok=True)
 
 
+def wait_for_release_unlock(timeout=30):
+    """The signed release requests a sample while its supervisor still owns the lock."""
+    deadline = time.monotonic() + timeout
+    while os.path.lexists(STATE / "lock"):
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Release stability check timed out")
+        time.sleep(1)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] != ["--publish"]:
         sys.exit(2)
     try:
+        wait_for_release_unlock()
         publish(snapshot())
     except FAILURES:
         sys.exit("Production observation could not be published")

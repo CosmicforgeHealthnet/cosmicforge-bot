@@ -39,11 +39,17 @@ install_production_monitoring() (
   git_read show "$revision:deploy/vps/install-production-diagnostics.py" > "$monitor_stage/installer.py"
   git_read show "$revision:deploy/vps/production-diagnostics.py" > "$monitor_stage/collector.py"
   printf '%s  %s\n' \
-    '67299a312f64772d78ba985f5308593b299c1c961c16743384e8394da3e0b1d3' "$monitor_stage/installer.py" \
-    '684f05db12214d2eae339b6aee5ac9eb609e4da8e008d056e5d0f05ecbf32c45' "$monitor_stage/collector.py" |
+    '788752df3ffde84feae31a02258ebe633dce7993bca723744b5fffb74a456bb3' "$monitor_stage/installer.py" \
+    'e221e4d5c6fefbb6aaac36f9869081e7bbb6e8e1a97c8c9b59c98e839d9e7854' "$monitor_stage/collector.py" |
     sha256sum --check --status
   "$PY" -I "$monitor_stage/installer.py" "$monitor_stage/collector.py" "$revision"
 )
+
+request_production_observation() {
+  if ! /usr/bin/systemctl --no-block start cftradex-production-diagnostics.service; then
+    echo "Production monitor could not queue a release observation"
+  fi
+}
 
 release_diagnostic DEPLOYMENT_LOCK
 acquire_lock "build and deploy $revision"
@@ -107,6 +113,7 @@ if [ "$revision" = "$previous" ] && vps_accepted "$revision"; then
   strict_health_check "$revision"
   install_production_monitoring
   reconcile_website_gateway
+  request_production_observation
   echo "$revision is already serving"
   exit 0
 fi
@@ -211,3 +218,4 @@ release_diagnostic DEPLOY_PREFLIGHT
 write_state vps-last-requested-revision "$revision"
 bash "$VPS_LIB/staging/deploy.sh" "$revision"
 reconcile_website_gateway
+request_production_observation

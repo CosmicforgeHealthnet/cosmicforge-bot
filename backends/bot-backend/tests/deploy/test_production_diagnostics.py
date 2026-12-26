@@ -166,6 +166,16 @@ def test_collector_writes_atomic_latest_and_retains_history(tmp_path, monkeypatc
     assert list(map(json.loads, history.read_text().splitlines())) == [first, second]
 
 
+def test_release_observation_waits_for_the_supervisor_lock(tmp_path, monkeypatch):
+    monkeypatch.setattr(diag, "STATE", tmp_path)
+    lock = tmp_path / "lock"
+    lock.mkdir()
+    with pytest.raises(TimeoutError):
+        diag.wait_for_release_unlock(timeout=0)
+    monkeypatch.setattr(diag.time, "sleep", lambda seconds: lock.rmdir())
+    diag.wait_for_release_unlock()
+
+
 def test_installer_preserves_group_traversal_under_the_release_umask(tmp_path, monkeypatch):
     installer = load("install-production-diagnostics")
     existing = tmp_path / "existing-publication"
