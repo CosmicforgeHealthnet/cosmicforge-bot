@@ -210,6 +210,12 @@ def test_h_pause_resume_and_stop_are_persisted_and_a_stopped_bot_stays_stopped_a
 
 
 def test_a_demo_bot_can_be_resumed_without_a_paid_plan_even_when_billing_is_enforced(world, monkeypatch):
+    from shared_lib.core.policy import kyc_policy
+
+    def unexpected_identity_check(*_):
+        pytest.fail("Demo account resume should not evaluate the real-capital KYC policy")
+
+    monkeypatch.setattr(kyc_policy, "evaluate_kyc_gate", unexpected_identity_check)
     monkeypatch.setenv("BILLING_ENFORCED", "true")
     bot_id = deploy(world)["bot"]["id"]
     bot_routes.pause_bot_instance(bot_id, user=ALICE, service=world.service, _perm="bot:control")
@@ -222,6 +228,47 @@ def test_a_demo_bot_can_be_resumed_without_a_paid_plan_even_when_billing_is_enfo
     with pytest.raises(HTTPException) as denied:
         bot_routes.start_bot_instance(bot_id, user=ALICE, service=world.service, _perm="bot:control")
     assert denied.value.status_code == 403 and denied.value.detail["error_code"] == "LIVE_TRADING_NOT_IN_PLAN"
+
+
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("kyc_state,expected", [
+    ("REQUIRED_NOT_APPROVED", 403), ("UNAVAILABLE", 503), ("APPROVED", None),
+])
+def test_real_capital_resume_rechecks_current_identity_before_changing_state(world, monkeypatch, batch, kyc_state,
+                                                                            expected):
+    from app.api import auto_pilot
+    from app.core import plan_gate
+    from shared_lib.core.policy import kyc_policy
+
+    bot_id = deploy(world)["bot"]["id"]
+    bot_routes.pause_bot_instance(bot_id, user=ALICE, service=world.service, _perm="bot:control")
+    with world.db.connect() as conn:
+        conn.execute("UPDATE broker_accounts SET environment='live' WHERE id='acct'")
+    monkeypatch.setattr(plan_gate, "live_trading_allowed", lambda *_: True)
+
+    def evaluate(user_id, action):
+        assert user_id == ALICE["id"]
+        assert action == kyc_policy.KYCAction.START_LIVE_TRADING.value
+        return kyc_policy.KYCGateResult(kyc_policy.KYCGateStatus(kyc_state), expected is None,
+                                        "private test policy detail")
+
+    monkeypatch.setattr(kyc_policy, "evaluate_kyc_gate", evaluate)
+
+    def resume():
+        if batch:
+            return auto_pilot.resume_auto_pilot(user=ALICE, service=world.service)
+        return bot_routes.start_bot_instance(bot_id, user=ALICE, service=world.service, _perm="bot:control")
+
+    if expected is None:
+        resume()
+        assert world.service.get_bot_instance(bot_id).status == "active"
+    else:
+        with pytest.raises(HTTPException) as denied:
+            resume()
+        assert denied.value.status_code == expected
+        assert "private test policy detail" not in str(denied.value.detail)
+        assert world.service.get_bot_instance(bot_id).status == "paused"
+    world.client.place_order.assert_not_called()
 
 
 
