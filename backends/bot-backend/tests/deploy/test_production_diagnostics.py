@@ -162,7 +162,7 @@ def test_collector_writes_atomic_latest_and_retains_history(tmp_path, monkeypatc
     latest = tmp_path / "publication/latest.json"
     assert json.loads(latest.read_text()) == second
     assert latest.stat().st_mode & 0o777 == 0o640
-    history, = (tmp_path / "history").iterdir()
+    history, = (tmp_path / "history").glob("*.jsonl")
     assert list(map(json.loads, history.read_text().splitlines())) == [first, second]
 
 
@@ -174,6 +174,30 @@ def test_release_observation_waits_for_the_supervisor_lock(tmp_path, monkeypatch
         diag.wait_for_release_unlock(timeout=0)
     monkeypatch.setattr(diag.time, "sleep", lambda seconds: lock.rmdir())
     diag.wait_for_release_unlock()
+
+
+def test_locked_observation_requires_the_exact_accepted_supervised_release(monkeypatch):
+    monkeypatch.setattr(diag, "deployment", lambda: {"revision": REVISION, "accepted_revision": True})
+    monkeypatch.setattr(diag, "private_file", lambda *args: REVISION)
+    monkeypatch.setattr(diag, "containers", lambda: [])
+    monkeypatch.setattr(diag, "sampler_state", lambda: None)
+    monkeypatch.setattr(diag, "deployment_lock", lambda: (1, 2))
+    assert diag.snapshot()["checks"]["stable_observation_window"] == "REVIEW"
+    actual = diag.snapshot(supervised_revision=REVISION)
+    assert actual["source"] == "SUPERVISED_RELEASE"
+    assert actual["checks"]["stable_observation_window"] == "PASS"
+    assert diag.snapshot(supervised_revision="b" * 40)["checks"]["stable_observation_window"] == "REVIEW"
+    locks = iter(((1, 2), (1, 3)))
+    monkeypatch.setattr(diag, "deployment_lock", lambda: next(locks))
+    assert diag.snapshot(supervised_revision=REVISION)["checks"]["stable_observation_window"] == "REVIEW"
+
+
+def test_sampler_status_uses_current_boot_completion_and_fixed_result(monkeypatch):
+    monkeypatch.setattr(diag.time, "monotonic_ns", lambda: 25_000_000_000)
+    replies = iter(("active\n", "Result=exit-code\nExecMainStatus=203\nExecMainExitTimestampMonotonic=15000000\n"))
+    monkeypatch.setattr(diag, "command", lambda *args, **kwargs: next(replies))
+    assert diag.sampler_state() == {"state": "EXECUTION_REFUSED", "timer_active": True, "last_result": "exit-code",
+                                    "last_exit_status": 203, "last_completion_age_seconds": 10}
 
 
 def test_installer_preserves_group_traversal_under_the_release_umask(tmp_path, monkeypatch):

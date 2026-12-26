@@ -2,6 +2,7 @@
 """Read-only production snapshot. Only fixed labels, counts and revisions leave the VPS."""
 from collections import Counter
 from datetime import datetime, timezone
+import fcntl
 import json
 import math
 import os
@@ -26,6 +27,7 @@ CONTAINER = re.compile(r"[0-9a-f]{64}")
 FAILURES = (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError)
 SCHEMA = "cftradex.production-diagnostics/1"
 MONITOR_ROOT = STATE / "production-monitor"
+MONITOR_UNIT = "cftradex-production-diagnostics"
 VENUES = ("BINANCE", "BYBIT", "BINGX", "OANDA", "IBKR", "IBKR_TWS", "MT4", "MT5", "MT_BRIDGE", "OTHER")
 BROKER_COUNTS = ("connected", "missing_or_stale", "scope_mismatch", "authenticated_reads", "balance_reads",
                  "position_books", "open_positions", "ordinary_books", "ordinary_orders", "conditional_books",
@@ -366,10 +368,44 @@ def deployment():
     return report
 
 
-def snapshot():
+def deployment_lock():
+    try:
+        info = (STATE / "lock").lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        raise ValueError("Invalid deployment lock")
+    return info.st_dev, info.st_ino
+
+
+def sampler_state():
+    timer = command("/usr/bin/systemctl", "show", "--property=ActiveState", "--value",
+                    MONITOR_UNIT + ".timer", timeout=4).strip()
+    unit = command("/usr/bin/systemctl", "show", "--property=Result", "--property=ExecMainStatus",
+                   "--property=ExecMainExitTimestampMonotonic", MONITOR_UNIT + ".service", timeout=4)
+    values = dict(line.split("=", 1) for line in unit.splitlines() if "=" in line)
+    result = choice(values.get("Result"), {"success", "resources", "timeout", "exit-code", "signal",
+                    "core-dump", "start-limit-hit", "watchdog", "protocol"})
+    status = digits(int(values.get("ExecMainStatus", "0")))
+    exited = int(values.get("ExecMainExitTimestampMonotonic", "0"))
+    age = number((time.monotonic_ns() // 1000 - exited) / 1_000_000) if exited > 0 else None
+    if timer != "active":
+        state = "TIMER_INACTIVE"
+    elif result != "success":
+        state = "EXECUTION_REFUSED" if result == "exit-code" and status == 203 else "SERVICE_FAILED"
+    elif age is None:
+        state = "NO_COMPLETION"
+    else:
+        state = "RECENT_COMPLETION" if age <= 420 else "STALE_COMPLETION"
+    return {"state": state, "timer_active": timer == "active", "last_result": result,
+            "last_exit_status": status, "last_completion_age_seconds": age}
+
+
+def snapshot(supervised_revision=None):
     observed_at = round(time.time())
     flags = {}
-    report = {"schema": SCHEMA, "observed_at_unix": observed_at, "checks": flags}
+    report = {"schema": SCHEMA, "observed_at_unix": observed_at, "checks": flags,
+              "source": "SUPERVISED_RELEASE" if supervised_revision else "PERIODIC_SERVICE"}
 
     def observe(label, action):
         try:
@@ -383,7 +419,7 @@ def snapshot():
 
     deploy = observe("deployment", deployment) or {}
     report["deployment"] = deploy
-    start_lock = os.path.lexists(STATE / "lock")
+    start_lock = deployment_lock()
     inventory = observe("containers", containers)
     rows = inventory or []
     expected = deploy.get("revision")
@@ -405,6 +441,10 @@ def snapshot():
     report["runtime_logs"] = {name: observe("logs_" + name.replace("-", "_"), lambda cid=cid: log_counts(cid))
                               for cid, name, value in rows if value["running"]
                               and name in {"bot-trading", "ops-tick", "user-backend", "admin-backend", "healthcheck"}}
+    sampler = observe("periodic_monitor", sampler_state)
+    report["periodic_sampler"] = sampler
+    if sampler is not None:
+        check("periodic_monitor", sampler["state"] == "RECENT_COMPLETION")
 
     def sole_service(name):
         matches = [cid for cid, service, entry in rows if service == name and entry["running"]]
@@ -467,11 +507,16 @@ def snapshot():
 
     current = observe("stable_observation_window", lambda: revision(private_file(STATE / "current_tag", 200).strip()))
     final_inventory = observe("stable_observation_window", containers)
+    end_lock = deployment_lock()
+    stable_lock = start_lock == end_lock and (
+        (start_lock is None and supervised_revision is None)
+        or (start_lock is not None and supervised_revision is not None and expected == supervised_revision
+            and deploy.get("accepted_revision") is True)
+    )
     if "stable_observation_window" not in flags:
         check("stable_observation_window", bool(expected) and current == expected and inventory is not None
               and {(cid, state["running"]) for cid, _, state in rows} ==
-              {(cid, state["running"]) for cid, _, state in final_inventory}
-              and not start_lock and not os.path.lexists(STATE / "lock"))
+              {(cid, state["running"]) for cid, _, state in final_inventory} and stable_lock)
     report["collection_seconds"] = max(0, round(time.time()) - observed_at)
     return report
 
@@ -482,6 +527,13 @@ def publish(report):
         raise ValueError("Oversized production snapshot")
     day = datetime.fromtimestamp(report["observed_at_unix"], timezone.utc).date().isoformat()
     history = MONITOR_ROOT / "history"
+    lock_fd = os.open(history / ".write-lock", os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(lock_fd, "wb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        write_report(payload, day, history)
+
+
+def write_report(payload, day, history):
     path = history / f"{day}.jsonl"
     fd = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "ab") as stream:
@@ -512,11 +564,19 @@ def wait_for_release_unlock(timeout=30):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["--publish"]:
-        sys.exit(2)
     try:
-        wait_for_release_unlock()
-        publish(snapshot())
+        if sys.argv[1:] == ["--publish"]:
+            wait_for_release_unlock()
+            report = snapshot()
+        elif len(sys.argv) == 3 and sys.argv[1] == "--supervised-revision" and revision(sys.argv[2]):
+            if os.geteuid() != 0 or os.environ.get("DEPLOY_LOCK_HELD") != str(STATE / "lock"):
+                sys.exit(2)
+            report = snapshot(supervised_revision=sys.argv[2])
+            if report["checks"].get("stable_observation_window") != "PASS":
+                raise ValueError("Supervised release observation was not stable")
+        else:
+            sys.exit(2)
+        publish(report)
     except FAILURES:
         sys.exit("Production observation could not be published")
     print("Sanitized production observation published")
