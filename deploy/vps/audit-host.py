@@ -33,7 +33,8 @@ BUNDLE = (
     "containers/backend.Dockerfile staging/deploy.sh staging/rollback.sh staging/restore.sh "
     "staging/lib.sh staging/release_gate.py staging/docker-compose.staging.yml vps/compose.yml "
     "vps/host-env.sh vps/verify-ci.py vps/release.sh vps/request-release.sh vps/queue-release.sh "
-    "vps/sshd.conf vps/sudoers vps/nginx-common.inc vps/nginx-user.inc vps/nginx-admin.inc vps/nginx-zones.conf"
+    "vps/sshd.conf vps/sudoers vps/nginx-common.inc vps/nginx-user.inc vps/nginx-admin.inc vps/nginx-zones.conf "
+    "vps/production-diagnostics.py"
 ).split()
 EXPECTED = {"postgres": 1, "bot-trading": 1, "bot-api": 2, "user-backend": 1,
             "admin-backend": 1, "ops-tick": 1, "healthcheck": 1}
@@ -78,7 +79,9 @@ def restricted_sudo(output):
     if marker not in output:
         return False
     grants = output.split(marker, 1)[1].splitlines()[1:]
-    return [s.strip() for s in grants if s.strip()] == [f'(root) NOPASSWD: {ROOT}/vps/queue-release.sh ""']
+    expected = [f'(root) NOPASSWD: {ROOT}/vps/queue-release.sh ""',
+                f"(root) NOPASSWD: /usr/bin/python3 -I {ROOT}/vps/bundle-supervisor.py diagnostics"]
+    return sorted(s.strip() for s in grants if s.strip()) == sorted(expected)
 
 
 def matching_file(revision, name, path):
@@ -221,7 +224,7 @@ def audit(revision, run_id):
            not KEYS.parent.is_symlink() and not KEYS.parent.stat().st_mode & 0o022)
     record("forced_command", lambda: restricted_sshd(command(
         "sshd", "-T", "-C", "user=cfdeploy,host=localhost,addr=127.0.0.1")))
-    record("queue_only_sudo", lambda: restricted_sudo(command("sudo", "-n", "-l", "-U", "cfdeploy")))
+    record("restricted_sudo", lambda: restricted_sudo(command("sudo", "-n", "-l", "-U", "cfdeploy")))
     record("outbound_git", lambda: git("ls-remote", "--exit-code", f"git@github.com:{REPO}.git",
                                        "refs/heads/main").strip() == revision + "\trefs/heads/main")
     record("actions_reader", lambda: reader(revision, run_id))

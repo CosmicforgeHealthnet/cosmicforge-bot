@@ -1,2 +1,3 @@
 Defaults:cfdeploy env_reset, !setenv
 cfdeploy ALL=(root) NOPASSWD: /usr/local/lib/cosmicforge-trading/vps/queue-release.sh ""
+cfdeploy ALL=(root) NOPASSWD: /usr/bin/python3 -I /usr/local/lib/cosmicforge-trading/vps/bundle-supervisor.py diagnostics

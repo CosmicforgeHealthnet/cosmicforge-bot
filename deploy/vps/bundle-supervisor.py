@@ -6,6 +6,7 @@ A detached Ed25519 signature covers the exact bytes of the versioned bundle.
 The stable SSH/CI trust boundary cannot update itself.
 """
 import base64
+import fcntl
 import hashlib
 import json
 import os
@@ -28,6 +29,7 @@ DYNAMIC = (
     "staging/deploy.sh", "staging/rollback.sh", "staging/restore.sh", "staging/lib.sh",
     "staging/release_gate.py", "staging/docker-compose.staging.yml",
     "vps/compose.yml", "vps/host-env.sh", "vps/release.sh", "vps/verify-ci.py",
+    "vps/production-diagnostics.py",
 )
 # These files define the privilege boundary. Upgrading them requires an explicit
 # administrator operation, not a signature created by a repository workflow.
@@ -250,8 +252,39 @@ def deploy(revision, run_id, attempt):
         lock.rmdir()
 
 
+def diagnostics():
+    """Run only the collector installed by the accepted signed bundle."""
+    if os.geteuid() != 0:
+        return 2
+    try:
+        for path in (ROOT, ROOT / "vps", ROOT / "bundles"):
+            root_owned(path, directory=True)
+        guard = os.open(ROOT / "vps", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            pointer = ROOT / "active"
+            info = pointer.lstat()
+            target = Path(os.readlink(pointer))
+            if info.st_uid != 0 or not re.fullmatch(r"bundles/[0-9a-f]{64}", target.as_posix()):
+                return 2
+            bundle = ROOT / target
+            root_owned(bundle, directory=True)
+            root_owned(bundle / "vps", directory=True)
+            collector = bundle / "vps/production-diagnostics.py"
+            root_owned(collector)
+            return subprocess.run(["/usr/bin/python3", "-I", str(collector)],
+                                  stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  timeout=100, env=ENV).returncode
+        finally:
+            os.close(guard)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 2
+
+
 def main():
     args = sys.argv[1:]
+    if args == ["diagnostics"]:
+        return diagnostics()
     if len(args) == 2 and args[0] == "manifest":
         deploy_dir = Path(args[1]) / "deploy"
         sys.stdout.buffer.write(manifest({name: blob_from_checkout(deploy_dir / name) for name in FILES}))

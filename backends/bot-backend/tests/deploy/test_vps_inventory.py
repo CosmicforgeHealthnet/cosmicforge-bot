@@ -25,11 +25,15 @@ def test_reader_jobs_stay_aligned():
     assert audit.REQUIRED_JOBS == module("verify-ci.py").REQUIRED_JOBS
 
 
-def test_access_requires_one_restricted_grant_and_forced_command():
-    output = 'User cfdeploy may run the following commands on vps:\n    (root) NOPASSWD: /usr/local/lib/cosmicforge-trading/vps/queue-release.sh ""\n'
+def test_access_requires_exact_restricted_grants_and_forced_command():
+    output = ('User cfdeploy may run the following commands on vps:\n'
+              '    (root) NOPASSWD: /usr/local/lib/cosmicforge-trading/vps/queue-release.sh ""\n'
+              '    (root) NOPASSWD: /usr/bin/python3 -I '
+              '/usr/local/lib/cosmicforge-trading/vps/bundle-supervisor.py diagnostics\n')
     assert audit.restricted_sudo(output)
     assert not audit.restricted_sudo(output + "    (ALL) ALL\n")
     assert not audit.restricted_sudo(output.replace(' ""', ""))
+    assert not audit.restricted_sudo(output.replace(" diagnostics", " *"))
     config = Path(audit.__file__).with_name("sshd.conf").read_text()
     effective = "\n".join(line.strip().split()[0].lower() + " " + line.strip().split()[1]
                           for line in config.splitlines() if not line.startswith("Match "))
