@@ -39,7 +39,7 @@ install_production_monitoring() (
   git_read show "$revision:deploy/vps/install-production-diagnostics.py" > "$monitor_stage/installer.py"
   git_read show "$revision:deploy/vps/production-diagnostics.py" > "$monitor_stage/collector.py"
   printf '%s  %s\n' \
-    'baeb274abe8b7822668d03e0af9b8365410ce1f476718836491b0eb085958c4c' "$monitor_stage/installer.py" \
+    '7aa1bf14e85710ef7696edd983b06a85b75beca1e42f98cbde92fc71d25c4bae' "$monitor_stage/installer.py" \
     '684f05db12214d2eae339b6aee5ac9eb609e4da8e008d056e5d0f05ecbf32c45' "$monitor_stage/collector.py" |
     sha256sum --check --status
   "$PY" -I "$monitor_stage/installer.py" "$monitor_stage/collector.py" "$revision"

@@ -57,9 +57,13 @@ def trusted(path, kind, gid=None):
 
 def directory(path, mode, gid):
     if not os.path.lexists(path):
-        path.mkdir(mode=mode)
+        path.mkdir(mode=0o700)
         os.chown(path, 0, gid)
     trusted(path, stat.S_ISDIR, gid)
+    # The release runs with umask 077. Explicitly apply the validated
+    # directory's intended mode so the API's fixed group can traverse it.
+    if stat.S_IMODE(path.stat().st_mode) != mode:
+        path.chmod(mode)
 
 
 def systemctl(*args, check=True):
