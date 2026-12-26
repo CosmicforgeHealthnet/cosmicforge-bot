@@ -19,7 +19,7 @@ After=docker.service
 [Service]
 Type=oneshot
 User=root
-Group=10001
+Group=root
 UMask=0027
 Environment=LC_ALL=C
 ExecStart=/usr/bin/python3 -I /var/lib/cosmicforge-trading/deploy-state/production-monitor/producer.py --publish
@@ -97,7 +97,10 @@ def install(source, revision):
     trusted(ROOT.parent, stat.S_ISDIR, 0)
     trusted(UNITS, stat.S_ISDIR, 0)
     directory(ROOT, 0o700, 0)
-    directory(ROOT / "publication", 0o750, 10001)
+    # New snapshots inherit the API's mount group from the directory. The
+    # timer's service can run with the existing system root group even when
+    # the container's numeric group is absent from the host group database.
+    directory(ROOT / "publication", 0o2750, 10001)
     directory(ROOT / "history", 0o700, 10001)
     producer = source.read_bytes()
     if not 0 < len(producer) <= 128 * 1024:
