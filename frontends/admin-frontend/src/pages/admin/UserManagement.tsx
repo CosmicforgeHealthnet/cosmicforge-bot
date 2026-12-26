@@ -579,7 +579,7 @@ export default function UserManagement() {
 
             </div>
 
-            <Modal isOpen={pendingStatusChange !== null} onClose={() => setPendingStatusChange(null)} className="max-w-lg">
+            <Modal isOpen={pendingStatusChange !== null} label="Change customer status" className="max-w-lg">
                 <div className="border-b border-border px-6 py-4 text-lg font-semibold text-foreground">
                     {pendingStatusChange?.action === "activate" ? "Activate user?" : "Suspend user?"}
                 </div>
