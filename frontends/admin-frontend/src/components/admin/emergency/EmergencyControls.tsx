@@ -386,7 +386,7 @@ export function EmergencyControls() {
             )}
 
             {/* Kill switch dialog */}
-            <Modal isOpen={killTarget !== null} onClose={() => setKillTarget(null)} className="max-w-xl">
+            <Modal isOpen={killTarget !== null} label="Emergency kill switch" className="max-w-xl">
                 <div className="flex items-center justify-between border-b border-border px-6 py-4">
                     <div className="text-lg font-semibold text-foreground">
                         {killTarget ? "Enable kill switch" : "Disable kill switch"}
@@ -451,7 +451,7 @@ export function EmergencyControls() {
             </Modal>
 
             {/* Flatten dialog */}
-            <Modal isOpen={flattenOpen} onClose={() => setFlattenOpen(false)} className="max-w-xl">
+            <Modal isOpen={flattenOpen} label="Emergency position closure" className="max-w-xl">
                 <div className="flex items-center justify-between border-b border-border px-6 py-4">
                     <div className="text-lg font-semibold text-foreground">Flatten all positions</div>
                     <button

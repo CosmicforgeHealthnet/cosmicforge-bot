@@ -200,6 +200,30 @@ def test_sampler_status_uses_current_boot_completion_and_fixed_result(monkeypatc
                                     "last_exit_status": 203, "last_completion_age_seconds": 10}
 
 
+@pytest.mark.parametrize("message,state", [
+    ("python3: can't open file '/private/producer.py': [Errno 2] No such file or directory", "SCRIPT_PATH_MISSING"),
+    ("python3: can't open file '/private/producer.py': [Errno 13] Permission denied", "SCRIPT_PATH_UNREADABLE"),
+    ("Production observation invocation rejected", "INVOCATION_REFUSED"),
+    ("A different private error", "SERVICE_FAILED"),
+])
+def test_sampler_classifies_only_known_launch_failures_from_the_failed_invocation(monkeypatch, message, state):
+    invocation = "b" * 32
+
+    def command(*args, **kwargs):
+        if args[0].endswith("journalctl"):
+            assert args[-1] == "_SYSTEMD_INVOCATION_ID=" + invocation
+            assert "--lines=12" in args
+            return message
+        if args[-1].endswith(".timer"):
+            return "active\n"
+        return f"Result=exit-code\nExecMainStatus=2\nInvocationID={invocation}\n"
+
+    monkeypatch.setattr(diag, "command", command)
+    result = diag.sampler_state()
+    assert result["state"] == state
+    assert message not in str(result)
+
+
 @pytest.mark.parametrize("stage,status", [("wait_for_release_unlock", 30), ("snapshot", 31), ("publish", 32)])
 def test_periodic_sampler_reports_the_failed_stage(monkeypatch, stage, status):
     monkeypatch.setattr(diag, "wait_for_release_unlock", lambda: None)
@@ -229,3 +253,5 @@ def test_installer_preserves_group_traversal_under_the_release_umask(tmp_path, m
     assert stat.S_IMODE(existing.stat().st_mode) == 0o2750
     assert stat.S_IMODE(new.stat().st_mode) == 0o2750
     assert b"Group=root\n" in installer.SERVICE
+    assert b"LoadCredential=producer.py:" in installer.SERVICE
+    assert b"ExecStart=/usr/bin/python3 -I %d/producer.py --publish\n" in installer.SERVICE

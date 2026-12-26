@@ -13,7 +13,9 @@ The production repository is public. GitHub receives only the serving SHA, obser
 
 The timer's journal records collection success or failure without printing operational payloads. The release journal records the signed revision that installed the monitor. The producer saves timestamped observations for 90 days under the root-owned monitoring history. Root-only service logs and histories remain available through established operator access.
 
-The restricted workflow also reports the last recorded periodic-sampler exit code for the exact revision. An expired sample still fails the freshness gate. Exit 30 identifies the release-lock wait, 31 the collection step and 32 publication. Systemd reports its own setup failures separately through its standard exit codes.
+The system service loads the signed producer into its private systemd credential directory before starting the sandboxed process. The unit runs that read-only copy with its fixed arguments. The restricted workflow reports the last recorded periodic-sampler exit code for the exact revision. An expired sample still fails the freshness gate. Exit 30 identifies the release-lock wait, 31 the collection step and 32 publication. Startup status 2 is classified by fixed messages from the same systemd invocation when available. Journal text stays on the host. Systemd reports its own setup failures separately through its standard exit codes.
+
+For a completed main CI run, the workflow confirms that the latest VPS deployment job accepted the expected revision. This allows runtime verification to continue when a later portal publication step fails.
 
 ## Interpret the evidence
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, BellRing, DatabaseBackup, Radio, RefreshCw, Users } from "lucide-react";
 import { AdminLayout } from "@/components/admin/layout/AdminLayout";
 import {
@@ -77,13 +77,18 @@ export default function Operations() {
     const [incident, setIncident] = useState<IncidentForm>(EMPTY_INCIDENT);
     const [formError, setFormError] = useState<string | null>(null);
     const [updateText, setUpdateText] = useState<Record<string, { status: string; message: string }>>({});
+    const requestVersion = useRef(0);
 
     const load = useCallback(() => {
+        const version = ++requestVersion.current;
         Promise.all([getOverview(), listAlerts(), getOncall(), getBackupDrill(), listIncidents()])
             .then(([o, a, c, d, i]) => {
+                if (version !== requestVersion.current) return;
                 setOverview(o); setAlerts(sortAlerts(a)); setOncall(c); setDrill(d); setIncidents(i.incidents); setError(null);
             })
-            .catch((e) => setError(operationsError(e)));
+            .catch((e) => {
+                if (version === requestVersion.current) setError(operationsError(e));
+            });
     }, []);
     useEffect(() => { load(); }, [load]);
 
@@ -105,16 +110,19 @@ export default function Operations() {
 
     return (
         <AdminLayout>
-            <div className="p-6 space-y-6">
+            <div className="p-6 space-y-3">
                 <div className="flex items-center justify-between">
                     <h1 className="text-2xl font-bold flex items-center gap-2"><BellRing className="w-6 h-6" /> Operations</h1>
                     <button className={button} onClick={load}><RefreshCw className="w-4 h-4 inline" /> Refresh</button>
                 </div>
+                {error && <div role="alert" className="text-sm text-red-400">Operations data unavailable. Refresh to retry. <code>{error}</code></div>}
+                {!overview && !error && <p role="status" className="text-sm text-muted-foreground">Loading operations data…</p>}
+            </div>
+            <div className="space-y-6 px-6 pb-6" hidden={!overview || error !== null}>
                 <div className={`rounded-xl border p-4 font-semibold flex items-center gap-2 ${ownerLine(oncall) === OWNER_REQUIRED_TEXT
                     ? "border-red-500/40 bg-red-500/10 text-red-400" : "border-green-500/30 bg-green-500/10 text-green-500"}`}>
                     <AlertTriangle className="w-5 h-5" /> {ownerLine(oncall)}
                 </div>
-                {error && <div className="text-sm text-red-400">Unavailable: <code>{error}</code></div>}
                 {formError && <div className="text-sm text-red-400">{formError}</div>}
 
                 <section className={card}>
@@ -127,11 +135,13 @@ export default function Operations() {
                 <section className={card}>
                     <h2 className="font-bold text-lg">Open alerts ({alerts.length})</h2>
                     {alerts.length === 0 ? <div className="text-sm text-muted-foreground">No open or acknowledged alerts.</div> : (
-                        <table className="w-full text-left">
-                            <thead className="text-xs text-muted-foreground"><tr><th className="p-2">Severity</th><th className="p-2">Alert</th>
-                                <th className="p-2">State</th><th className="p-2">Seen</th><th className="p-2">Action</th></tr></thead>
-                            <tbody>{alerts.map((a) => <AlertRow key={a.alert_id} alert={a} onDone={(m) => { setFormError(m); load(); }} />)}</tbody>
-                        </table>
+                        <div className="overflow-x-auto" role="region" aria-label="Open alerts table" tabIndex={0}>
+                            <table className="w-full text-left">
+                                <thead className="text-xs text-muted-foreground"><tr><th className="p-2">Severity</th><th className="p-2">Alert</th>
+                                    <th className="p-2">State</th><th className="p-2">Seen</th><th className="p-2">Action</th></tr></thead>
+                                <tbody>{alerts.map((a) => <AlertRow key={a.alert_id} alert={a} onDone={(m) => { setFormError(m); load(); }} />)}</tbody>
+                            </table>
+                        </div>
                     )}
                 </section>
 
