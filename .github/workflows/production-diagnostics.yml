@@ -112,6 +112,12 @@ jobs:
           checks = report["checks"]
           required = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
                       "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage")
+          if checks.get("periodic_monitor") != "PASS":
+              state = report.get("periodic_monitor_state")
+              if state in ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "NO_COMPLETION", "STALE_COMPLETION"):
+                  print(f"::warning::Periodic monitor state is {state.lower().replace('_', ' ')}.")
+              else:
+                  print("::warning::Periodic monitor state is unavailable.")
           if any(checks.get(name) != "PASS" for name in required):
               raise SystemExit("A required operational check needs administrator review")
           if any(checks.get(name) != "PASS" for name in ("market_data", "reconciliation", "rollback_inputs", "resources")):

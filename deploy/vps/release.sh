@@ -41,12 +41,16 @@ install_production_monitoring() (
   git_read show "$revision:deploy/vps/production-diagnostics.py" > "$monitor_stage/collector.py"
   printf '%s  %s\n' \
     '788752df3ffde84feae31a02258ebe633dce7993bca723744b5fffb74a456bb3' "$monitor_stage/installer.py" \
-    'e221e4d5c6fefbb6aaac36f9869081e7bbb6e8e1a97c8c9b59c98e839d9e7854' "$monitor_stage/collector.py" |
+    'f7503ca84c7e9b731d17af671c322a413aac80a506cfcb27ce05b5dd046a9439' "$monitor_stage/collector.py" |
     sha256sum --check --status
   "$PY" -I "$monitor_stage/installer.py" "$monitor_stage/collector.py" "$revision"
 )
 
 request_production_observation() {
+  if ! /usr/bin/timeout --kill-after=5s 125s "$PY" -I \
+      "$STATE/production-monitor/producer.py" --supervised-revision "$revision"; then
+    echo "Production monitor could not publish the supervised release observation"
+  fi
   if ! /usr/bin/systemctl --no-block start cftradex-production-diagnostics.service; then
     echo "Production monitor could not queue a release observation"
   fi

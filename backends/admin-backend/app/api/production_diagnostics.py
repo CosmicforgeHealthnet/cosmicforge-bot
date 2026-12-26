@@ -28,7 +28,9 @@ HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosn
 KEY_REFRESH = Lock()
 CHECKS = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
           "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage",
-          "market_data", "reconciliation", "rollback_inputs", "resources")
+          "market_data", "reconciliation", "rollback_inputs", "resources", "periodic_monitor")
+SAMPLER_STATES = ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "NO_COMPLETION",
+                  "RECENT_COMPLETION", "STALE_COMPLETION")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -113,10 +115,13 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
     deployment = report.get("deployment") or {}
     serving = deployment.get("revision")
     checks = report.get("checks") or {}
+    sampler = report.get("periodic_sampler") or {}
+    sampler_state = sampler.get("state") if isinstance(sampler, dict) else None
     response.headers.update(HEADERS)
     # This GitHub repository is public. The workflow never receives account
     # aggregates, resource observations, raw logs or incident statistics.
     return {"schema": SCHEMA, "observed_at_unix": report["observed_at_unix"],
             "revision": serving if isinstance(serving, str) and re.fullmatch(r"[a-f0-9]{40}", serving) else None,
+            "periodic_monitor_state": sampler_state if sampler_state in SAMPLER_STATES else "UNAVAILABLE",
             "checks": {name: checks.get(name) if checks.get(name) in ("PASS", "REVIEW", "UNAVAILABLE")
                        else "UNAVAILABLE" for name in CHECKS}}
