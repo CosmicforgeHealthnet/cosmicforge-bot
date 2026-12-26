@@ -23,7 +23,9 @@ Group=root
 UMask=0027
 Environment=LC_ALL=C
 LoadCredential=producer.py:/var/lib/cosmicforge-trading/deploy-state/production-monitor/producer.py
-ExecStart=/usr/bin/python3 -I %d/producer.py --publish
+ExecStart=/usr/bin/python3 -I %d/producer.py --publish-systemd
+RuntimeDirectory=cftradex-production-diagnostics
+RuntimeDirectoryMode=0700
 TimeoutStartSec=150
 NoNewPrivileges=true
 CapabilityBoundingSet=
@@ -34,7 +36,10 @@ PrivateDevices=true
 ProtectKernelTunables=true
 ProtectControlGroups=true
 RestrictAddressFamilies=AF_UNIX
-ReadWritePaths=/var/lib/cosmicforge-trading/deploy-state/production-monitor/publication /var/lib/cosmicforge-trading/deploy-state/production-monitor/history
+BindReadOnlyPaths=/var/lib/cosmicforge-trading/deploy-state:/run/cftradex-production-diagnostics/state
+BindPaths=/var/lib/cosmicforge-trading/deploy-state/production-monitor/publication:/run/cftradex-production-diagnostics/publication
+BindPaths=/var/lib/cosmicforge-trading/deploy-state/production-monitor/history:/run/cftradex-production-diagnostics/history
+ReadWritePaths=/run/cftradex-production-diagnostics/publication /run/cftradex-production-diagnostics/history
 """
 TIMER = b"""[Unit]
 Description=Sample CF TradeX production every five minutes

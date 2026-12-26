@@ -53,7 +53,7 @@ def test_log_classification_does_not_export_text(monkeypatch):
 def test_snapshot_cannot_pass_without_effective_gate_and_matching_runtime_revision(monkeypatch):
     rows = [("a" * 64, service, {"running": True, "health": "healthy", "image_revision": REVISION})
             for service, count in diag.SERVICES.items() for _ in range(count)]
-    monkeypatch.setattr(diag, "deployment", lambda: {"revision": REVISION, "accepted_revision": True})
+    monkeypatch.setattr(diag, "deployment", lambda _: {"revision": REVISION, "accepted_revision": True})
     monkeypatch.setattr(diag, "private_file", lambda *args: REVISION)
     monkeypatch.setattr(diag, "containers", lambda: rows)
     monkeypatch.setattr(diag, "metrics", lambda *_: None)
@@ -151,14 +151,13 @@ def test_monitor_installer_restores_previous_program_when_systemd_fails(tmp_path
     assert ("start", f"{installer.NAME}.timer") in calls
 
 
-def test_collector_writes_atomic_latest_and_retains_history(tmp_path, monkeypatch):
-    monkeypatch.setattr(diag, "MONITOR_ROOT", tmp_path)
+def test_collector_writes_atomic_latest_and_retains_history(tmp_path):
     (tmp_path / "publication").mkdir()
     (tmp_path / "history").mkdir()
     first = {"schema": diag.SCHEMA, "observed_at_unix": int(time.time()), "checks": {}}
-    diag.publish(first)
+    diag.publish(first, output=tmp_path)
     second = first | {"checks": {"live_entries_closed": "PASS"}}
-    diag.publish(second)
+    diag.publish(second, output=tmp_path)
     latest = tmp_path / "publication/latest.json"
     assert json.loads(latest.read_text()) == second
     assert latest.stat().st_mode & 0o777 == 0o640
@@ -167,28 +166,28 @@ def test_collector_writes_atomic_latest_and_retains_history(tmp_path, monkeypatc
 
 
 def test_release_observation_waits_for_the_supervisor_lock(tmp_path, monkeypatch):
-    monkeypatch.setattr(diag, "STATE", tmp_path)
     lock = tmp_path / "lock"
     lock.mkdir()
+    monkeypatch.setattr(diag, "deployment_lock", lambda _: (1, 2) if lock.exists() else None)
     with pytest.raises(TimeoutError):
-        diag.wait_for_release_unlock(timeout=0)
+        diag.wait_for_release_unlock(state=tmp_path, timeout=0)
     monkeypatch.setattr(diag.time, "sleep", lambda seconds: lock.rmdir())
-    diag.wait_for_release_unlock()
+    diag.wait_for_release_unlock(state=tmp_path)
 
 
 def test_locked_observation_requires_the_exact_accepted_supervised_release(monkeypatch):
-    monkeypatch.setattr(diag, "deployment", lambda: {"revision": REVISION, "accepted_revision": True})
+    monkeypatch.setattr(diag, "deployment", lambda _: {"revision": REVISION, "accepted_revision": True})
     monkeypatch.setattr(diag, "private_file", lambda *args: REVISION)
     monkeypatch.setattr(diag, "containers", lambda: [])
     monkeypatch.setattr(diag, "sampler_state", lambda: None)
-    monkeypatch.setattr(diag, "deployment_lock", lambda: (1, 2))
+    monkeypatch.setattr(diag, "deployment_lock", lambda _: (1, 2))
     assert diag.snapshot()["checks"]["stable_observation_window"] == "REVIEW"
     actual = diag.snapshot(supervised_revision=REVISION)
     assert actual["source"] == "SUPERVISED_RELEASE"
     assert actual["checks"]["stable_observation_window"] == "PASS"
     assert diag.snapshot(supervised_revision="b" * 40)["checks"]["stable_observation_window"] == "REVIEW"
     locks = iter(((1, 2), (1, 3)))
-    monkeypatch.setattr(diag, "deployment_lock", lambda: next(locks))
+    monkeypatch.setattr(diag, "deployment_lock", lambda _: next(locks))
     assert diag.snapshot(supervised_revision=REVISION)["checks"]["stable_observation_window"] == "REVIEW"
 
 
@@ -226,15 +225,37 @@ def test_sampler_classifies_only_known_launch_failures_from_the_failed_invocatio
 
 @pytest.mark.parametrize("stage,status", [("wait_for_release_unlock", 30), ("snapshot", 31), ("publish", 32)])
 def test_periodic_sampler_reports_the_failed_stage(monkeypatch, stage, status):
-    monkeypatch.setattr(diag, "wait_for_release_unlock", lambda: None)
+    monkeypatch.setattr(diag, "wait_for_release_unlock", lambda **kwargs: None)
     monkeypatch.setattr(diag, "snapshot", lambda **kwargs: {})
-    monkeypatch.setattr(diag, "publish", lambda _: None)
+    monkeypatch.setattr(diag, "publish", lambda _, **kwargs: None)
 
     def fail(*args, **kwargs):
         raise OSError("private exception detail")
 
     monkeypatch.setattr(diag, stage, fail)
     assert diag.main(["--publish"]) == status
+
+
+def test_systemd_sampler_uses_only_its_fixed_state_and_output_mounts(monkeypatch):
+    report = {}
+    state_mount = diag.MONITOR_RUNTIME / "state"
+
+    def wait(*, state):
+        assert state == state_mount
+
+    def snapshot(*, state, supervised_revision):
+        assert state == state_mount
+        assert supervised_revision is None
+        return report
+
+    def publish(observation, *, output):
+        assert observation is report
+        assert output == diag.MONITOR_RUNTIME
+
+    monkeypatch.setattr(diag, "wait_for_release_unlock", wait)
+    monkeypatch.setattr(diag, "snapshot", snapshot)
+    monkeypatch.setattr(diag, "publish", publish)
+    assert diag.main(["--publish-systemd"]) == 0
 
 
 def test_installer_preserves_group_traversal_under_the_release_umask(tmp_path, monkeypatch):
@@ -254,4 +275,6 @@ def test_installer_preserves_group_traversal_under_the_release_umask(tmp_path, m
     assert stat.S_IMODE(new.stat().st_mode) == 0o2750
     assert b"Group=root\n" in installer.SERVICE
     assert b"LoadCredential=producer.py:" in installer.SERVICE
-    assert b"ExecStart=/usr/bin/python3 -I %d/producer.py --publish\n" in installer.SERVICE
+    assert b"ExecStart=/usr/bin/python3 -I %d/producer.py --publish-systemd\n" in installer.SERVICE
+    assert b"BindReadOnlyPaths=/var/lib/cosmicforge-trading/deploy-state:/run/cftradex-production-diagnostics/state\n" in installer.SERVICE
+    assert b"ReadWritePaths=/run/cftradex-production-diagnostics/publication /run/cftradex-production-diagnostics/history\n" in installer.SERVICE
