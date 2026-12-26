@@ -151,6 +151,48 @@ def test_invalid_tokens_are_rejected(env):
     assert _push_rows(env.db) == []
 
 
+def test_push_device_listing_and_removal_support_existing_rows(env):
+    assert env.client.get("/api/notifications/tokens").json() == {"devices": [], "total": 0}
+    _seed_push(env.db, ATTACKER, TOKEN_1)
+    _seed_push(env.db, VICTIM, TOKEN_2)
+
+    listed = env.client.get("/api/notifications/tokens")
+    assert listed.status_code == 200
+    assert listed.json()["total"] == 1
+    device, = listed.json()["devices"]
+    assert device["deviceId"] == TOKEN_1[:16]
+    assert device["deviceName"] == "Unknown Device"
+    assert TOKEN_1 not in listed.text
+    assert env.client.delete("/api/notifications/token/" + TOKEN_2[:16]).status_code == 404
+    assert env.client.delete("/api/notifications/token/" + device["deviceId"]).status_code == 200
+    assert _push_rows(env.db) == [(VICTIM, TOKEN_2, "active")]
+
+
+def test_push_device_metadata_survives_registration_refresh(env):
+    register = "/api/notifications/token"
+    named = env.client.post(register, json={"fcmToken": TOKEN_1, "deviceId": "browser-42", "deviceName": "Chrome"})
+    assert named.json()["deviceId"] == "browser-42"
+    refreshed = env.client.post(register, json={"fcmToken": TOKEN_1})
+    assert refreshed.json()["deviceId"] == "browser-42"
+    device, = env.client.get("/api/notifications/tokens").json()["devices"]
+    assert device["deviceName"] == "Chrome"
+    assert env.client.delete(f"{register}/browser-42").status_code == 200
+
+
+def test_invalid_push_token_is_disabled_after_provider_response(env, monkeypatch):
+    from shared_lib.notifications import push_notifications
+
+    _seed_push(env.db, ATTACKER, TOKEN_1)
+    _seed_push(env.db, VICTIM, TOKEN_2)
+    result = SimpleNamespace(success_count=0, failure_count=1,
+                             responses=[SimpleNamespace(success=False, error="unregistered")])
+    monkeypatch.setattr(push_notifications, "send_push_to_tokens", lambda **kwargs: result)
+    response = env.client.post("/api/notifications/test", json={"title": "Test", "body": "Test"})
+    assert response.status_code == 200
+    assert response.json()["failed_devices"] == 1
+    assert _push_rows(env.db) == [(ATTACKER, TOKEN_1, "invalid"), (VICTIM, TOKEN_2, "active")]
+
+
 def test_test_notification_cannot_target_another_user(env):
     _seed_push(env.db, VICTIM, TOKEN_1)
 
