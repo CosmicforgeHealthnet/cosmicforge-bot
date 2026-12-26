@@ -1,9 +1,11 @@
 """Contract tests for the root collector and its redaction boundary."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import runpy
 import sqlite3
+import stat
 import subprocess
 import time
 
@@ -162,3 +164,21 @@ def test_collector_writes_atomic_latest_and_retains_history(tmp_path, monkeypatc
     assert latest.stat().st_mode & 0o777 == 0o640
     history, = (tmp_path / "history").iterdir()
     assert list(map(json.loads, history.read_text().splitlines())) == [first, second]
+
+
+def test_installer_preserves_group_traversal_under_the_release_umask(tmp_path, monkeypatch):
+    installer = load("install-production-diagnostics")
+    existing = tmp_path / "existing-publication"
+    existing.mkdir(mode=0o700)
+    new = tmp_path / "new-publication"
+    monkeypatch.setattr(installer.os, "chown", lambda *_: None)
+    monkeypatch.setattr(installer, "trusted", lambda *_: None)
+    previous_umask = os.umask(0o077)
+    try:
+        installer.directory(existing, 0o2750, 10001)
+        installer.directory(new, 0o2750, 10001)
+    finally:
+        os.umask(previous_umask)
+    assert stat.S_IMODE(existing.stat().st_mode) == 0o2750
+    assert stat.S_IMODE(new.stat().st_mode) == 0o2750
+    assert b"Group=root\n" in installer.SERVICE
