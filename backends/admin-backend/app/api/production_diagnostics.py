@@ -17,6 +17,10 @@ router = APIRouter(prefix="/api/admin/ops")
 ISSUER = "https://token.actions.githubusercontent.com"
 AUDIENCE = "cftradex-production-diagnostics"
 REPOSITORY = "CosmicforgeHealthnet/cosmicforge-bot"
+REPOSITORY_ID = "1128569565"
+OWNER_ID = "210897347"
+OWNER, NAME = REPOSITORY.split("/")
+WORKFLOW_SUBJECT = f"repo:{OWNER}@{OWNER_ID}/{NAME}@{REPOSITORY_ID}:environment:vps-production"
 WORKFLOW_REF = REPOSITORY + "/.github/workflows/production-diagnostics.yml@refs/heads/main"
 REPORT = Path("/run/cf-production-diagnostics/latest.json")
 SCHEMA = "cftradex.production-diagnostics/1"
@@ -61,9 +65,9 @@ def verify_workflow(token: str) -> bool:
             return False
         claims = jwt.decode(token, key, algorithms=["RS256"], audience=AUDIENCE, issuer=ISSUER, leeway=20,
                             options={"require": ["iss", "aud", "exp", "iat", "nbf", "sub"]})
-        return (claims.get("sub") == f"repo:{REPOSITORY}:environment:vps-production"
-                and claims.get("repository_id") == "1128569565"
-                and claims.get("repository_owner_id") == "210897347"
+        return (claims.get("sub") == WORKFLOW_SUBJECT
+                and claims.get("repository_id") == REPOSITORY_ID
+                and claims.get("repository_owner_id") == OWNER_ID
                 and claims.get("workflow_ref") == WORKFLOW_REF
                 and claims.get("ref") == "refs/heads/main"
                 and claims.get("runner_environment") == "github-hosted"

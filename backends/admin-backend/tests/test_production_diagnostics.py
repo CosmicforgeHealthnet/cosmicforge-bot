@@ -16,7 +16,8 @@ def test_actions_identity_is_bound_to_the_exact_repository_and_workflow(monkeypa
     monkeypatch.setattr(diag, "issuer_keys", lambda _: {"fixture": private.public_key()})
     now = int(time.time())
     claims = {"iss": diag.ISSUER, "aud": diag.AUDIENCE, "iat": now, "nbf": now, "exp": now + 300,
-              "sub": f"repo:{diag.REPOSITORY}:environment:vps-production", "repository_id": "1128569565",
+              "sub": "repo:CosmicforgeHealthnet@210897347/cosmicforge-bot@1128569565:environment:vps-production",
+              "repository_id": "1128569565",
               "repository_owner_id": "210897347", "workflow_ref": diag.WORKFLOW_REF, "ref": "refs/heads/main",
               "runner_environment": "github-hosted", "event_name": "workflow_run"}
 
@@ -26,6 +27,7 @@ def test_actions_identity_is_bound_to_the_exact_repository_and_workflow(monkeypa
     assert diag.verify_workflow(token())
     for changed in ({"repository_id": "111"}, {"repository_owner_id": "111"}, {"event_name": "pull_request"},
                     {"ref": "refs/heads/another"}, {"workflow_ref": "another-workflow"}, {"sub": "no-environment"},
+                    {"sub": "repo:CosmicforgeHealthnet/cosmicforge-bot:environment:vps-production"},
                     {"aud": "another-service"}, {"runner_environment": "self-hosted"}, {"exp": now + 7200}):
         assert not diag.verify_workflow(token(**changed))
 
