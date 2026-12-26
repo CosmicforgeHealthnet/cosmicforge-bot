@@ -68,7 +68,7 @@ services:
     group_add: ["10001"]
     volumes:
       - type: bind
-        source: /var/lib/cosmicforge-trading/deploy-state/production-monitor/publication
+        source: ${VPS_DIAGNOSTICS_MOUNT:-/var/lib/cosmicforge-trading/deploy-state/production-monitor/publication}
         target: /run/cf-production-diagnostics
         read_only: true
         bind: {create_host_path: false}

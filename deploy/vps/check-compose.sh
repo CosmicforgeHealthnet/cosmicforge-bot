@@ -4,6 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../staging"
 export STAGING_ENV_FILE="$PWD/staging.env" POSTGRES_PASSWORD_FILE="$PWD/secrets/postgres_password"
 export VPS_GATEWAY_BRIDGE_IP=172.17.0.1 COMPOSE_PROFILES=
+VPS_DIAGNOSTICS_MOUNT="$(mktemp -d "$PWD/.diagnostics-check.XXXXXXXX")"
+trap 'rmdir -- "$VPS_DIAGNOSTICS_MOUNT"' EXIT
+export VPS_DIAGNOSTICS_MOUNT
 compose=(docker compose -f docker-compose.staging.yml -f ../vps/compose.yml --env-file /dev/null)
 "${compose[@]}" config --format json |
   python3 -c '
@@ -41,6 +44,11 @@ assert not user["AUTH_COOKIE_DOMAIN"]
 assert user["CORS_ALLOWED_ORIGINS"] == "https://app.cftradex.com,https://admin.cftradex.com"
 assert user["PUBLIC_WEBSITE_ORIGIN"] == "https://cftradex.com"
 assert services["admin-backend"]["environment"]["ADMIN_CORS_ORIGINS"] == "https://admin.cftradex.com"
+report_mounts = [(service, mount) for service, spec in services.items() for mount in spec.get("volumes", [])
+                 if mount["target"] == "/run/cf-production-diagnostics"]
+[(service, mount)] = report_mounts
+assert service == "admin-backend" and mount["type"] == "bind" and mount["read_only"] is True
+assert not mount.get("bind", {}).get("create_host_path", False)
 probe = services["healthcheck"]["healthcheck"]
 assert not probe.get("disable") and "http://bot-trading:8000" in probe["test"][1]
 assert set(config["volumes"]) == {"pg-data", "runtime-state", "golive-anchor"}
