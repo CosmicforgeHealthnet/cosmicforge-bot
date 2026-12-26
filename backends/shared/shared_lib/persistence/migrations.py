@@ -127,6 +127,9 @@ def migrate(db_path: str | DB = None):
     ensure_tradingview_schema(db)
     ensure_signals_schema(db)
     ensure_fill_provenance_column(db)
+    with db.atomic_write() as conn:
+        _add_column_if_missing(conn, "notification_endpoints", "device_id", "TEXT")
+        _add_column_if_missing(conn, "notification_endpoints", "device_name", "TEXT")
     with db.connect() as conn:
         # 1) Ensure table exists (pure SQL only)
         conn.execute(

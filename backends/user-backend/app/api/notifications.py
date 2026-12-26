@@ -12,7 +12,6 @@ from app.api.auth import get_current_active_user
 from shared_lib.persistence.db import DB, utc_now_iso
 import os
 import requests
-import json
 
 router = APIRouter()
 db = DB()
@@ -357,8 +356,8 @@ class TestNotificationRequest(BaseModel):
 
 def _register_fcm_token_for_user(user_id: str, req: FCMTokenRequest) -> dict:
     fcm_token = req.fcmToken
-    device_id = req.deviceId or fcm_token[:16]  # Use token prefix as device ID if not provided
-    
+    device_id = req.deviceId or None
+    device_name = req.deviceName or None
     now = utc_now_iso()
     
     with db.connect() as conn:
@@ -379,27 +378,28 @@ def _register_fcm_token_for_user(user_id: str, req: FCMTokenRequest) -> dict:
         # Note: Schema uses composite PRIMARY KEY (user_id, channel), not id
         existing = conn.execute(
             """
-            SELECT recipient FROM notification_endpoints 
+            SELECT device_id FROM notification_endpoints
             WHERE user_id = ? AND channel = 'push' AND recipient = ?
             """,
             (user_id, fcm_token)
         ).fetchone()
         
         if existing:
-            # Update existing token - just mark as active and verified
+            device_id = device_id or existing["device_id"]
             conn.execute(
                 """
                 UPDATE notification_endpoints
-                SET status = 'active', verified_at = ?
+                SET status = 'active', verified_at = ?, last_error = NULL,
+                    device_id = ?, device_name = COALESCE(?, device_name)
                 WHERE user_id = ? AND channel = 'push' AND recipient = ?
                 """,
-                (now, user_id, fcm_token)
+                (now, device_id, device_name, user_id, fcm_token)
             )
             return {
                 "status": "updated",
                 "message": "FCM token updated successfully",
                 "userId": user_id,
-                "deviceId": device_id
+                "deviceId": device_id or fcm_token[:16]
             }
         else:
             # Insert new token, replacing only the CALLER'S OWN previous push
@@ -410,18 +410,18 @@ def _register_fcm_token_for_user(user_id: str, req: FCMTokenRequest) -> dict:
             )
             conn.execute(
                 """
-                INSERT INTO notification_endpoints 
-                (user_id, channel, recipient, status, verified_at, created_at)
-                VALUES (?, 'push', ?, 'active', ?, ?)
+                INSERT INTO notification_endpoints
+                (user_id, channel, recipient, status, verified_at, created_at, device_id, device_name)
+                VALUES (?, 'push', ?, 'active', ?, ?, ?, ?)
                 """,
-                (user_id, fcm_token, now, now)
+                (user_id, fcm_token, now, now, device_id, device_name)
             )
             
             return {
                 "status": "registered",
                 "message": "FCM token registered successfully",
                 "userId": user_id,
-                "deviceId": device_id
+                "deviceId": device_id or fcm_token[:16]
             }
 
 
@@ -519,13 +519,10 @@ def remove_fcm_token(
         result = conn.execute(
             """
             DELETE FROM notification_endpoints
-            WHERE user_id = ? AND channel = 'push' 
-            AND (
-                recipient LIKE ? OR 
-                json_extract(metadata_json, '$.deviceId') = ?
-            )
+            WHERE user_id = ? AND channel = 'push'
+                AND COALESCE(device_id, substr(recipient, 1, 16)) = ?
             """,
-            (user_id, f"{device_id}%", device_id)
+            (user_id, device_id)
         )
         
         if result.rowcount == 0:
@@ -544,10 +541,10 @@ def get_user_tokens(user: dict = Depends(get_current_active_user)):
             """
             SELECT 
                 recipient as token,
-                metadata_json,
+                device_id,
+                device_name,
                 status,
-                created_at,
-                verified_at
+                created_at
             FROM notification_endpoints
             WHERE user_id = ? AND channel = 'push'
             ORDER BY created_at DESC
@@ -557,10 +554,9 @@ def get_user_tokens(user: dict = Depends(get_current_active_user)):
     
     devices = []
     for row in tokens:
-        metadata = json.loads(row["metadata_json"] or "{}")
         devices.append({
-            "deviceId": metadata.get("deviceId", row["token"][:16]),
-            "deviceName": metadata.get("deviceName", "Unknown Device"),
+            "deviceId": row["device_id"] or row["token"][:16],
+            "deviceName": row["device_name"] or "Unknown Device",
             "token": row["token"][:20] + "...",  # Truncate for security
             "status": row["status"],
             "registeredAt": row["created_at"]
@@ -588,10 +584,10 @@ def _cleanup_invalid_tokens(user_id: str, responses: list, tokens: list):
             conn.execute(
                 f"""
                 UPDATE notification_endpoints
-                SET status = 'invalid', updated_at = ?
+                SET status = 'invalid', last_error = 'FCM_TOKEN_INVALID'
                 WHERE user_id = ? AND channel = 'push' AND recipient IN ({placeholders})
                 """,
-                [utc_now_iso(), user_id] + invalid_tokens
+                [user_id, *invalid_tokens]
             )
         
         import logging
