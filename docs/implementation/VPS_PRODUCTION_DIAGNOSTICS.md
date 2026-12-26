@@ -13,6 +13,8 @@ The production repository is public. GitHub receives only the serving SHA, obser
 
 The timer's journal records collection success or failure without printing operational payloads. The release journal records the signed revision that installed the monitor. The producer saves timestamped observations for 90 days under the root-owned monitoring history. Root-only service logs and histories remain available through established operator access.
 
+The restricted workflow also reports the last recorded periodic-sampler exit code for the exact revision. An expired sample still fails the freshness gate. Exit 30 identifies the release-lock wait, 31 the collection step and 32 publication. Systemd reports its own setup failures separately through its standard exit codes.
+
 ## Interpret the evidence
 
 - The container list reports health, revision, restarts and current resource samples. Runtime evidence includes scheduler progress, lease age, market-data freshness, effective DEMO and LIVE switches, and the transport policy for risk reduction. Permission on a particular position additionally depends on its account and venue.

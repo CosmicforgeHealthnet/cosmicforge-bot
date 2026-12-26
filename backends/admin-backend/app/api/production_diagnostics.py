@@ -117,11 +117,13 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
     checks = report.get("checks") or {}
     sampler = report.get("periodic_sampler") or {}
     sampler_state = sampler.get("state") if isinstance(sampler, dict) else None
+    exit_status = sampler.get("last_exit_status") if isinstance(sampler, dict) else None
     response.headers.update(HEADERS)
     # This GitHub repository is public. The workflow never receives account
     # aggregates, resource observations, raw logs or incident statistics.
     return {"schema": SCHEMA, "observed_at_unix": report["observed_at_unix"],
             "revision": serving if isinstance(serving, str) and re.fullmatch(r"[a-f0-9]{40}", serving) else None,
             "periodic_monitor_state": sampler_state if sampler_state in SAMPLER_STATES else "UNAVAILABLE",
+            "periodic_monitor_exit_status": exit_status if type(exit_status) is int and 0 <= exit_status <= 255 else None,
             "checks": {name: checks.get(name) if checks.get(name) in ("PASS", "REVIEW", "UNAVAILABLE")
                        else "UNAVAILABLE" for name in CHECKS}}

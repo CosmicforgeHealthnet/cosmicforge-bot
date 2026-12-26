@@ -563,20 +563,35 @@ def wait_for_release_unlock(timeout=30):
         time.sleep(1)
 
 
-if __name__ == "__main__":
-    try:
-        if sys.argv[1:] == ["--publish"]:
+def main(argv):
+    requested_revision = None
+    if argv == ["--publish"]:
+        try:
             wait_for_release_unlock()
-            report = snapshot()
-        elif len(sys.argv) == 3 and sys.argv[1] == "--supervised-revision" and revision(sys.argv[2]):
-            if os.geteuid() != 0 or os.environ.get("DEPLOY_LOCK_HELD") != str(STATE / "lock"):
-                sys.exit(2)
-            report = snapshot(supervised_revision=sys.argv[2])
-            if report["checks"].get("stable_observation_window") != "PASS":
-                raise ValueError("Supervised release observation was not stable")
-        else:
-            sys.exit(2)
+        except FAILURES:
+            print("Production observation could not wait for the release lock", file=sys.stderr)
+            return 30
+    elif len(argv) == 2 and argv[0] == "--supervised-revision" and revision(argv[1]):
+        if os.geteuid() != 0 or os.environ.get("DEPLOY_LOCK_HELD") != str(STATE / "lock"):
+            return 2
+        requested_revision = argv[1]
+    else:
+        return 2
+    try:
+        report = snapshot(supervised_revision=requested_revision)
+        if requested_revision and report["checks"].get("stable_observation_window") != "PASS":
+            raise ValueError("Supervised release observation was not stable")
+    except FAILURES:
+        print("Production observation could not be collected", file=sys.stderr)
+        return 31
+    try:
         publish(report)
     except FAILURES:
-        sys.exit("Production observation could not be published")
+        print("Production observation could not be published", file=sys.stderr)
+        return 32
     print("Sanitized production observation published")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
