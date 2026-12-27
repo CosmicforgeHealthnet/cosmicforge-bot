@@ -85,6 +85,8 @@ _add("CATI_NOT_ELIGIBLE", WAITING, "The current decision is not eligible for ent
 # ── account / authorisation ──────────────────────────────────────────────────
 _add("AUTO_TRADING_DISABLED", BLOCKED, "No running bot is authorised on this account.", "Deploy a bot, or resume the paused bot.")
 _add("USER_AUTHORIZATION_REQUIRED", BLOCKED, "Your authorisation to trade this account is missing.", "Resume the bot to authorise trading on this account.")
+_add("ACCOUNT_AUTHORIZATION_UNAVAILABLE", ATTENTION, "The engine could not verify trading authorisation for this account.",
+     "Ask the operator to review the account and retry.")
 _add("ACCOUNT_EXECUTION_OWNER_AMBIGUOUS", BLOCKED, "More than one bot claims this exchange account.", "Keep one bot per exchange account; stop the others.")
 _add("BROKER_ACCOUNT_OWNERSHIP_MISMATCH", CRITICAL, "The bot and the exchange account belong to different users.", "Contact support; the bot does not trade.")
 _add("ACCOUNT_OWNER_MAPPING_REQUIRED", BLOCKED, "The exchange account is not linked to a bot.", "Deploy a bot on this account.")

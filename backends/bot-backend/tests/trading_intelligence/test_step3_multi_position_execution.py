@@ -377,8 +377,8 @@ def test_production_settings_accept_only_the_real_gates_and_never_the_fake_venue
     # the flag refuses the entry; the uncertified pretend adapter refuses the whole batch and recovery before that
     assert real.execute(batch, brake_state=E.NO_BRAKE).reasons[0].startswith("ADAPTER_NOT_CERTIFIED")
     assert real.recover().status == X.BATCH_REFUSED
-    assert real._increase_refusal() == "DEMO_ORDER_SUBMISSION_DISABLED"
-    assert world.boundary()._increase_refusal() == X.GOVERNANCE_AUTHORITY_NOT_AUTHORITATIVE     # a substitute authority neither
+    assert real._increase_refusal(batch) == "DEMO_ORDER_SUBMISSION_DISABLED"
+    assert world.boundary()._increase_refusal(batch) == X.GOVERNANCE_AUTHORITY_NOT_AUTHORITATIVE
     untouched(world)
 
 

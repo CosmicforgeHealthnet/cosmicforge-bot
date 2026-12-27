@@ -86,6 +86,25 @@ def test_consent_is_recorded_by_the_server_only_for_an_acknowledged_deploy(world
     assert consent["acknowledged_at"] == stored.risk_acknowledged_at and stored.risk_acknowledged_at[:4] >= "2026"
 
 
+def test_demo_execution_requires_current_owned_bot_consent(world):
+    from shared_lib.broker.auto_trading import account_entry_refusal, set_authorization
+
+    bot_id = deploy(world)["bot"]["id"]
+    with world.db.connect() as conn:
+        assert account_entry_refusal(conn, "alice", "acct", "DEMO", bot_id) is None
+        assert account_entry_refusal(conn, "other", "acct", "DEMO", bot_id) == "BROKER_ACCOUNT_OWNERSHIP_MISMATCH"
+        assert account_entry_refusal(conn, "alice", "acct", "LIVE", bot_id) == "BROKER_ENVIRONMENT_MISMATCH"
+        assert account_entry_refusal(conn, "alice", "acct", "DEMO", "old-bot") == "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS"
+        conn.execute("DELETE FROM deployment_consents WHERE bot_instance_id=?", (bot_id,))
+        assert account_entry_refusal(conn, "alice", "acct", "DEMO", bot_id) == "USER_AUTHORIZATION_REQUIRED"
+        set_authorization(conn, account_id="acct", user_id="alice", bot_instance_id=bot_id, enabled=True, now="test")
+        assert account_entry_refusal(conn, "alice", "acct", "DEMO", bot_id) is None
+        set_authorization(conn, account_id="acct", user_id="alice", bot_instance_id=bot_id, enabled=False, now="test")
+        assert account_entry_refusal(conn, "alice", "acct", "DEMO", bot_id) == "AUTO_TRADING_DISABLED"
+        conn.execute("UPDATE broker_accounts SET status='disconnected' WHERE id='acct'")
+        assert account_entry_refusal(conn, "alice", "acct", "DEMO", bot_id) == "BROKER_ACCOUNT_NOT_CONNECTED"
+
+
 def test_no_credential_reaches_any_portal_response(world):
     with world.db.connect() as c:
         columns = {r[1] for r in c.execute("PRAGMA table_info(broker_credentials)")}

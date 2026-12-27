@@ -37,6 +37,15 @@ def setup(world, monkeypatch):
     return runtime, account, stage
 
 
+def connected_account(world, monkeypatch, environment):
+    _, account, _ = setup(world, monkeypatch)
+    with world.db.connect() as conn:
+        conn.execute("INSERT INTO broker_accounts (id,user_id,broker_id,market_type,environment,status,created_at,updated_at) "
+                     "VALUES(?,?,?,'crypto',?,'connected',1,1)",
+                     (account["id"], account["user_id"], account["broker_id"], environment))
+    return account
+
+
 def test_broker_handoff_executes_multiple_positions_and_restart_reuses_decision(world, monkeypatch):
     runtime, account, stage = setup(world, monkeypatch)
     maintenance = Mock()
@@ -65,6 +74,59 @@ def test_current_real_registry_cannot_reach_broker_decision_or_boundary(world):
     assert runtime.process(account, None) is None
     factory.assert_not_called()
     assert world.fake.mutations == world.fake.reads == []
+
+
+def test_production_portfolio_refuses_unconsented_entries_and_still_closes(world, monkeypatch):
+    from app.core.config import settings
+    from app.exchange.platform_adapter import certification
+
+    class TestAdapter(E.Controlled):
+        adapter_version = "portfolio-consent-test"
+
+    connected_account(world, monkeypatch, "demo")
+    assert world.run(E.entry(E.BTC)).outcomes[0].state == X.FILLED
+    batch = world.decide(E.exit_(E.BTC), E.entry(E.ETH))
+    monkeypatch.setattr(type(settings), "production", property(lambda self: True))
+    monkeypatch.setattr(settings, "DEMO_ORDER_SUBMISSION_ENABLED", True)
+    monkeypatch.setattr(settings, "BROKER_MUTATIONS_DISABLED", False)
+    monkeypatch.setattr(certification, "adapter_certified", lambda *args, **kwargs: (True, "test"))
+    boundary = world.boundary(adapter=TestAdapter(world.fake, world.db.path), authority=None, submission_gate=None,
+                              execution_bot_id="b")
+    result = boundary.execute(batch, brake_state=E.NO_BRAKE)
+    outcomes = {o.symbol: o for o in result.outcomes}
+    assert outcomes[E.ETH].reasons == ("USER_AUTHORIZATION_REQUIRED",)
+    assert outcomes[E.BTC].state == X.FILLED
+    assert world.signed(E.BTC) == world.signed(E.ETH) == 0
+
+
+def test_production_live_portfolio_requires_go_live_authorization_for_the_exact_scope(world, monkeypatch):
+    from app.core.config import settings
+    from app.exchange.platform_adapter import user_stream
+    from app.golive import gate
+    from app.trading_intelligence.governance.promotion import GovernanceAuthority
+    from shared_lib.broker.auto_trading import set_authorization
+
+    account = connected_account(world, monkeypatch, "live")
+    with world.db.connect() as conn:
+        set_authorization(conn, account_id=account["id"], user_id=account["user_id"], bot_instance_id="b",
+                          enabled=True, now="test")
+    live = C.AccountRef(account["user_id"], account["id"], account["broker_id"], C.LIVE)
+    batch = world.decide(E.entry(E.BTC), mode=C.LIVE, account=live)
+    boundary = world.boundary(account=live, authority=None, execution_bot_id="b")
+    monkeypatch.setattr(type(settings), "production", property(lambda self: True))
+    monkeypatch.setattr(user_stream, "stream_allows_entries", lambda *args: (True, "test"))
+    monkeypatch.setattr(GovernanceAuthority, "authorize_entry", lambda *args: (True, "test"))
+    monkeypatch.delenv("PLATFORM_DATABASE_URL", raising=False)
+    assert boundary._increase_refusal(batch) == "GO_LIVE_GATE_UNAVAILABLE:RuntimeError"
+
+    operator_refusal = Mock(return_value="GO_LIVE_GATE:CUSTOMER_LIVE_RISK_CONSENT:CONSENT_REVOKED")
+    monkeypatch.setattr(gate, "entry_refusal", operator_refusal)
+    assert boundary._increase_refusal(batch) == operator_refusal.return_value
+    runtime_db, scope = operator_refusal.call_args.args
+    assert runtime_db is world.db
+    assert scope == gate.Request(live.broker_account_id, live.user_id, batch.provenance.family_id,
+                                 batch.provenance.family_version, live.venue)
+    assert world.fake.mutations == []
 
 
 @pytest.mark.parametrize("status,permission", [(X.BATCH_REFUSED, "BLOCKED_ACCOUNT"),
@@ -153,13 +215,20 @@ def test_close_brakes_require_consecutive_observed_closes_and_preserve_high_wate
 def test_portfolio_transport_permit_binds_exact_account_order_and_quantity_and_is_reset(world, monkeypatch):
     from app.trading_intelligence.execution import entry_permit
     from app.trading_intelligence.integration import residual_prospective
+    from shared_lib.broker.auto_trading import set_authorization
+
+    account = connected_account(world, monkeypatch, "demo")
+    with world.db.connect() as conn:
+        set_authorization(conn, account_id=account["id"], user_id=account["user_id"], bot_instance_id="b",
+                          enabled=True, now="test")
     client = SimpleNamespace(_production_db=world.db, _production_account_id=world.account.broker_account_id,
                              _broker_account_id=world.account.broker_account_id, _broker_user_id=world.account.user_id,
                              broker_environment="demo")
     monkeypatch.setattr(residual_prospective, "owner_current", lambda db: True)
     observed = []
     def before_send():
-        _, _, request = entry_permit._PORTFOLIO_PERMIT.get()
+        _, _, request, bot_instance_id = entry_permit._PORTFOLIO_PERMIT.get()
+        assert bot_instance_id == "b"
         payload = {"symbol": request.symbol, "side": request.side, "quantity": str(request.quantity),
                    "newClientOrderId": request.client_order_id, "type": request.order_type}
         observed.append(entry_permit.transport_entry_permitted(client, request.symbol, request.side, payload=payload))
@@ -170,8 +239,11 @@ def test_portfolio_transport_permit_binds_exact_account_order_and_quantity_and_i
         client._broker_user_id = "other-user"
         assert not entry_permit.transport_entry_permitted(client, request.symbol, request.side, payload=payload)
         client._broker_user_id = world.account.user_id
+        with world.db.connect() as conn:
+            conn.execute("UPDATE broker_auto_trading SET enabled=0 WHERE account_id=?", (account["id"],))
+        assert not entry_permit.transport_entry_permitted(client, request.symbol, request.side, payload=payload)
     world.adapter.before["place_order"] = [before_send]
-    assert world.run(E.entry(E.BTC)).status == X.BATCH_PROCESSED
+    assert world.run(E.entry(E.BTC), boundary=world.boundary(execution_bot_id="b")).status == X.BATCH_PROCESSED
     assert observed == [True]
     assert entry_permit._PORTFOLIO_PERMIT.get() is None
     assert not entry_permit.transport_entry_permitted(client, E.BTC, "BUY", payload={})

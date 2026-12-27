@@ -445,5 +445,21 @@ def production_gate(runtime_db: Any) -> GoLiveGate:
     return GoLiveGate(GoLiveLedger(Database(url, pool_size=4)), production_sources(runtime_db))
 
 
+def entry_refusal(runtime_db: Any, request: Request, *, now_ms: int) -> Optional[str]:
+    """The first blocking condition for a LIVE entry, including unavailable evidence."""
+    from contextlib import closing
+
+    try:
+        gate = production_gate(runtime_db)
+        with closing(gate.ledger.db):
+            decision = gate.evaluate(request, now_ms=now_ms)
+        if decision.authorized:
+            return None
+        first = decision.blocking[0]
+        return f"GO_LIVE_GATE:{first.id}:{first.reason}"
+    except Exception as exc:
+        return f"GO_LIVE_GATE_UNAVAILABLE:{type(exc).__name__}"
+
+
 def summary(decision: Decision) -> str:
     return json.dumps(decision.to_plain(), sort_keys=True, default=str)

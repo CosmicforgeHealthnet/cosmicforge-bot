@@ -119,7 +119,8 @@ def boundary_for(db, account, client, bot, clock):
                                                    account["broker_id"].lower(), account["environment"]),
         limits=limits, rules=rules,
         adapter_certification=lambda venue, env: adapter_certified(db, venue, env, clock(),
-                                                                  adapter_version=adapter.adapter_version), clock=clock)
+                                                                  adapter_version=adapter.adapter_version), clock=clock,
+        execution_bot_id=instance.id)
     boundary.effective_policy = policy
     if fixed_budget:
         boundary.capital_budget, boundary.capital_budget_spec = policy.capital_budget, None
