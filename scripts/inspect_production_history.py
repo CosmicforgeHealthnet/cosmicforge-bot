@@ -28,6 +28,13 @@ PG_COUNTERS = ("deadlocks_total", "blocks_read_total", "blocks_hit_total",
                "commits_total", "rollbacks_total")
 SERVICES = ("postgres", "bot-trading", "bot-api", "user-backend", "admin-backend",
             "ops-tick", "healthcheck")
+LOG_SERVICES = ("bot-trading", "ops-tick", "user-backend", "admin-backend", "healthcheck")
+BACKUP_STATES = ("HEADER_VERIFIED", "INVALID_HEADER", "NO_REGULAR_ARCHIVE", "UNTRUSTED_ARCHIVE",
+                 "READ_DENIED", "PATH_MISSING", "IO_UNAVAILABLE")
+BACKUP_DENIED_STAGES = ("DIRECTORY_ENUMERATION", "ENTRY_METADATA", "ARCHIVE_OPEN",
+                        "ARCHIVE_METADATA", "HEADER_READ")
+SQLITE_STATES = ("VERIFIED", "INTEGRITY_REVIEW", "BUDGET_INTERRUPTED", "LOCK_UNAVAILABLE",
+                 "IO_UNAVAILABLE")
 MAX_LINE = 96 * 1024  # collector payload limit
 MAX_ROWS_PER_DAY = 512  # 288 scheduled samples/day plus supervised samples
 GAP_SECONDS = 600  # coverage-reporting tolerance, not a trading/acceptance threshold
@@ -45,6 +52,21 @@ def number(value):
     return value if type(value) in (float, int) and math.isfinite(value) and value >= 0 else None
 
 
+def bounded(value, choices):
+    return value if isinstance(value, str) and value in choices else "UNAVAILABLE"
+
+
+def gate_state(value):
+    return "OPEN" if value is True else "CLOSED" if value is False else "UNAVAILABLE"
+
+
+def log_indicator(logs, key):
+    values = [counter(mapping(logs.get(name)).get(key)) for name in LOG_SERVICES]
+    if any(value is not None and value > 0 for value in values):
+        return True
+    return False if all(value == 0 for value in values) else None
+
+
 def utc(stamp):
     return datetime.fromtimestamp(stamp, timezone.utc).isoformat()
 
@@ -57,13 +79,14 @@ def project(raw, day):
         raise ValueError("Invalid observation timestamp")
     if datetime.fromtimestamp(stamp, timezone.utc).date() != day:
         raise ValueError("Observation date mismatch")
-    revision = mapping(raw.get("deployment")).get("revision")
+    deployment = mapping(raw.get("deployment"))
+    revision = deployment.get("revision")
     if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision):
         revision = None
     source = raw.get("source")
-    source = source if source in SOURCES else "UNAVAILABLE"
+    source = bounded(source, SOURCES)
     verdict = mapping(raw.get("checks"))
-    checks = {name: verdict.get(name) if verdict.get(name) in STATUSES else "UNAVAILABLE" for name in CHECKS}
+    checks = {name: bounded(verdict.get(name), STATUSES) for name in CHECKS}
     runtime = mapping(raw.get("runtime"))
     pg = mapping(raw.get("postgresql"))
     containers = mapping(raw.get("containers"))
@@ -77,17 +100,29 @@ def project(raw, day):
                 # replacement/reset, and a higher total is only an indication.
                 restarts[service] = sum(values)
     logs = mapping(raw.get("runtime_logs"))
-    backoff = any((counter(mapping(logs.get(name)).get("rate_limit_lines")) or 0) > 0
-                  for name in SERVICES)
-    protection = any((counter(mapping(logs.get(name)).get("protection_review_lines")) or 0) > 0
-                     for name in SERVICES)
+    backoff = log_indicator(logs, "rate_limit_lines")
+    market_data = bounded(runtime.get("market_data"), ("COLLECTING", "STALE", "RATE_LIMIT_BACKOFF"))
+    # A positive observation remains evidence even when another service's log
+    # is unavailable. An absent log or unknown runtime status never proves zero.
+    if market_data == "RATE_LIMIT_BACKOFF":
+        backoff = True
+    elif backoff is False and market_data == "UNAVAILABLE":
+        backoff = None
+    protection = log_indicator(logs, "protection_review_lines")
+    backup_state = bounded(deployment.get("platform_backup_header_state"), BACKUP_STATES)
+    backup_stage = (bounded(deployment.get("platform_backup_read_denied_stage"), BACKUP_DENIED_STAGES)
+                    if backup_state == "READ_DENIED" else "UNAVAILABLE")
+    sqlite_state = bounded(mapping(raw.get("runtime_database")).get("sqlite_quick_check_state"), SQLITE_STATES)
     return {"stamp": stamp, "revision": revision, "source": source, "checks": checks,
             "uptime": number(runtime.get("uptime_seconds")),
             "cycles": counter(runtime.get("cycles_completed")),
             "pg": {key: counter(pg.get(key)) for key in PG_COUNTERS},
             "restarts": restarts, "critical_alerts": counter(pg.get("open_critical_alerts")),
-            "backoff": backoff or runtime.get("market_data") == "RATE_LIMIT_BACKOFF",
-            "protection_review": protection}
+            "backoff": backoff, "protection_review": protection,
+            "backup_state": backup_state, "backup_stage": backup_stage,
+            "demo_configured": gate_state(runtime.get("demo_config_enabled")),
+            "demo_effective": gate_state(runtime.get("demo_system_gate")),
+            "sqlite_state": sqlite_state}
 
 
 def read_history(directory, start, end):
@@ -102,6 +137,7 @@ def read_history(directory, start, end):
     dfd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         while day <= last:
+            day_rows = []
             try:
                 fd = os.open(day.isoformat() + ".jsonl",
                              os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
@@ -126,10 +162,12 @@ def read_history(directory, start, end):
                                 issues["INVALID_RECORD"] += 1
                                 continue
                             if start <= row["stamp"] <= end:
-                                rows.append(row)
+                                day_rows.append(row)
                         after = os.fstat(stream.fileno())
                         if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
                             issues["DAY_CHANGED_DURING_READ"] += 1
+                        else:
+                            rows.extend(day_rows)
             except FileNotFoundError:
                 issues["MISSING_DAY"] += 1
             except OSError:
@@ -197,8 +235,16 @@ def summarize(rows, start, end):
                                               for row in eligible),
             "check_status_counts": counts, "visible_gaps": gaps,
             "transition_indicators": dict(sorted(transitions.items())),
-            "rate_backoff_observation_count": sum(row["backoff"] for row in periodic),
-            "protection_review_observation_count": sum(row["protection_review"] for row in periodic),
+            "rate_backoff_observation_count": sum(row["backoff"] is True for row in periodic),
+            "rate_backoff_observation_unavailable": sum(row["backoff"] is None for row in periodic),
+            "protection_review_observation_count": sum(row["protection_review"] is True for row in periodic),
+            "protection_review_observation_unavailable": sum(row["protection_review"] is None for row in periodic),
+            "backup_header_state_counts": dict(Counter(row["backup_state"] for row in periodic)),
+            "backup_read_denied_stage_counts": dict(Counter(row["backup_stage"] for row in periodic
+                                                              if row["backup_state"] == "READ_DENIED")),
+            "demo_configured_counts": dict(Counter(row["demo_configured"] for row in periodic)),
+            "demo_effective_counts": dict(Counter(row["demo_effective"] for row in periodic)),
+            "sqlite_integrity_state_counts": dict(Counter(row["sqlite_state"] for row in periodic)),
             "observations_with_open_critical_alerts": sum((row["critical_alerts"] or 0) > 0 for row in periodic),
             "critical_alert_count_unavailable": sum(row["critical_alerts"] is None for row in periodic),
             "acceptance": "NOT_CERTIFIED"}
