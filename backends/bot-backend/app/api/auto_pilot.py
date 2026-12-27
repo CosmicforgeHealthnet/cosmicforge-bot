@@ -219,9 +219,11 @@ def deploy_auto_pilot(
     # The JWT's "entitlements" claim is a snapshot from login and goes stale on
     # a downgrade, so the plan is read from the shared subscriptions table.
     # Refusals are 403 with a machine-readable detail (see app.core.plan_gate).
-    from app.core.plan_gate import require_bot_slots, require_live_trading
+    from app.core.plan_gate import billing_enforced, require_bot_slots, require_live_trading, uses_real_capital
 
-    if request.execution_mode == "live":
+    if billing_enforced() and request.execution_mode == "live" and any(
+        uses_real_capital(service.db, user["id"], account_id) for account_id in request.broker_account_ids
+    ):
         require_live_trading(service.db, user["id"], "deploy live bots")
 
     require_bot_slots(service.db, user["id"], requested=len(request.broker_account_ids))
@@ -372,15 +374,18 @@ def resume_auto_pilot(
     # Plan gate: a LIVE bot is only resumed while the plan includes live
     # trading (read from the database now, not from the token). Paper/demo bots
     # are never subject to it; the plan is only looked up if a live bot exists.
-    from app.core.plan_gate import is_live_mode, live_trading_allowed, live_trading_denied_detail
+    from app.core.plan_gate import (billing_enforced, is_live_mode, live_trading_allowed,
+                                    live_trading_denied_detail, uses_real_capital)
 
+    enforce_billing = billing_enforced()
     live_allowed: Optional[bool] = None
     resumed = []
     blocked = []
     identity_blockers = {}
     identity_unavailable = False
     for bot in ap_bots:
-        if is_live_mode(getattr(bot, "mode", None)):
+        if (enforce_billing and is_live_mode(getattr(bot, "mode", None))
+                and uses_real_capital(service.db, user["id"], bot.broker_account_id)):
             if live_allowed is None:
                 live_allowed = live_trading_allowed(service.db, user["id"])
             if not live_allowed:

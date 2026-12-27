@@ -85,6 +85,14 @@ def make_bot(bot_id: str, user_id: str, *, mode: str = "paper", status: str = "p
                        strategy_id="cati", strategy_version="1", risk_level="balanced", mode=mode, status=status)
 
 
+def add_demo_account(db: DB, account_id: str, user_id: str) -> None:
+    now = datetime.now(timezone.utc).isoformat()
+    with db.connect() as conn:
+        conn.execute("INSERT INTO broker_accounts (id, user_id, broker_id, environment, market_type, label, status, "
+                     "created_at, updated_at) VALUES (?, ?, 'binance', 'demo', 'crypto', 'Demo', 'connected', ?, ?)",
+                     (account_id, user_id, now, now))
+
+
 def bot_service(db: DB, *bots: BotInstance) -> SimpleNamespace:
     """The slice of BotInstanceService the handlers use, on a real database."""
     by_id = {bot.id: bot for bot in bots}
@@ -191,6 +199,23 @@ def test_pro_user_live_deploy_is_allowed(db):
     assert service.deploy_auto_pilot.call_args.kwargs["mode"] == "live"
 
 
+def test_legacy_broker_execution_deploy_accepts_owned_demo_account_without_live_plan(db):
+    add_demo_account(db, "acc-0", FREE_USER)
+    service = bot_service(db)
+    deploy(service, FREE_USER, deploy_request(mode="live"))
+    service.deploy_auto_pilot.assert_called_once()
+
+
+def test_mixed_or_foreign_demo_accounts_do_not_exempt_legacy_deployment_from_live_plan(db):
+    add_demo_account(db, "acc-0", FREE_USER)
+    add_demo_account(db, "acc-1", PRO_USER)
+    service = bot_service(db)
+    with pytest.raises(HTTPException) as exc_info:
+        deploy(service, FREE_USER, deploy_request(mode="live", accounts=2))
+    assert_refused(exc_info, plan_gate.LIVE_TRADING_NOT_IN_PLAN)
+    service.deploy_auto_pilot.assert_not_called()
+
+
 # ── live trading: start / resume ────────────────────────────────────────────
 
 def test_free_user_cannot_start_a_live_bot(db):
@@ -293,3 +318,17 @@ def test_resume_all_resumes_live_bots_for_a_pro_user(db):
 
     assert result == {"message": "Resumed 2 instances", "ids": ["bot-paper", "bot-live"]}
     assert service.start_bot_instance.call_count == 2
+
+
+def test_resume_all_accepts_owned_demo_account_without_live_plan(db):
+    add_demo_account(db, "acc-1", FREE_USER)
+    service = bot_service(db, make_bot("bot-demo", FREE_USER, mode="live"))
+    assert auto_pilot.resume_auto_pilot(user={"id": FREE_USER}, service=service)["ids"] == ["bot-demo"]
+    service.start_bot_instance.assert_called_once_with("bot-demo")
+
+
+def test_resume_all_honors_disabled_billing_without_changing_activation_gates(db, monkeypatch):
+    monkeypatch.setenv("BILLING_ENFORCED", "false")
+    service = bot_service(db, make_bot("bot-live", FREE_USER, mode="live"))
+    assert auto_pilot.resume_auto_pilot(user={"id": FREE_USER}, service=service)["ids"] == ["bot-live"]
+    service.start_bot_instance.assert_called_once_with("bot-live")
