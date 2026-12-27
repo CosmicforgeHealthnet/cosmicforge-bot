@@ -6,6 +6,7 @@ import os
 import re
 import time
 from urllib.error import HTTPError
+from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 TEAM = "team_uHJL0LU40I2EAoL3QBpby5jf"
@@ -365,6 +366,18 @@ def aliases_already_serve_release(projects, targets, sha):
     return True
 
 
+def ready_staged_deployment(project, targets, sha):
+    query = urlencode({"projectId": project, "target": "production", "state": "READY", "sha": sha, "limit": 10})
+    for candidate in vercel(f"/v7/deployments?{query}")["deployments"]:
+        deployment = candidate.get("uid") or candidate.get("id")
+        if not isinstance(deployment, str) or not re.fullmatch(r"dpl_[A-Za-z0-9]+", deployment) or deployment in targets:
+            continue
+        details = vercel(f"/v13/deployments/{deployment}?withGitRepoInfo=true")
+        if is_ready_release(details, project, deployment, sha):
+            return deployment
+    return None
+
+
 def publish(sha):
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid commit")
@@ -383,17 +396,27 @@ def publish(sha):
         require_unchanged_aliases(projects, baseline)
         print(f"Verified all serving production portals already publish {sha}", flush=True)
         return
-    staged = {}
-    for portal, (project, domain) in projects.items():
-        result = vercel("/v13/deployments?forceNew=1", {
-            "name": f"cosmicforge-bot-{portal}", "project": project, "target": "production",
-            "gitSource": {"type": "github", "repoId": REPO_ID, "ref": "main", "sha": sha},
-            # Only this explicit build may proceed while automatic Git builds are ignored.
-            "projectSettings": {"commandForIgnoringBuildStep": "exit 1"},
-        })
-        staged[project] = (result["id"], domain)
+    staged = {project: ready_staged_deployment(project, baseline.values(), sha) for project, _ in projects.values()}
+    # Check the website first. A quota refusal there should not generate fresh
+    # user and admin builds that cannot be promoted in this run.
+    for portal in ("website", *PORTALS):
+        project, _ = projects[portal]
+        if staged[project]:
+            continue
+        try:
+            result = vercel("/v13/deployments?forceNew=1", {
+                "name": f"cosmicforge-bot-{portal}", "project": project, "target": "production",
+                "gitSource": {"type": "github", "repoId": REPO_ID, "ref": "main", "sha": sha},
+                # Only this explicit build may proceed while automatic Git builds are ignored.
+                "projectSettings": {"commandForIgnoringBuildStep": "exit 1"},
+            })
+        except HTTPError as exc:
+            if exc.code in (402, 429):
+                raise RuntimeError(f"Vercel refused the {portal} build (HTTP {exc.code}). Portal promotion is pending.") from None
+            raise
+        staged[project] = result["id"]
     for portal, (project, _) in projects.items():
-        deployment, _ = staged[project]
+        deployment = staged[project]
         wait_ready(portal, project, deployment, sha)
         if deployment in baseline.values():
             raise RuntimeError("Staged deployment is already a production alias target")
@@ -402,7 +425,8 @@ def publish(sha):
     check_website_gateway()
     website_domains(website)
     require_unchanged_aliases(projects, baseline)
-    for project, (deployment, domain) in staged.items():
+    for project, domain in projects.values():
+        deployment = staged[project]
         require_tip(sha)
         vercel(f"/v10/projects/{project}/promote/{deployment}", {})
         for _ in range(60):
