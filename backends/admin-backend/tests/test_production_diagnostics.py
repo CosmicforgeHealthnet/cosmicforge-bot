@@ -38,7 +38,8 @@ def test_actions_identity_is_bound_to_the_exact_repository_and_workflow(monkeypa
 def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monkeypatch, tmp_path, source, expected_source):
     report = tmp_path / "snapshot.json"
     report.write_text(json.dumps({"schema": diag.SCHEMA, "observed_at_unix": int(time.time()),
-        "deployment": {"revision": "a" * 40, "account": "private identifier"},
+        "deployment": {"revision": "a" * 40, "account": "private identifier",
+                       "platform_backup_header_state": "private path"},
         "source": source,
         "checks": {"containers": "PASS", "runtime": "private information", "other": "PASS",
                    "rollback_images": "PASS", "platform_backup_header": "private path"},
@@ -57,6 +58,7 @@ def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monke
     assert result["checks"]["rollback_images"] == "PASS"
     assert result["checks"]["platform_backup_header"] == "UNAVAILABLE"
     assert result["checks"]["runtime"] == "UNAVAILABLE"
+    assert result["platform_backup_header_state"] == "UNAVAILABLE"
     assert result["periodic_monitor_state"] == "EXECUTION_REFUSED"
     assert result["periodic_monitor_exit_status"] == 203
     assert set(result["checks"]) == set(diag.CHECKS)
@@ -78,3 +80,16 @@ def test_workflow_observation_error_exposes_only_fixed_states(monkeypatch, tmp_p
         diag.actions_snapshot(Response(), "valid")
     assert invalid.value.headers["X-CF-Observation-State"] == "INVALID"
     assert invalid.value.detail == "Production diagnostics unavailable"
+
+
+@pytest.mark.parametrize("state", diag.BACKUP_HEADER_STATES)
+def test_actions_projects_only_fixed_backup_reason(monkeypatch, state):
+    monkeypatch.setattr(diag, "settings", SimpleNamespace(production=True))
+    monkeypatch.setattr(diag, "verify_workflow", lambda _: True)
+    monkeypatch.setattr(diag, "snapshot", lambda: {
+        "observed_at_unix": int(time.time()), "deployment": {
+            "platform_backup_header_state": state, "platform_backup_age_seconds": 12345,
+        }})
+    result = diag.actions_snapshot(Response(), "valid")
+    assert result["platform_backup_header_state"] == state
+    assert "platform_backup_age_seconds" not in result
