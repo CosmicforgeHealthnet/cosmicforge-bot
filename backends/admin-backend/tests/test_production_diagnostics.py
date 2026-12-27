@@ -43,6 +43,8 @@ def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monke
         "source": source,
         "checks": {"containers": "PASS", "runtime": "private information", "other": "PASS",
                    "rollback_images": "PASS", "platform_backup_header": "private path"},
+        "runtime": {"demo_config_enabled": True, "demo_system_gate": "private information"},
+        "runtime_database": {"sqlite_quick_check_state": "LOCK_UNAVAILABLE", "counts": "private information"},
         "periodic_sampler": {"state": "EXECUTION_REFUSED", "last_exit_status": 203},
         "broker_aggregates": {"accounts": 12}}))
     monkeypatch.setattr(diag, "REPORT", report)
@@ -59,6 +61,8 @@ def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monke
     assert result["checks"]["platform_backup_header"] == "UNAVAILABLE"
     assert result["checks"]["runtime"] == "UNAVAILABLE"
     assert result["platform_backup_header_state"] == "UNAVAILABLE"
+    assert result["demo_configured"] == "OPEN" and result["demo_effective"] == "UNAVAILABLE"
+    assert result["sqlite_quick_check_state"] == "LOCK_UNAVAILABLE"
     assert result["periodic_monitor_state"] == "EXECUTION_REFUSED"
     assert result["periodic_monitor_exit_status"] == 203
     assert set(result["checks"]) == set(diag.CHECKS)

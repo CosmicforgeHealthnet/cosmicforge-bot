@@ -136,9 +136,14 @@ with sqlite3.connect("file:/var/lib/cosmicforge/cosmicforge.db?mode=ro", uri=Tru
     ).fetchone()[0]
     try:
         integrity = db.execute("PRAGMA quick_check(1)").fetchone() == ("ok",)
-    except sqlite3.OperationalError:
+        integrity_state = "VERIFIED" if integrity else "INTEGRITY_REVIEW"
+    except sqlite3.OperationalError as exc:
         integrity = None
-    print(json.dumps({"sqlite_quick_check": integrity, "broker_aggregates": by_venue, "metrics": metrics,
+        error_code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
+        integrity_state = {sqlite3.SQLITE_INTERRUPT: "BUDGET_INTERRUPTED", sqlite3.SQLITE_BUSY: "LOCK_UNAVAILABLE",
+                           sqlite3.SQLITE_LOCKED: "LOCK_UNAVAILABLE"}.get(error_code, "IO_UNAVAILABLE")
+    print(json.dumps({"sqlite_quick_check": integrity, "sqlite_quick_check_state": integrity_state,
+                      "broker_aggregates": by_venue, "metrics": metrics,
                       "expected_migrations": [[m.version, m.checksum()] for m in all_migrations()]}))
 """
 
@@ -601,8 +606,10 @@ def snapshot(supervised_revision=None, *, state=STATE):
                                  if v is not None} for venue in VENUES if venue in groups}
         risk = counters(nested(legacy, "metrics"), RUNTIME_COUNTS)
         integrity = boolean(legacy.get("sqlite_quick_check"))
-        report["runtime_database"] = {"sqlite_quick_check": integrity, "broker_aggregates": broker_counts,
-                                      "metrics": risk}
+        integrity_state = choice(legacy.get("sqlite_quick_check_state"), {"VERIFIED", "INTEGRITY_REVIEW",
+                                 "BUDGET_INTERRUPTED", "LOCK_UNAVAILABLE", "IO_UNAVAILABLE"})
+        report["runtime_database"] = {"sqlite_quick_check": integrity, "sqlite_quick_check_state": integrity_state,
+                                      "broker_aggregates": broker_counts, "metrics": risk}
         if integrity is None:
             flags["runtime_database"] = "UNAVAILABLE"
         else:

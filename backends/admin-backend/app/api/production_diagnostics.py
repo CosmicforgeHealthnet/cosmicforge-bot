@@ -33,6 +33,7 @@ CHECKS = ("accepted_revision", "containers", "container_revisions", "runtime", "
           "resources", "periodic_monitor")
 BACKUP_HEADER_STATES = ("HEADER_VERIFIED", "INVALID_HEADER", "NO_REGULAR_ARCHIVE",
                         "UNTRUSTED_ARCHIVE", "READ_DENIED", "PATH_MISSING", "IO_UNAVAILABLE")
+SQLITE_STATES = ("VERIFIED", "INTEGRITY_REVIEW", "BUDGET_INTERRUPTED", "LOCK_UNAVAILABLE", "IO_UNAVAILABLE")
 SAMPLER_STATES = ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "SCRIPT_PATH_MISSING",
                   "SCRIPT_PATH_UNREADABLE", "INVOCATION_REFUSED", "NO_COMPLETION",
                   "RECENT_COMPLETION", "STALE_COMPLETION")
@@ -112,6 +113,14 @@ def admin_snapshot(response: Response, _admin: dict = Depends(require_admin)):
     return snapshot()
 
 
+def gate_state(value):
+    if value is True:
+        return "OPEN"
+    if value is False:
+        return "CLOSED"
+    return "UNAVAILABLE"
+
+
 @router.get("/actions-production-snapshot", include_in_schema=False)
 def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default="")):
     if not settings.production or not verify_workflow(x_cf_ops_identity):
@@ -122,6 +131,10 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
     backup_header_state = deployment.get("platform_backup_header_state")
     source = report.get("source")
     checks = report.get("checks") or {}
+    runtime = report.get("runtime")
+    runtime = runtime if isinstance(runtime, dict) else {}
+    runtime_db = report.get("runtime_database")
+    sqlite_state = runtime_db.get("sqlite_quick_check_state") if isinstance(runtime_db, dict) else None
     sampler = report.get("periodic_sampler") or {}
     sampler_state = sampler.get("state") if isinstance(sampler, dict) else None
     exit_status = sampler.get("last_exit_status") if isinstance(sampler, dict) else None
@@ -131,6 +144,9 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
     return {"schema": SCHEMA, "observed_at_unix": report["observed_at_unix"],
             "source": source if source in SOURCES else "UNAVAILABLE",
             "revision": serving if isinstance(serving, str) and re.fullmatch(r"[a-f0-9]{40}", serving) else None,
+            "demo_configured": gate_state(runtime.get("demo_config_enabled")),
+            "demo_effective": gate_state(runtime.get("demo_system_gate")),
+            "sqlite_quick_check_state": sqlite_state if sqlite_state in SQLITE_STATES else "UNAVAILABLE",
             "platform_backup_header_state": backup_header_state if backup_header_state in BACKUP_HEADER_STATES else "UNAVAILABLE",
             "periodic_monitor_state": sampler_state if sampler_state in SAMPLER_STATES else "UNAVAILABLE",
             "periodic_monitor_exit_status": exit_status if type(exit_status) is int and 0 <= exit_status <= 255 else None,
