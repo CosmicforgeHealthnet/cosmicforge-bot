@@ -889,20 +889,13 @@ class CATIExecutionBoundary:
     def _go_live_reason(self, plan, now):
         """None only when the go-live gate authorizes this LIVE entry; otherwise the first blocking condition.
         No platform database, an unreadable gate or any error is a refusal (``app.golive.gate``)."""
-        try:
-            from app.golive.gate import Request, production_gate
-            from app.trading_intelligence.pipeline import contracts as PC
-            p = PC.provenance_of(plan)
-            decision = production_gate(self._db).evaluate(Request(
-                account_id=str(plan.broker_account_id), user_id=str(plan.user_id), family_id=str(p.get("family_id")),
-                family_version=str(p.get("family_version") or ""), venue=str(p.get("venue") or ""),
-                environment="LIVE"), now_ms=now)
-        except Exception as exc:
-            return f"GO_LIVE_GATE_UNAVAILABLE:{type(exc).__name__}"
-        if decision.authorized:
-            return None
-        first = decision.blocking[0]
-        return f"GO_LIVE_GATE:{first.id}:{first.reason}"
+        from app.golive.gate import Request, entry_refusal
+        from app.trading_intelligence.pipeline import contracts as PC
+
+        p = PC.provenance_of(plan)
+        return entry_refusal(self._db, Request(
+            account_id=str(plan.broker_account_id), user_id=str(plan.user_id), family_id=str(p.get("family_id")),
+            family_version=str(p.get("family_version") or ""), venue=str(p.get("venue") or "")), now_ms=now)
 
     def _release_unsubmitted(self, plan, now):
         from app.platform_workers.account_fence import require

@@ -96,13 +96,13 @@ def _certification_transport_permitted(client, symbol, side, payload):
 
 
 @contextmanager
-def portfolio_entry_permit(db, intent_id, request):
+def portfolio_entry_permit(db, intent_id, request, bot_instance_id):
     """Scope a raw CREATE to the already persisted portfolio authorization.
 
     The transport re-reads these records immediately before sending; a caller
     cannot turn an id, a flag or an unsubmitted reservation into permission.
     """
-    token = _PORTFOLIO_PERMIT.set((db, intent_id, request))
+    token = _PORTFOLIO_PERMIT.set((db, intent_id, request, bot_instance_id))
     try:
         yield
     finally:
@@ -111,10 +111,12 @@ def portfolio_entry_permit(db, intent_id, request):
 
 def _portfolio_transport_permitted(client, symbol, side, payload):
     import math
+    from shared_lib.broker.auto_trading import account_entry_refusal
+    from shared_lib.broker.environment import normalize_environment
     claim = _PORTFOLIO_PERMIT.get()
     if claim is None or client is None or not isinstance(payload, dict):
         return False
-    db, intent_id, request = claim
+    db, intent_id, request, bot_instance_id = claim
     if not _order_shape_matches(request, payload):
         return False
     if getattr(client, "_production_db", None) is not db:
@@ -123,7 +125,13 @@ def _portfolio_transport_permitted(client, symbol, side, payload):
     user = getattr(client, "_broker_user_id", None)
     if account != getattr(client, "_production_account_id", None):
         return False
+    try:
+        environment = normalize_environment(client.broker_environment).value.upper()
+    except (AttributeError, ValueError):
+        return False
     with db.connect() as conn:
+        if account_entry_refusal(conn, user, account, environment, bot_instance_id):
+            return False
         row = conn.execute(
             "SELECT i.*,r.state AS reservation_state,r.authorization_hash,r.quantity AS reserved_quantity "
             "FROM cati_execution_intents i JOIN cati_reservation_ledger r ON r.reservation_id=i.reservation_id "
@@ -134,11 +142,7 @@ def _portfolio_transport_permitted(client, symbol, side, payload):
     if row is None or row["state"] != "SUBMITTING" or not row["increases_risk"] or row["reduce_only"] \
             or row["reservation_state"] not in ("SUBMITTED", "FILLED") or not row["authorization_hash"]:
         return False
-    from shared_lib.broker.environment import normalize_environment
-    try:
-        if normalize_environment(client.broker_environment).value.upper() != row["environment"]:
-            return False
-    except (AttributeError, ValueError):
+    if environment != row["environment"]:
         return False
     # Binance newClientOrderId, Bybit orderLinkId, BingX clientOrderId (docs-v3 and the raw client; clientOrderID is
     # how BingX spells it in some answers)

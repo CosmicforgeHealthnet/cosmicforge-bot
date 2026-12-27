@@ -344,7 +344,8 @@ class PortfolioExecutionBoundary:
                  adapter_certification: Callable[[str, str], Tuple[bool, str]], family_gate: Any = None,
                  authority: Any = None, submission_gate: Optional[Callable[[str], Mapping[str, Any]]] = None,
                  policy: Optional[ExecutionPolicy] = None, clock: Optional[Callable[[], int]] = None,
-                 price_source: Optional[Callable[[str], Optional[float]]] = None) -> None:
+                 price_source: Optional[Callable[[str], Optional[float]]] = None,
+                 execution_bot_id: Optional[str] = None) -> None:
         """``adapter_certification``: ``(venue, environment) -> (certified, reason)``; there is no default, an
         adapter nobody vouches for sends nothing. ``family_gate``, ``authority`` and ``submission_gate`` default to
         the real ones; a substitute is honoured outside production settings only. ``price_source`` gives the
@@ -357,6 +358,7 @@ class PortfolioExecutionBoundary:
         if not callable(adapter_certification):
             raise ValueError("an adapter certification answer is required")
         self._db, self._adapter, self.account, self.limits = db, adapter, account, limits
+        self._execution_bot_id = execution_bot_id
         self._rules_source, self._certification = rules, adapter_certification
         self.policy = policy or ExecutionPolicy()
         self.family_gate = family_gate if family_gate is not None else FamilyExecutionGate(db)
@@ -454,7 +456,7 @@ class PortfolioExecutionBoundary:
             rule, _why = self._rules(row.symbol, entry=False, decision_time_ms=batch.provenance.decision_time_ms)
             if rule is not None:
                 rules[row.symbol] = rule
-        account_refusal = run.increases_refused or (self._increase_refusal() if raising else None)
+        account_refusal = run.increases_refused or (self._increase_refusal(batch) if raising else None)
         eligible: List[_Row] = []
         for row in raising:
             why = account_refusal or self._symbol_block(row.symbol)
@@ -635,7 +637,7 @@ class PortfolioExecutionBoundary:
         except Exception:  # noqa: BLE001
             return False
 
-    def _increase_refusal(self) -> Optional[str]:
+    def _increase_refusal(self, batch: IntentBatch) -> Optional[str]:
         """Why NO risk-increasing order may be sent for this account now, or None."""
         from app.core.config import settings
 
@@ -647,6 +649,15 @@ class PortfolioExecutionBoundary:
             return GOVERNANCE_AUTHORITY_NOT_AUTHORITATIVE
         if settings.production:
             from app.exchange.platform_adapter.user_stream import stream_allows_entries
+            from shared_lib.broker.auto_trading import account_entry_refusal
+            try:
+                with self._db.connect() as conn:
+                    refusal = account_entry_refusal(conn, self.account.user_id, self.account_id,
+                                                    self.account.environment, self._execution_bot_id)
+            except Exception:
+                return "ACCOUNT_AUTHORIZATION_UNAVAILABLE"
+            if refusal:
+                return refusal
             try:
                 allowed, reason = stream_allows_entries(
                     self._db, self._adapter.venue, self.account.environment, self.account_id, self.journal.now())
@@ -660,8 +671,6 @@ class PortfolioExecutionBoundary:
                 return CATI_NEW_ENTRY_KILL_SWITCH
         except Exception:  # noqa: BLE001 -- an unreadable kill switch is a refusal
             return GOVERNANCE_UNAVAILABLE
-        if settings.production and type(self._authority) is not self._real_authority:
-            return GOVERNANCE_AUTHORITY_NOT_AUTHORITATIVE
         view = _AuthorityView(self.account.user_id, self.account_id, self.account.venue, self.account.environment)
         try:
             allowed, why = self._authority.authorize_entry(view)
@@ -675,6 +684,13 @@ class PortfolioExecutionBoundary:
         unknown = self._rows(f"state IN ('{SUBMITTING}', '{UNKNOWN}')", ())
         if unknown:
             return f"{UNRESOLVED_SUBMISSION}:{unknown[0].symbol}"
+        if settings.production and self.account.environment == LIVE:
+            from app.golive.gate import Request, entry_refusal
+
+            provenance = batch.provenance
+            return entry_refusal(self._db, Request(account_id=self.account_id, user_id=self.account.user_id,
+                family_id=provenance.family_id, family_version=provenance.family_version,
+                venue=self.account.venue), now_ms=self.journal.now())
         return None
 
     def _symbol_block(self, symbol: str) -> Optional[str]:
@@ -938,7 +954,7 @@ class PortfolioExecutionBoundary:
         if why is None:
             # the same family authorization, asked again immediately before the order
             refusal, blocked = self._source(run.batch, self.journal.now())
-            why = refusal or blocked or self._increase_refusal() or self._symbol_block(symbol)
+            why = refusal or blocked or self._increase_refusal(run.batch) or self._symbol_block(symbol)
         if why is not None:
             self._refuse(row, why)
             return
@@ -1077,7 +1093,7 @@ class PortfolioExecutionBoundary:
         row = self._update(row, state=SUBMITTING, submitted_at=self.journal.now(), reason="")
         try:
             from app.trading_intelligence.execution.entry_permit import portfolio_entry_permit
-            with portfolio_entry_permit(self._db, row.intent_id, request):
+            with portfolio_entry_permit(self._db, row.intent_id, request, self._execution_bot_id):
                 info = self.journal.mutate("place_order", lambda: self._adapter.place_order(request), symbol=row.symbol,
                                            client_order_id=row.client_order_id, intent_id=row.intent_id,
                                            detail={"side": row.side, "type": row.order_type, "quantity": row.quantity,
@@ -1293,7 +1309,7 @@ class PortfolioExecutionBoundary:
                 why = self._slippage_refusal(fallback, reference)
         if why is None and row.increases_risk:
             refusal, blocked = self._source(run.batch, self.journal.now())
-            why = refusal or blocked or self._increase_refusal() or self._symbol_block(row.symbol)
+            why = refusal or blocked or self._increase_refusal(run.batch) or self._symbol_block(row.symbol)
             if why is None:
                 reservation = self.ledger.get(account_id=self.account_id, reservation_id=row.reservation_id)
                 why = "RESERVATION_RISK_EVIDENCE_REQUIRED" if reservation is None else self._executable_risk_refusal(

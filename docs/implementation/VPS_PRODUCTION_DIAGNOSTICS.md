@@ -17,6 +17,8 @@ The system service loads the signed producer into its private systemd credential
 
 For a completed main CI run, the workflow confirms that the latest VPS deployment job accepted the expected revision. This allows runtime verification to continue when a later portal publication step fails. A portal retry reuses the deployments when all three production aliases are already on ready builds of the exact approved revision. It repeats the public portal and gateway checks and verifies that the aliases did not change during the readback.
 
+Scheduled reads verify the exact serving revision from the authenticated observation against the successful VPS deployment job on main. During CI they can verify the previously accepted release and show both revisions. Explicit revision requests and automatic post-deployment checks still require their exact requested revision. A stale snapshot or missing signed deployment evidence fails the observation.
+
 ## Interpret the evidence
 
 - The container list reports health, revision, restarts and current resource samples. Runtime evidence includes scheduler progress, lease age, market-data freshness, effective DEMO and LIVE switches, and the transport policy for risk reduction. Permission on a particular position additionally depends on its account and venue.

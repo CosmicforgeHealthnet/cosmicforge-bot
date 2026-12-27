@@ -19,11 +19,15 @@ from app.product_safety import execution_safety
 def fresh(demo, monkeypatch):
     # The fixture's first real research observation remains OPEN. A subsequent
     # naturally committed synthetic decision is research-overlap rejected.
+    from shared_lib.broker.auto_trading import set_authorization
+
     tracker = Tracker(demo.db, now_ms=demo.now)
     with demo.db.connect() as c:
         original = dict(c.execute('SELECT * FROM cati_residual_decisions WHERE decision_id=?', (demo.plan.source_candidate_id,)).fetchone())
         c.execute("UPDATE bot_instances SET status='stopped' WHERE broker_account_id=? AND id<>?", (demo.account['id'],demo.plan.bot_instance_id))
         c.execute("UPDATE broker_accounts SET environment='demo' WHERE id=?", (demo.account['id'],))
+        set_authorization(c, account_id=demo.account['id'], user_id=demo.account['user_id'],
+                          bot_instance_id=demo.plan.bot_instance_id, enabled=True, now=str(demo.now))
     demo.reservations.release(demo.plan.portfolio_reservation_id, demo.now)
     decision = original['decision_time'] + H
     did, _ = tracker.commit_decision(decision, json.loads(original['snapshot_json']), decision+100)

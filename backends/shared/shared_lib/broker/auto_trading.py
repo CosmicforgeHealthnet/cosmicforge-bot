@@ -33,8 +33,35 @@ def authorization(conn, account, bots):
     if row is not None:
         enabled = bool(row["enabled"] and (row["user_id"], row["bot_instance_id"], row["environment"]) ==
                        (account["user_id"], bots[0]["id"], environment))
+        reason = "USER_AUTHORIZATION_REQUIRED" if environment == "live" else "AUTO_TRADING_DISABLED"
     else:
-        # Current proving phase permits existing active DEMO assignments only.
-        enabled = environment == "demo"
+        # A confirmed deployment and its bot are stored in the same transaction.
+        # This accepts existing acknowledged DEMO deployments as well as future
+        # ones. An active status alone is not an authorization.
+        bot = dict(bots[0])
+        enabled = bool(environment == "demo" and bot.get("deploy_request_id") and bot.get("risk_acknowledged_at")
+                       and conn.execute("SELECT 1 FROM sqlite_master WHERE name='deployment_consents'").fetchone()
+                       and conn.execute("SELECT 1 FROM deployment_consents WHERE user_id=? AND bot_instance_id=? "
+                                        "AND broker_account_id=? AND request_id=? AND acknowledged_at=?",
+                                        (account["user_id"], bot["id"], account["id"], bot["deploy_request_id"],
+                                         bot["risk_acknowledged_at"])).fetchone())
+        reason = "USER_AUTHORIZATION_REQUIRED"
     return {"enabled": enabled, "state": "AUTO_TRADING_ENABLED" if enabled else "AUTO_TRADING_DISABLED",
-            "reason": None if enabled else "USER_AUTHORIZATION_REQUIRED" if environment == "live" else "AUTO_TRADING_DISABLED"}
+            "reason": None if enabled else reason}
+
+
+def account_entry_refusal(conn, user_id, account_id, environment, bot_instance_id):
+    """Check that the bot with the execution policy still owns an eligible, authorized account."""
+    account = conn.execute("SELECT id,user_id,environment,status FROM broker_accounts WHERE id=? AND user_id=?",
+                           (account_id, user_id)).fetchone()
+    if account is None:
+        return "BROKER_ACCOUNT_OWNERSHIP_MISMATCH"
+    if normalize_environment(account["environment"]) != normalize_environment(environment):
+        return "BROKER_ENVIRONMENT_MISMATCH"
+    if str(account["status"]).lower() not in {"connected", "active"}:
+        return "BROKER_ACCOUNT_NOT_CONNECTED"
+    bots = [dict(bot) for bot in conn.execute("SELECT * FROM bot_instances WHERE broker_account_id=? AND status='active'",
+                                              (account_id,))]
+    if len(bots) != 1 or bots[0]["id"] != bot_instance_id:
+        return "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS"
+    return authorization(conn, account, bots)["reason"]
