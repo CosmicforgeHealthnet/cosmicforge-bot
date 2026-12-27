@@ -148,7 +148,8 @@ jobs:
           checks = report["checks"]
           required = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
                       "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage")
-          optional = ("market_data", "reconciliation", "rollback_inputs", "resources", "periodic_monitor")
+          optional = ("market_data", "reconciliation", "rollback_inputs", "rollback_images",
+                      "platform_backup_header", "resources", "periodic_monitor")
           # The repository is public: emit only the same allowlisted evidence
           # already returned by the restricted endpoint, never private payloads.
           source = report.get("source")

@@ -1,0 +1,130 @@
+"""Regression tests for the one-shot collector's independent completion evidence."""
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import unittest
+from unittest.mock import patch
+
+FILE = Path(__file__).resolve().parents[1] / "deploy/vps/production-diagnostics.py"
+spec = importlib.util.spec_from_file_location("production_monitor", FILE)
+diag = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(diag)
+
+NOW = 1_000_000_000  # monotonic microseconds
+START = NOW - 2_000_000
+UNIT = diag.MONITOR_UNIT + ".service"
+
+
+def event(**changes):
+    return {"_PID": "1", "UNIT": UNIT, "JOB_TYPE": "start",
+            "MESSAGE_ID": diag.SAMPLER_START_DONE, "JOB_RESULT": "done",
+            "__MONOTONIC_TIMESTAMP": str(NOW - 300_000_000)} | changes
+
+
+class SamplerTests(unittest.TestCase):
+    def sample(self, journal_event=None, timer="active", **properties):
+        props = {"Result": "success", "ExecMainStatus": "0", "ActiveState": "activating",
+                 "SubState": "start", "ExecMainStartTimestampMonotonic": str(START),
+                 "ExecMainExitTimestampMonotonic": "0"} | properties
+        calls = []
+
+        def command(*args, **kwargs):
+            calls.append(args)
+            if args[0].endswith("journalctl"):
+                self.assertIn("--boot", args)
+                self.assertIn("--lines=1", args)
+                self.assertIn("_PID=1", args)
+                self.assertIn("UNIT=" + UNIT, args)
+                self.assertIn("JOB_TYPE=start", args)
+                self.assertIn("MESSAGE_ID=" + diag.SAMPLER_START_DONE, args)
+                self.assertIn("MESSAGE_ID=" + diag.SAMPLER_START_FAILED, args)
+                self.assertEqual(kwargs.get("timeout"), 4)
+                if isinstance(journal_event, Exception):
+                    raise journal_event
+                return json.dumps(journal_event)
+            if args[-1].endswith(".timer"):
+                return timer
+            return "\n".join(f"{key}={value}" for key, value in props.items())
+
+        with patch.object(diag, "command", side_effect=command), patch.object(
+                diag.time, "monotonic_ns", return_value=NOW * 1000):
+            return diag.sampler_state(), calls
+
+    def test_self_observation_without_prior_terminal_event_is_not_completion(self):
+        actual, _ = self.sample()
+        self.assertEqual(actual["state"], "NO_COMPLETION")
+        self.assertIsNone(actual["last_exit_status"])
+        self.assertIsNone(actual["last_result"])
+
+    def test_recent_manager_completion_is_independent_of_current_publication(self):
+        actual, _ = self.sample(event())
+        self.assertEqual(actual["state"], "RECENT_COMPLETION")
+        self.assertEqual(actual["last_completion_age_seconds"], 300)
+        self.assertEqual(actual["last_result"], "success")
+        self.assertIsNone(actual["last_exit_status"])
+
+    def test_latest_failure_does_not_fall_back_to_older_success(self):
+        actual, _ = self.sample(event(MESSAGE_ID=diag.SAMPLER_START_FAILED, JOB_RESULT="failed"))
+        self.assertEqual(actual["state"], "SERVICE_FAILED")
+        self.assertIsNone(actual["last_exit_status"])
+
+    def test_invalid_or_current_invocation_event_never_passes(self):
+        for changes in ({"_PID":"2"}, {"UNIT":"other.service"}, {"JOB_TYPE":"stop"},
+                        {"JOB_RESULT":"canceled"}, {"MESSAGE_ID":"private"},
+                        {"__MONOTONIC_TIMESTAMP":str(START)}, {"__MONOTONIC_TIMESTAMP":str(NOW+1)},
+                        {"__MONOTONIC_TIMESTAMP":["1","2"]}, {"JOB_RESULT":None}):
+            with self.subTest(changes=changes):
+                actual, _ = self.sample(event(**changes))
+                self.assertEqual(actual["state"], "NO_COMPLETION")
+
+    def test_stale_prior_success_and_unavailable_journal_do_not_pass(self):
+        actual, _ = self.sample(event(__MONOTONIC_TIMESTAMP=str(NOW-421_000_000)))
+        self.assertEqual(actual["state"], "STALE_COMPLETION")
+        actual, _ = self.sample(subprocess.CalledProcessError(1,"journalctl"))
+        self.assertEqual(actual["state"], "NO_COMPLETION")
+
+    def test_timer_inactive_and_recorded_failure_override_previous_success(self):
+        actual, calls = self.sample(event(), timer="inactive")
+        self.assertEqual(actual["state"], "TIMER_INACTIVE")
+        self.assertEqual(len(calls), 2)
+        actual, calls = self.sample(event(), Result="exit-code", ExecMainStatus="203")
+        self.assertEqual(actual["state"], "EXECUTION_REFUSED")
+        self.assertEqual(len(calls), 2)
+
+    def test_inactive_service_uses_actual_successful_exit(self):
+        actual, calls = self.sample(event(), ActiveState="inactive", SubState="dead",
+                                    ExecMainExitTimestampMonotonic=str(NOW-1_000_000))
+        self.assertEqual(actual["state"], "RECENT_COMPLETION")
+        self.assertEqual(actual["last_exit_status"], 0)
+        self.assertEqual(len(calls), 2)
+        actual, _ = self.sample(event(), ActiveState="inactive", SubState="dead",
+                                ExecMainStatus="1", ExecMainExitTimestampMonotonic=str(NOW-1_000_000))
+        self.assertEqual(actual["state"], "SERVICE_FAILED")
+
+    def test_activating_without_main_start_must_not_pass(self):
+        actual, calls = self.sample(event(), ExecMainStartTimestampMonotonic="0")
+        self.assertEqual(actual["state"], "NO_COMPLETION")
+        self.assertEqual(len(calls), 2)
+
+    def test_rollback_subchecks_preserve_aggregate_review(self):
+        for images, header, expected_images, expected_header in (
+            (True, True, "PASS", "PASS"), (False, True, "REVIEW", "PASS"),
+            (True, None, "PASS", "UNAVAILABLE"), (None, False, "UNAVAILABLE", "REVIEW")):
+            with self.subTest(images=images, header=header), patch.object(
+                diag, "deployment", return_value={"revision":"a"*40, "accepted_revision":True,
+                                                  "rollback_images_present":images,
+                                                  "platform_backup_header_verified":header}), patch.object(
+                diag, "deployment_lock", return_value=None), patch.object(
+                diag, "containers", return_value=[]), patch.object(
+                diag, "metrics", return_value=None), patch.object(
+                diag, "sampler_state", return_value=None), patch.object(
+                diag, "private_file", return_value="a"*40):
+                checks = diag.snapshot()["checks"]
+                self.assertEqual(checks["rollback_images"], expected_images)
+                self.assertEqual(checks["platform_backup_header"], expected_header)
+                self.assertEqual(checks["rollback_inputs"], "PASS" if images is True and header is True else "REVIEW")
+
+
+if __name__ == "__main__":
+    unittest.main()

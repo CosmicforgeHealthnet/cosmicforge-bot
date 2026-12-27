@@ -397,15 +397,66 @@ def sampler_launch_failure(invocation):
     return "SERVICE_FAILED"
 
 
+# systemd manager's structured terminal start-job messages. This service is
+# Type=oneshot without RemainAfterExit or ignored exit statuses: a successful
+# start job finishes only after its ExecStart has completed.
+SAMPLER_START_DONE = "39f53479d3a045ac8e11786248231fbf"
+SAMPLER_START_FAILED = "be02cf6855d2428ba40df7e9d022f03d"
+
+
+def previous_sampler_completion(started):
+    """Read only the latest terminal start job from PID 1 in the current boot.
+
+    During its own ExecStart, systemd resets the service's execution fields.
+    The current publication cannot prove its own subsequent exit. Only an
+    independently recorded terminal job strictly before this start can do so.
+    """
+    if started <= 0:
+        return None
+    unit = MONITOR_UNIT + ".service"
+    try:
+        # Same-field journal matches are ORed; all other fields are ANDed.
+        # Fetch the newest success OR failure, never skip a newer failure.
+        raw = command("/usr/bin/journalctl", "--boot", "--no-pager", "--lines=1",
+                      "--output=json", "--output-fields=MESSAGE_ID,UNIT,_PID,JOB_TYPE,JOB_RESULT",
+                      "_PID=1", "UNIT=" + unit, "JOB_TYPE=start",
+                      "MESSAGE_ID=" + SAMPLER_START_DONE, "MESSAGE_ID=" + SAMPLER_START_FAILED,
+                      timeout=4)
+        event = read_json(raw, max_bytes=4096)
+        if (event.get("_PID") != "1" or event.get("UNIT") != unit
+                or event.get("JOB_TYPE") != "start"):
+            return None
+        timestamp = event.get("__MONOTONIC_TIMESTAMP")
+        if not isinstance(timestamp, str) or not re.fullmatch(r"[0-9]{1,20}", timestamp):
+            return None
+        completed = int(timestamp)
+        if not 0 < completed < started:
+            return None
+        age = number((time.monotonic_ns() // 1000 - completed) / 1_000_000)
+        if age is None:
+            return None
+        message, result = event.get("MESSAGE_ID"), event.get("JOB_RESULT")
+        if message == SAMPLER_START_DONE and result == "done":
+            return "success", age
+        if message == SAMPLER_START_FAILED and isinstance(result, str) and result and result != "done":
+            return "failed", age
+    except FAILURES:
+        pass
+    return None
+
+
 def sampler_state():
     timer = command("/usr/bin/systemctl", "show", "--property=ActiveState", "--value",
                     MONITOR_UNIT + ".timer", timeout=4).strip()
     unit = command("/usr/bin/systemctl", "show", "--property=Result", "--property=ExecMainStatus",
-                   "--property=ExecMainExitTimestampMonotonic", "--property=InvocationID", MONITOR_UNIT + ".service", timeout=4)
+                   "--property=ExecMainExitTimestampMonotonic", "--property=ExecMainStartTimestampMonotonic",
+                   "--property=ActiveState", "--property=SubState", "--property=InvocationID",
+                   MONITOR_UNIT + ".service", timeout=4)
     values = dict(line.split("=", 1) for line in unit.splitlines() if "=" in line)
     result = choice(values.get("Result"), {"success", "resources", "timeout", "exit-code", "signal",
                     "core-dump", "start-limit-hit", "watchdog", "protocol"})
-    status = digits(int(values.get("ExecMainStatus", "0")))
+    raw_status = values.get("ExecMainStatus")
+    status = digits(int(raw_status)) if raw_status is not None else None
     exited = int(values.get("ExecMainExitTimestampMonotonic", "0"))
     age = number((time.monotonic_ns() // 1000 - exited) / 1_000_000) if exited > 0 else None
     if timer != "active":
@@ -416,8 +467,24 @@ def sampler_state():
             state = "EXECUTION_REFUSED"
         elif result == "exit-code" and status == 2:
             state = sampler_launch_failure(values.get("InvocationID", ""))
-    elif age is None:
+    elif values.get("ActiveState") == "activating" and values.get("SubState") == "start":
+        # ExecMainStatus=0 and Result=success can describe the not-yet-exited
+        # invocation, not its predecessor. Neither is completion evidence.
+        prior = previous_sampler_completion(int(values.get("ExecMainStartTimestampMonotonic", "0")))
+        result, status, age = None, None, None
+        if prior is None:
+            state = "NO_COMPLETION"
+        else:
+            outcome, age = prior
+            if outcome == "success":
+                result = "success"
+                state = "RECENT_COMPLETION" if age <= 420 else "STALE_COMPLETION"
+            else:
+                state = "SERVICE_FAILED"
+    elif values.get("ActiveState") != "inactive" or age is None or status is None:
         state = "NO_COMPLETION"
+    elif status != 0:
+        state = "SERVICE_FAILED"
     else:
         state = "RECENT_COMPLETION" if age <= 420 else "STALE_COMPLETION"
     return {"state": state, "timer_active": timer == "active", "last_result": result,
@@ -449,6 +516,12 @@ def snapshot(supervised_revision=None, *, state=STATE):
     check("accepted_revision", bool(expected and deploy.get("accepted_revision")))
     check("rollback_inputs", deploy.get("rollback_images_present") is True
           and deploy.get("platform_backup_header_verified") is True)
+    # Keep the aggregate verdict, while distinguishing the two read-only
+    # subchecks without exposing image names, paths, or backup metadata.
+    for name, field in (("rollback_images", "rollback_images_present"),
+                        ("platform_backup_header", "platform_backup_header_verified")):
+        value = deploy.get(field)
+        flags[name] = "PASS" if value is True else "REVIEW" if value is False else "UNAVAILABLE"
     if inventory is not None:
         check("containers", Counter(service for _, service, _ in rows) == SERVICES
               and all(value["running"] and value["health"] == "healthy" for _, _, value in rows))

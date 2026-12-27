@@ -40,7 +40,8 @@ def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monke
     report.write_text(json.dumps({"schema": diag.SCHEMA, "observed_at_unix": int(time.time()),
         "deployment": {"revision": "a" * 40, "account": "private identifier"},
         "source": source,
-        "checks": {"containers": "PASS", "runtime": "private information", "other": "PASS"},
+        "checks": {"containers": "PASS", "runtime": "private information", "other": "PASS",
+                   "rollback_images": "PASS", "platform_backup_header": "private path"},
         "periodic_sampler": {"state": "EXECUTION_REFUSED", "last_exit_status": 203},
         "broker_aggregates": {"accounts": 12}}))
     monkeypatch.setattr(diag, "REPORT", report)
@@ -53,6 +54,8 @@ def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monke
     result = diag.actions_snapshot(response, "valid")
     assert result["source"] == expected_source
     assert result["checks"]["containers"] == "PASS"
+    assert result["checks"]["rollback_images"] == "PASS"
+    assert result["checks"]["platform_backup_header"] == "UNAVAILABLE"
     assert result["checks"]["runtime"] == "UNAVAILABLE"
     assert result["periodic_monitor_state"] == "EXECUTION_REFUSED"
     assert result["periodic_monitor_exit_status"] == 203

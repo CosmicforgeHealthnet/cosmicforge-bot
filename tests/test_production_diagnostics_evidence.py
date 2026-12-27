@@ -13,7 +13,8 @@ from unittest.mock import patch
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/production-diagnostics.yml"
 REQUIRED = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
             "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage")
-OPTIONAL = ("market_data", "reconciliation", "rollback_inputs", "resources", "periodic_monitor")
+OPTIONAL = ("market_data", "reconciliation", "rollback_inputs", "rollback_images",
+            "platform_backup_header", "resources", "periodic_monitor")
 
 
 class DiagnosticEvidenceTests(unittest.TestCase):
@@ -37,13 +38,17 @@ class DiagnosticEvidenceTests(unittest.TestCase):
     def test_sanitized_evidence_and_optional_warning(self):
         report = {"observed_at_unix": 1798329427, "source": "PERIODIC_SERVICE",
                   "checks": dict.fromkeys(REQUIRED + OPTIONAL, "PASS")}
-        report["checks"].update({"market_data": "REVIEW", "reconciliation": "SECRET", "PRIVATE_KEY": "PASS"})
+        report["checks"].update({"market_data": "REVIEW", "reconciliation": "SECRET",
+                                 "rollback_inputs": "REVIEW", "rollback_images": "PASS",
+                                 "platform_backup_header": "UNAVAILABLE", "PRIVATE_KEY": "PASS"})
         stdout, summary, error = self.execute_verdict(report)
         self.assertIsNone(error)
         for output in (stdout, summary):
             self.assertIn("Source: PERIODIC_SERVICE", output)
             self.assertIn("market_data: REVIEW", output)
             self.assertIn("reconciliation: UNAVAILABLE", output)
+            self.assertIn("rollback_images: PASS", output)
+            self.assertIn("platform_backup_header: UNAVAILABLE", output)
             self.assertNotIn("SECRET", output)
             self.assertNotIn("PRIVATE_KEY", output)
         self.assertIn("administrator review: market_data, reconciliation", stdout)
