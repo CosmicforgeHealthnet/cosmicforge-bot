@@ -563,18 +563,21 @@ def test_bridge_test_runs_off_the_event_loop_and_revalidates_before_each_request
 
     # The handler's blocking part (requests + DNS) is a plain function run in the threadpool.
     assert not inspect.iscoroutinefunction(brokers._test_mt_bridge_connection)
-    assert not inspect.iscoroutinefunction(brokers.validate_connection)
-    assert _test_bridge(api_client, "https://93.184.216.34:8443").json()["ok"] is True
-    client = fake_bridge.created[0]
-    assert client.called_on_event_loop is False
+    url = "https://93.184.216.34:8443"
+    assert _test_bridge(api_client, url).json()["ok"] is True
+    draft = _broker_draft(api_client, "mt5", {"bridge_url": url, "bridge_token": "bridge-token"})
+    assert api_client.post(f"/api/v1/brokers/{draft}/validate", headers=_auth(ALICE)).json()["success"] is True
+    assert len(fake_bridge.created) == 2
+    assert all(client.called_on_event_loop is False for client in fake_bridge.created)
 
     # The client was given a guard that re-applies the outbound policy to the
     # validated destination; MTBridgeClient runs it before every request.
-    assert callable(client.destination_guard)
-    client.destination_guard()                                   # still a public address: passes
-    with patch.object(brokers, "revalidate_destination", side_effect=UnsafeDestinationError("DESTINATION_NOT_ALLOWED")):
-        with pytest.raises(UnsafeDestinationError):
-            client.destination_guard()
+    for client in fake_bridge.created:
+        assert callable(client.destination_guard)
+        client.destination_guard()                               # still a public address: passes
+        with patch.object(brokers, "revalidate_destination", side_effect=UnsafeDestinationError("DESTINATION_NOT_ALLOWED")):
+            with pytest.raises(UnsafeDestinationError):
+                client.destination_guard()
 
 
 def test_bridge_failure_never_echoes_the_upstream_response(api_client, fake_bridge, monkeypatch):
@@ -769,6 +772,54 @@ def _test_ibkr(api_client, as_admin=False, **credentials):
         headers=_auth(ADMIN, "admin") if as_admin else _auth(ALICE),
         json={"broker_id": "ibkr", "environment": "paper", "credentials": credentials},
     )
+
+
+def _broker_draft(api_client, broker_id, credentials):
+    headers = _auth(ALICE)
+    draft = api_client.post("/api/v1/brokers/connect", headers=headers,
+                            json={"broker_id": broker_id, "market_type": "futures"})
+    assert draft.status_code == 200
+    account_id = draft.json()["account_id"]
+    saved = api_client.post(f"/api/v1/brokers/{account_id}/credentials", headers=headers,
+                            json={"credentials": credentials})
+    assert saved.status_code == 200
+    return account_id
+
+
+@pytest.mark.parametrize("broker", ["binance", "bybit", "bingx", "oanda"])
+def test_legacy_broker_routes_do_not_claim_an_unverified_connection(api_client, broker):
+    headers = _auth(ALICE)
+    credentials = {"api_key": "unvalidated-key"}
+    probe = api_client.post("/api/v1/brokers/test-connection", headers=headers,
+                            json={"broker_id": broker, "environment": "paper", "credentials": credentials})
+    assert probe.status_code == 200 and probe.json()["ok"] is False
+    account_id = _broker_draft(api_client, broker, credentials)
+    response = api_client.post(f"/api/v1/brokers/{account_id}/validate", headers=headers)
+    assert response.status_code == 200 and response.json()["success"] is False
+    accounts = api_client.get("/api/v1/brokers/accounts", headers=headers).json()["accounts"]
+    account = next(account for account in accounts if account["id"] == account_id)
+    assert account["status"] == "error" and account["last_validated_at"] is None
+
+
+def test_ibkr_draft_requires_the_selected_account_from_the_verified_gateway(api_client, fake_ibkr):
+    headers = _auth(ALICE)
+    credentials = {"host": "127.0.0.1", "port": 4002, "account_id": "unavailable"}
+    account_id = _broker_draft(api_client, "ibkr", credentials)
+    url = f"/api/v1/brokers/{account_id}/validate"
+    rejected = api_client.post(url, headers=headers)
+    assert rejected.json()["success"] is False
+    assert "unavailable" in rejected.json()["error"]
+    credentials["account_id"] = "U1234567"
+    saved = api_client.post(f"/api/v1/brokers/{account_id}/credentials", headers=headers,
+                            json={"credentials": credentials})
+    assert saved.status_code == 200
+    confirmed = api_client.post(url, headers=headers)
+    assert confirmed.json()["success"] is True
+    accounts = api_client.get("/api/v1/brokers/accounts", headers=headers).json()["accounts"]
+    account = next(account for account in accounts if account["id"] == account_id)
+    assert account["status"] == "connected" and account["masked_key"] == "U1234567"
+    assert fake_ibkr.calls == [("127.0.0.1", 4002)] * 2
+    assert fake_ibkr.closed == fake_ibkr.opened
 
 
 def test_ibkr_test_connection_guards_host_and_port(api_client, fake_ibkr, monkeypatch):
