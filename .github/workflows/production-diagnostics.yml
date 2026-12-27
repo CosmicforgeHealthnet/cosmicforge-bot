@@ -60,6 +60,7 @@ jobs:
           EXPECTED_REVISION: ${{ github.event.workflow_run.head_sha || inputs.expected_revision || github.sha }}
         shell: python
         run: |
+          from datetime import datetime, timezone
           import json
           import os
           import re
@@ -147,8 +148,30 @@ jobs:
           checks = report["checks"]
           required = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
                       "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage")
-          if any(checks.get(name) != "PASS" for name in required):
-              raise SystemExit("A required operational check needs administrator review")
-          if any(checks.get(name) != "PASS" for name in ("market_data", "reconciliation", "rollback_inputs", "resources")):
-              print("::warning::One or more operational observations need administrator review.")
+          optional = ("market_data", "reconciliation", "rollback_inputs", "resources", "periodic_monitor")
+          # The repository is public: emit only the same allowlisted evidence
+          # already returned by the restricted endpoint, never private payloads.
+          source = report.get("source")
+          if source not in ("SUPERVISED_RELEASE", "PERIODIC_SERVICE"):
+              source = "UNAVAILABLE"
+          observed_utc = datetime.fromtimestamp(report["observed_at_unix"], timezone.utc).isoformat()
+          evidence = [f"Revision: {expected}", f"Observed at: {observed_utc}", f"Source: {source}"]
+          required_review = []
+          optional_review = []
+          for name in required + optional:
+              status = checks.get(name)
+              if status not in ("PASS", "REVIEW", "UNAVAILABLE"):
+                  status = "UNAVAILABLE"
+              evidence.append(f"{name}: {status}")
+              if status != "PASS":
+                  (required_review if name in required else optional_review).append(name)
+          for line in evidence:
+              print(line)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### Restricted production evidence\n\n")
+              summary.write("\n".join(f"- {line}" for line in evidence) + "\n")
+          if optional_review:
+              print("::warning::Operational observations need administrator review: " + ", ".join(optional_review))
+          if required_review:
+              raise SystemExit("Required operational checks need administrator review: " + ", ".join(required_review))
           print("The approved revision has fresh runtime and closed LIVE entry evidence.")
