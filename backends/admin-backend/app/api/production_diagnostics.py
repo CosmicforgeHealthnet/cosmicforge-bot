@@ -26,6 +26,7 @@ REPORT = Path("/run/cf-production-diagnostics/latest.json")
 SCHEMA = "cftradex.production-diagnostics/1"
 HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 KEY_REFRESH = Lock()
+SOURCES = ("SUPERVISED_RELEASE", "PERIODIC_SERVICE")
 CHECKS = ("accepted_revision", "containers", "container_revisions", "runtime", "live_entries_closed",
           "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage",
           "market_data", "reconciliation", "rollback_inputs", "resources", "periodic_monitor")
@@ -115,6 +116,7 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
     report = snapshot()
     deployment = report.get("deployment") or {}
     serving = deployment.get("revision")
+    source = report.get("source")
     checks = report.get("checks") or {}
     sampler = report.get("periodic_sampler") or {}
     sampler_state = sampler.get("state") if isinstance(sampler, dict) else None
@@ -123,6 +125,7 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
     # This GitHub repository is public. The workflow never receives account
     # aggregates, resource observations, raw logs or incident statistics.
     return {"schema": SCHEMA, "observed_at_unix": report["observed_at_unix"],
+            "source": source if source in SOURCES else "UNAVAILABLE",
             "revision": serving if isinstance(serving, str) and re.fullmatch(r"[a-f0-9]{40}", serving) else None,
             "periodic_monitor_state": sampler_state if sampler_state in SAMPLER_STATES else "UNAVAILABLE",
             "periodic_monitor_exit_status": exit_status if type(exit_status) is int and 0 <= exit_status <= 255 else None,
