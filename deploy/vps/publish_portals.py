@@ -355,15 +355,21 @@ def check_serving_portals():
         check_portal(portal)
 
 
-def aliases_already_serve_release(projects, targets, sha):
+def serving_release_deployments(projects, targets, sha):
+    """Retain only aliases independently verified on the exact approved release."""
+    serving = {}
     for project, domain in projects.values():
         deployment = targets[domain]
         if not deployment:
-            return False
+            continue
         details = vercel(f"/v13/deployments/{deployment}?withGitRepoInfo=true")
-        if not is_ready_release(details, project, deployment, sha):
-            return False
-    return True
+        if is_ready_release(details, project, deployment, sha):
+            serving[project] = deployment
+    return serving
+
+
+def aliases_already_serve_release(projects, targets, sha):
+    return len(serving_release_deployments(projects, targets, sha)) == len(projects)
 
 
 def ready_staged_deployment(project, targets, sha):
@@ -389,14 +395,19 @@ def publish(sha):
     website = website_project()
     projects = {**PORTALS, "website": (website, APEX)}
     baseline = production_alias_targets(projects)
-    if aliases_already_serve_release(projects, baseline, sha):
+    already_serving = serving_release_deployments(projects, baseline, sha)
+    if len(already_serving) == len(projects):
         # A same-revision VPS diagnostic retry should not request new Vercel builds.
         check_serving_portals()
         require_tip(sha)
         require_unchanged_aliases(projects, baseline)
         print(f"Verified all serving production portals already publish {sha}", flush=True)
         return
-    staged = {project: ready_staged_deployment(project, baseline.values(), sha) for project, _ in projects.values()}
+    # A previous promotion may have stopped after moving only some aliases.
+    # Do not consume build quota to replace an already-correct production
+    # target. All remaining candidates must still be ready before any move.
+    staged = {project: already_serving.get(project) or ready_staged_deployment(
+        project, baseline.values(), sha) for project, _ in projects.values()}
     # Check the website first. A quota refusal there should not generate fresh
     # user and admin builds that cannot be promoted in this run.
     for portal in ("website", *PORTALS):
@@ -415,10 +426,11 @@ def publish(sha):
                 raise RuntimeError(f"Vercel refused the {portal} build (HTTP {exc.code}). Portal promotion is pending.") from None
             raise
         staged[project] = result["id"]
-    for portal, (project, _) in projects.items():
+    for portal, (project, domain) in projects.items():
         deployment = staged[project]
         wait_ready(portal, project, deployment, sha)
-        if deployment in baseline.values():
+        if deployment in baseline.values() and not (
+                already_serving.get(project) == deployment == baseline[domain]):
             raise RuntimeError("Staged deployment is already a production alias target")
     require_tip(sha)
     check_gateway()
@@ -428,6 +440,8 @@ def publish(sha):
     for project, domain in projects.values():
         deployment = staged[project]
         require_tip(sha)
+        if already_serving.get(project) == deployment:
+            continue
         vercel(f"/v10/projects/{project}/promote/{deployment}", {})
         for _ in range(60):
             try:
@@ -443,6 +457,9 @@ def publish(sha):
         else:
             raise TimeoutError(f"Promotion unconfirmed for {domain}")
     check_serving_portals()
+    final_targets = production_alias_targets(projects)
+    if any(final_targets[domain] != staged[project] for project, domain in projects.values()):
+        raise RuntimeError("Production aliases do not match the verified release")
 
 
 if __name__ == "__main__":
