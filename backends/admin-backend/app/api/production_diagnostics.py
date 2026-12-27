@@ -33,6 +33,7 @@ CHECKS = ("accepted_revision", "containers", "container_revisions", "runtime", "
           "resources", "periodic_monitor")
 BACKUP_HEADER_STATES = ("HEADER_VERIFIED", "INVALID_HEADER", "NO_REGULAR_ARCHIVE",
                         "UNTRUSTED_ARCHIVE", "READ_DENIED", "PATH_MISSING", "IO_UNAVAILABLE")
+BACKUP_READ_DENIED_STAGES = ("DIRECTORY_ENUMERATION", "ENTRY_METADATA", "ARCHIVE_OPEN", "ARCHIVE_METADATA", "HEADER_READ")
 SQLITE_STATES = ("VERIFIED", "INTEGRITY_REVIEW", "BUDGET_INTERRUPTED", "LOCK_UNAVAILABLE", "IO_UNAVAILABLE")
 SAMPLER_STATES = ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "SCRIPT_PATH_MISSING",
                   "SCRIPT_PATH_UNREADABLE", "INVOCATION_REFUSED", "NO_COMPLETION",
@@ -129,6 +130,7 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
     deployment = report.get("deployment") or {}
     serving = deployment.get("revision")
     backup_header_state = deployment.get("platform_backup_header_state")
+    backup_denied_stage = deployment.get("platform_backup_read_denied_stage")
     source = report.get("source")
     checks = report.get("checks") or {}
     runtime = report.get("runtime")
@@ -148,6 +150,9 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
             "demo_effective": gate_state(runtime.get("demo_system_gate")),
             "sqlite_quick_check_state": sqlite_state if sqlite_state in SQLITE_STATES else "UNAVAILABLE",
             "platform_backup_header_state": backup_header_state if backup_header_state in BACKUP_HEADER_STATES else "UNAVAILABLE",
+            "platform_backup_read_denied_stage": backup_denied_stage if (
+                backup_header_state == "READ_DENIED" and backup_denied_stage in BACKUP_READ_DENIED_STAGES
+            ) else "UNAVAILABLE",
             "periodic_monitor_state": sampler_state if sampler_state in SAMPLER_STATES else "UNAVAILABLE",
             "periodic_monitor_exit_status": exit_status if type(exit_status) is int and 0 <= exit_status <= 255 else None,
             "checks": {name: checks.get(name) if checks.get(name) in ("PASS", "REVIEW", "UNAVAILABLE")

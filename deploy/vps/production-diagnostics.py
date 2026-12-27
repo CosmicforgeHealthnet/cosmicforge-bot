@@ -344,30 +344,39 @@ def platform_backup_observation():
     A denied read is an unavailable observation, not an invalid archive.
     """
     report = {"platform_backup_header_verified": None, "platform_backup_age_seconds": None,
-              "platform_backup_header_state": "IO_UNAVAILABLE"}
+              "platform_backup_header_state": "IO_UNAVAILABLE", "platform_backup_read_denied_stage": None}
+    stage = "DIRECTORY_ENUMERATION"
     try:
         with os.scandir(BACKUPS) as entries:
-            valid = [(entry.stat(follow_symlinks=False), entry.path) for entry in entries
-                     if re.fullmatch(r"platform-[0-9A-Za-z_.-]+\.dump", entry.name)
-                     and entry.is_file(follow_symlinks=False)]
+            valid = []
+            for entry in entries:
+                if re.fullmatch(r"platform-[0-9A-Za-z_.-]+\.dump", entry.name):
+                    stage = "ENTRY_METADATA"
+                    if entry.is_file(follow_symlinks=False):
+                        valid.append((entry.stat(follow_symlinks=False), entry.path))
+                    stage = "DIRECTORY_ENUMERATION"
         if not valid:
             report["platform_backup_header_state"] = "NO_REGULAR_ARCHIVE"
             return report
         _, backup = max(valid, key=lambda item: item[0].st_mtime)
         # Nonblocking open protects against a regular file being replaced by
         # a FIFO between enumeration and open; no symlink is followed.
+        stage = "ARCHIVE_OPEN"
         fd = os.open(backup, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
+            stage = "ARCHIVE_METADATA"
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
                 report["platform_backup_header_state"] = "UNTRUSTED_ARCHIVE"
                 return report
+            stage = "HEADER_READ"
             verified = stream.read(5) == b"PGDMP"
             report["platform_backup_header_verified"] = verified
             report["platform_backup_age_seconds"] = number(round(time.time() - info.st_mtime))
             report["platform_backup_header_state"] = "HEADER_VERIFIED" if verified else "INVALID_HEADER"
     except PermissionError:
         report["platform_backup_header_state"] = "READ_DENIED"
+        report["platform_backup_read_denied_stage"] = stage
     except FileNotFoundError:
         report["platform_backup_header_state"] = "PATH_MISSING"
     except FAILURES:
