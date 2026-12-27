@@ -99,6 +99,7 @@ def test_read_only_projection_distinguishes_complete_books_from_missing_evidence
     assert "321.12" not in output
     data = json.loads(output)
     assert data["sqlite_quick_check"] is True
+    assert data["sqlite_quick_check_state"] == "VERIFIED"
     assert data["broker_aggregates"]["BINANCE"]["conditional_books"] == 1
     assert data["broker_aggregates"]["BINANCE"]["conditional_orders"] == 0
     assert data["broker_aggregates"]["OANDA"] == {"connected": 1, "missing_or_stale": 1}

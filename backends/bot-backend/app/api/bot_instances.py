@@ -10,7 +10,7 @@ import logging
 
 from app.core.auth import get_current_active_user, require_admin, require_permission
 from app.core.bot_instance_service import BotActivationIdentityError, BotInstanceService, get_bot_instance_service
-from app.core.plan_gate import is_live_mode, require_live_trading
+from app.core.plan_gate import is_live_mode, require_live_trading, uses_real_capital
 from app.models.bot_instance_models import BotInstance
 from shared_lib.persistence.db import DB
 
@@ -362,18 +362,6 @@ def update_bot_instance(
         raise HTTPException(status_code=422, detail=str(exc))
 
 
-def _on_demo_account(db, broker_account_id) -> bool:
-    """True only when the broker account row says DEMO. Missing, unreadable or
-    unrecognised is not demo: the live-trading gate then applies."""
-    try:
-        from shared_lib.broker.environment import normalize_environment
-        with db.connect() as conn:
-            row = conn.execute("SELECT environment FROM broker_accounts WHERE id = ?", (broker_account_id,)).fetchone()
-        return bool(row) and bool(row[0]) and normalize_environment(row[0]).value.upper() == "DEMO"
-    except Exception:
-        return False
-
-
 @router.post("/bot-instances/{instance_id}/start", response_model=BotInstance)
 def start_bot_instance(
     instance_id: str,
@@ -394,7 +382,7 @@ def start_bot_instance(
     # broker-executed bot on a DEMO exchange account ("live" mode, demo money)
     # is a demo bot; the environment is the broker account's, and an account
     # that cannot be read is treated as live (the gate stays closed).
-    if is_live_mode(instance.mode) and not _on_demo_account(service.db, instance.broker_account_id):
+    if is_live_mode(instance.mode) and uses_real_capital(service.db, user["id"], instance.broker_account_id):
         require_live_trading(service.db, user["id"], "start live bots")
 
     try:

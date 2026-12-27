@@ -136,9 +136,14 @@ with sqlite3.connect("file:/var/lib/cosmicforge/cosmicforge.db?mode=ro", uri=Tru
     ).fetchone()[0]
     try:
         integrity = db.execute("PRAGMA quick_check(1)").fetchone() == ("ok",)
-    except sqlite3.OperationalError:
+        integrity_state = "VERIFIED" if integrity else "INTEGRITY_REVIEW"
+    except sqlite3.OperationalError as exc:
         integrity = None
-    print(json.dumps({"sqlite_quick_check": integrity, "broker_aggregates": by_venue, "metrics": metrics,
+        error_code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
+        integrity_state = {sqlite3.SQLITE_INTERRUPT: "BUDGET_INTERRUPTED", sqlite3.SQLITE_BUSY: "LOCK_UNAVAILABLE",
+                           sqlite3.SQLITE_LOCKED: "LOCK_UNAVAILABLE"}.get(error_code, "IO_UNAVAILABLE")
+    print(json.dumps({"sqlite_quick_check": integrity, "sqlite_quick_check_state": integrity_state,
+                      "broker_aggregates": by_venue, "metrics": metrics,
                       "expected_migrations": [[m.version, m.checksum()] for m in all_migrations()]}))
 """
 
@@ -332,10 +337,49 @@ def runtime_health(cid):
     }
 
 
+def platform_backup_observation():
+    """Classify the latest archive header without exporting its path or contents.
+
+    The sampler's existing sandbox and file ownership requirements are unchanged.
+    A denied read is an unavailable observation, not an invalid archive.
+    """
+    report = {"platform_backup_header_verified": None, "platform_backup_age_seconds": None,
+              "platform_backup_header_state": "IO_UNAVAILABLE"}
+    try:
+        with os.scandir(BACKUPS) as entries:
+            valid = [(entry.stat(follow_symlinks=False), entry.path) for entry in entries
+                     if re.fullmatch(r"platform-[0-9A-Za-z_.-]+\.dump", entry.name)
+                     and entry.is_file(follow_symlinks=False)]
+        if not valid:
+            report["platform_backup_header_state"] = "NO_REGULAR_ARCHIVE"
+            return report
+        _, backup = max(valid, key=lambda item: item[0].st_mtime)
+        # Nonblocking open protects against a regular file being replaced by
+        # a FIFO between enumeration and open; no symlink is followed.
+        fd = os.open(backup, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                report["platform_backup_header_state"] = "UNTRUSTED_ARCHIVE"
+                return report
+            verified = stream.read(5) == b"PGDMP"
+            report["platform_backup_header_verified"] = verified
+            report["platform_backup_age_seconds"] = number(round(time.time() - info.st_mtime))
+            report["platform_backup_header_state"] = "HEADER_VERIFIED" if verified else "INVALID_HEADER"
+    except PermissionError:
+        report["platform_backup_header_state"] = "READ_DENIED"
+    except FileNotFoundError:
+        report["platform_backup_header_state"] = "PATH_MISSING"
+    except FAILURES:
+        pass
+    return report
+
+
 def deployment(state):
     report = {"revision": None, "previous_revision": None, "accepted_revision": False,
               "last_release": None, "rollback_images_present": None,
-              "platform_backup_header_verified": None, "platform_backup_age_seconds": None}
+              "platform_backup_header_verified": None, "platform_backup_age_seconds": None,
+              "platform_backup_header_state": "IO_UNAVAILABLE"}
     report["revision"] = revision(private_file(state / "current_tag", 200).strip())
     try:
         report["previous_revision"] = revision(private_file(state / "previous_tag", 200).strip())
@@ -354,18 +398,7 @@ def deployment(state):
             report["rollback_images_present"] = labels == [previous] * len(images)
         except FAILURES:
             report["rollback_images_present"] = False
-    try:
-        valid = [(entry.stat(follow_symlinks=False), entry.path) for entry in os.scandir(BACKUPS)
-                 if re.fullmatch(r"platform-[0-9A-Za-z_.-]+\.dump", entry.name) and entry.is_file(follow_symlinks=False)]
-        _, backup = max(valid, key=lambda item: item[0].st_mtime)
-        fd = os.open(backup, os.O_RDONLY | os.O_NOFOLLOW)
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            if stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022:
-                report["platform_backup_header_verified"] = stream.read(5) == b"PGDMP"
-                report["platform_backup_age_seconds"] = number(round(time.time() - info.st_mtime))
-    except FAILURES:
-        pass
+    report.update(platform_backup_observation())
     return report
 
 
@@ -573,8 +606,10 @@ def snapshot(supervised_revision=None, *, state=STATE):
                                  if v is not None} for venue in VENUES if venue in groups}
         risk = counters(nested(legacy, "metrics"), RUNTIME_COUNTS)
         integrity = boolean(legacy.get("sqlite_quick_check"))
-        report["runtime_database"] = {"sqlite_quick_check": integrity, "broker_aggregates": broker_counts,
-                                      "metrics": risk}
+        integrity_state = choice(legacy.get("sqlite_quick_check_state"), {"VERIFIED", "INTEGRITY_REVIEW",
+                                 "BUDGET_INTERRUPTED", "LOCK_UNAVAILABLE", "IO_UNAVAILABLE"})
+        report["runtime_database"] = {"sqlite_quick_check": integrity, "sqlite_quick_check_state": integrity_state,
+                                      "broker_aggregates": broker_counts, "metrics": risk}
         if integrity is None:
             flags["runtime_database"] = "UNAVAILABLE"
         else:

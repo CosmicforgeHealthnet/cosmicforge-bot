@@ -63,6 +63,8 @@ def test_portal_release_is_pinned_and_staged_before_promotion(monkeypatch, failu
                                                         "protected": False})
 
     def api(path, body=None):
+        if path.startswith("/v7/deployments?"):
+            return {"deployments": []}
         for name, (project, domain) in targets.items():
             if path == f"/v9/projects/{project}":
                 return {"id": project, "accountId": portals.TEAM, "autoAssignCustomDomains": failure == "automatic_alias",
@@ -352,6 +354,8 @@ def test_portal_retry_verifies_existing_exact_production_deployments(monkeypatch
     calls = []
 
     def api(path, body=None):
+        if path.startswith("/v7/deployments?"):
+            return {"deployments": []}
         if body is not None:
             assert path == "/v13/deployments?forceNew=1"
             raise RuntimeError("Fresh staging required")
@@ -380,6 +384,63 @@ def test_portal_retry_verifies_existing_exact_production_deployments(monkeypatch
         with pytest.raises(RuntimeError, match="Fresh staging required"):
             portals.publish(sha)
         assert "serving" not in calls
+
+
+@pytest.mark.parametrize("website_quota_refused", [False, True])
+def test_retry_builds_only_missing_website_before_promoting_verified_portals(monkeypatch, website_quota_refused):
+    from urllib.error import HTTPError
+    from urllib.parse import parse_qs, urlsplit
+
+    spec = importlib.util.spec_from_file_location("publish_portals", MODULE.with_name("publish_portals.py"))
+    portals = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(portals)
+    sha, site = "a" * 40, "prj_site"
+    projects = {**portals.PORTALS, "website": (site, portals.APEX)}
+    alias_targets = {domain: None for _, domain in projects.values()}
+    alias_targets["www." + portals.APEX] = None
+    releases = {"dpl_" + portal: (project, domain) for portal, (project, domain) in projects.items()}
+    builds, promotions, verified = [], [], set()
+
+    def api(path, body=None):
+        if path.startswith("/v7/deployments?"):
+            query = parse_qs(urlsplit(path).query)
+            project = query["projectId"][0]
+            assert query["sha"] == [sha] and query["target"] == ["production"] and query["state"] == ["READY"]
+            return {"deployments": [{"uid": deployment} for deployment, (owner, _) in releases.items()
+                                    if owner == project and owner != site]}
+        if path == "/v13/deployments?forceNew=1":
+            builds.append(body["project"])
+            assert body["project"] == site
+            if website_quota_refused:
+                raise HTTPError(path, 402, "refused", {}, None)
+            return {"id": "dpl_website"}
+        if path.startswith("/v13/deployments/dpl_"):
+            deployment = urlsplit(path).path.rsplit("/", 1)[-1]
+            project, _ = releases[deployment]
+            verified.add(deployment)
+            return {"id": deployment, "projectId": project, "target": "production", "readyState": "READY",
+                    "gitSource": {"type": "github", "repoId": portals.REPO_ID, "sha": sha}}
+        if "/promote/" in path:
+            assert verified == set(releases) and builds == [site]
+            deployment = path.rsplit("/", 1)[-1]
+            promotions.append(deployment)
+            alias_targets[releases[deployment][1]] = deployment
+            return {}
+        return {"id": alias_targets[path.rsplit("/", 1)[-1]], "readyState": "READY"}
+
+    monkeypatch.setattr(portals, "vercel", api)
+    for check in ("require_tip", "check_gateway", "check_website_gateway", "require_staging", "website_domains",
+                  "check_serving_portals"):
+        monkeypatch.setattr(portals, check, lambda *_: None)
+    monkeypatch.setattr(portals, "website_project", lambda: site)
+    monkeypatch.setattr(portals, "production_alias_targets", lambda _: dict(alias_targets))
+    if website_quota_refused:
+        with pytest.raises(RuntimeError, match="website build \\(HTTP 402\\)"):
+            portals.publish(sha)
+        assert builds == [site] and not promotions
+    else:
+        portals.publish(sha)
+        assert builds == [site] and len(promotions) == 3
 
 
 @pytest.mark.parametrize("fault", [None, "credentialed", "private", "wildcard", "no_plans"])

@@ -24,6 +24,7 @@ from typing import Any, Dict
 from fastapi import HTTPException
 
 from shared_lib.billing.enforcement import billing_enforced
+from shared_lib.broker.environment import BrokerEnvironment, normalize_environment
 
 LIVE_TRADING_NOT_IN_PLAN = "LIVE_TRADING_NOT_IN_PLAN"
 BOT_LIMIT_REACHED = "BOT_LIMIT_REACHED"
@@ -31,6 +32,17 @@ BOT_LIMIT_REACHED = "BOT_LIMIT_REACHED"
 
 def is_live_mode(mode: Any) -> bool:
     return str(mode or "").strip().lower() == "live"
+
+
+def uses_real_capital(db: Any, user_id: str, account_id: str) -> bool:
+    """Exempt only an owned account with a positively identified DEMO environment."""
+    try:
+        with db.connect() as conn:
+            row = conn.execute("SELECT environment FROM broker_accounts WHERE id = ? AND user_id = ?",
+                               (account_id, user_id)).fetchone()
+        return row is None or normalize_environment(row[0]) != BrokerEnvironment.DEMO
+    except Exception:
+        return True
 
 
 def live_trading_allowed(db: Any, user_id: str) -> bool:
@@ -81,6 +93,7 @@ __all__ = [
     "BOT_LIMIT_REACHED",
     "billing_enforced",
     "is_live_mode",
+    "uses_real_capital",
     "live_trading_allowed",
     "live_trading_denied_detail",
     "require_live_trading",

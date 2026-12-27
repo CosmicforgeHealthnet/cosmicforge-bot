@@ -157,6 +157,20 @@ jobs:
               source = "UNAVAILABLE"
           observed_utc = datetime.fromtimestamp(report["observed_at_unix"], timezone.utc).isoformat()
           evidence = [f"Revision: {expected}", f"Observed at: {observed_utc}", f"Source: {source}"]
+          backup_state = report.get("platform_backup_header_state")
+          if backup_state not in ("HEADER_VERIFIED", "INVALID_HEADER", "NO_REGULAR_ARCHIVE",
+                                  "UNTRUSTED_ARCHIVE", "READ_DENIED", "PATH_MISSING", "IO_UNAVAILABLE"):
+              backup_state = "UNAVAILABLE"
+          # The state is explanatory; only the existing check verdict controls acceptance.
+          evidence.append(f"Platform backup header state: {backup_state}")
+          for field, label in (("demo_configured", "System DEMO configuration"),
+                               ("demo_effective", "Effective system DEMO submission")):
+              state = report.get(field)
+              evidence.append(f"{label}: {state if state in ('OPEN', 'CLOSED') else 'UNAVAILABLE'}")
+          sqlite_state = report.get("sqlite_quick_check_state")
+          if sqlite_state not in ("VERIFIED", "INTEGRITY_REVIEW", "BUDGET_INTERRUPTED", "LOCK_UNAVAILABLE", "IO_UNAVAILABLE"):
+              sqlite_state = "UNAVAILABLE"
+          evidence.append(f"Runtime SQLite integrity observation: {sqlite_state}")
           required_review = []
           optional_review = []
           for name in required + optional:
