@@ -69,6 +69,7 @@ def deployed(demo, monkeypatch):
     from app.core import broker_capability_gate, config
     from app.execution import executor
     from app.product_safety import execution_safety
+    from shared_lib.broker.auto_trading import set_authorization
 
     monkeypatch.setattr(broker_capability_gate, "assert_broker_execution_capability", lambda *a, **kw: None)
     monkeypatch.setattr(execution_safety, "evaluate_execution_readiness",
@@ -89,6 +90,8 @@ def deployed(demo, monkeypatch):
              capital=MARGIN, allocation=MARGIN)
     with demo.db.connect() as c:
         c.execute("UPDATE bot_instances SET mode='live' WHERE id=?", (demo.plan.bot_instance_id,))
+        set_authorization(c, account_id=demo.account["id"], user_id=demo.plan.user_id,
+                          bot_instance_id=demo.plan.bot_instance_id, enabled=True, now=str(demo.now))
     demo.reservations.release(demo.plan.portfolio_reservation_id, demo.now)
     demo.account = {**demo.account, "environment": "demo"}
     # Step 5.5: the production factory's boundary builds the REAL platform order budget itself
