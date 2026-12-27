@@ -32,10 +32,14 @@ def test_actions_identity_is_bound_to_the_exact_repository_and_workflow(monkeypa
         assert not diag.verify_workflow(token(**changed))
 
 
-def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monkeypatch, tmp_path):
+@pytest.mark.parametrize("source,expected_source", [("PERIODIC_SERVICE", "PERIODIC_SERVICE"),
+    ("SUPERVISED_RELEASE", "SUPERVISED_RELEASE"), ("private source", "UNAVAILABLE"),
+    (None, "UNAVAILABLE"), (["private source"], "UNAVAILABLE")])
+def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monkeypatch, tmp_path, source, expected_source):
     report = tmp_path / "snapshot.json"
     report.write_text(json.dumps({"schema": diag.SCHEMA, "observed_at_unix": int(time.time()),
         "deployment": {"revision": "a" * 40, "account": "private identifier"},
+        "source": source,
         "checks": {"containers": "PASS", "runtime": "private information", "other": "PASS"},
         "periodic_sampler": {"state": "EXECUTION_REFUSED", "last_exit_status": 203},
         "broker_aggregates": {"accounts": 12}}))
@@ -47,6 +51,7 @@ def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monke
     assert exc.value.status_code == 401
     response = Response()
     result = diag.actions_snapshot(response, "valid")
+    assert result["source"] == expected_source
     assert result["checks"]["containers"] == "PASS"
     assert result["checks"]["runtime"] == "UNAVAILABLE"
     assert result["periodic_monitor_state"] == "EXECUTION_REFUSED"
