@@ -140,8 +140,53 @@ class BackupHeaderTests(unittest.TestCase):
                     evidence = diag.platform_backup_observation()
                     self.assertEqual(evidence, {"platform_backup_header_verified": None,
                                                 "platform_backup_age_seconds": None,
-                                                "platform_backup_header_state": "READ_DENIED"})
+                                                "platform_backup_header_state": "READ_DENIED",
+                                                "platform_backup_read_denied_stage": "DIRECTORY_ENUMERATION"})
                     self.assertNotIn("private", str(evidence))
+
+    def test_read_denied_operation_class_is_bounded(self):
+        from unittest.mock import MagicMock
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "platform-test.dump"
+            archive.write_bytes(b"PGDMP")
+            denied = PermissionError("private archive path or metadata")
+            entry = MagicMock()
+            entry.name = archive.name
+            entry.is_file.return_value = True
+            entry.stat.side_effect = denied
+            scan = MagicMock()
+            scan.__enter__.return_value = [entry]
+            with patch.object(diag, "BACKUPS", Path(directory)):
+                with patch.object(diag.os, "scandir", return_value=scan):
+                    evidence = diag.platform_backup_observation()
+                    self.assertEqual(evidence["platform_backup_read_denied_stage"], "ENTRY_METADATA")
+                for target, operation in (("open", "ARCHIVE_OPEN"), ("fstat", "ARCHIVE_METADATA")):
+                    with self.subTest(operation=operation), patch.object(diag.os, target, side_effect=denied):
+                        evidence = diag.platform_backup_observation()
+                        self.assertEqual(evidence["platform_backup_header_state"], "READ_DENIED")
+                        self.assertEqual(evidence["platform_backup_read_denied_stage"], operation)
+                        self.assertIsNone(evidence["platform_backup_header_verified"])
+                        self.assertNotIn("private", str(evidence))
+                # Use a wrapped real descriptor rather than skipping the
+                # existing root ownership / mode / regular-file validation.
+                real_fdopen = diag.os.fdopen
+                real_fstat = diag.os.fstat
+                def wrapped(fd, mode):
+                    actual = real_fdopen(fd, mode)
+                    wrapper = MagicMock()
+                    wrapper.__enter__.return_value = wrapper
+                    wrapper.__exit__.side_effect = lambda *args: actual.close()
+                    wrapper.fileno.return_value = actual.fileno()
+                    wrapper.read.side_effect = denied
+                    return wrapper
+                def owned(fd):
+                    info = real_fstat(fd)
+                    return SimpleNamespace(st_mode=0o100600, st_uid=0, st_mtime=info.st_mtime)
+                with patch.object(diag.os, "fdopen", side_effect=wrapped), patch.object(diag.os, "fstat", side_effect=owned):
+                    evidence = diag.platform_backup_observation()
+                self.assertEqual(evidence["platform_backup_read_denied_stage"], "HEADER_READ")
+                self.assertIsNone(evidence["platform_backup_header_verified"])
+                self.assertNotIn("private", str(evidence))
 
     def test_ownership_mode_and_content_checks_unchanged(self):
         for header, owner, mode, state, verified in (
@@ -164,6 +209,7 @@ class BackupHeaderTests(unittest.TestCase):
                     evidence = diag.platform_backup_observation()
                 self.assertEqual(evidence["platform_backup_header_state"], state)
                 self.assertIs(evidence["platform_backup_header_verified"], verified)
+                self.assertIsNone(evidence["platform_backup_read_denied_stage"])
                 self.assertNotIn("private", str(evidence))
 
     def test_symlink_is_not_a_regular_archive(self):

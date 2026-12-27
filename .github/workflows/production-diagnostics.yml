@@ -202,6 +202,12 @@ jobs:
               backup_state = "UNAVAILABLE"
           # The state is explanatory; only the existing check verdict controls acceptance.
           evidence.append(f"Platform backup header state: {backup_state}")
+          denied_stage = report.get("platform_backup_read_denied_stage")
+          if backup_state != "READ_DENIED" or denied_stage not in (
+              "DIRECTORY_ENUMERATION", "ENTRY_METADATA", "ARCHIVE_OPEN", "ARCHIVE_METADATA", "HEADER_READ"
+          ):
+              denied_stage = "UNAVAILABLE"
+          evidence.append(f"Platform backup read denied stage: {denied_stage}")
           for field, label in (("demo_configured", "System DEMO configuration"),
                                ("demo_effective", "Effective system DEMO submission")):
               state = report.get(field)
