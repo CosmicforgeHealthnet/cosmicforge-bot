@@ -9,8 +9,6 @@ import uuid
 from datetime import datetime
 from app.core.auth import caller_is_admin, get_current_user_id
 from app.core.config import settings
-from app.exchange.ibkr.adapter import IBKRAdapter
-from app.exchange.ibkr.errors import IBKRConnectionError, IBKRAuthError
 from shared_lib.core.security.url_guard import (
     OutboundPolicy,
     UnsafeDestinationError,
@@ -44,15 +42,6 @@ def outbound_policy(is_admin: bool = False) -> OutboundPolicy:
     """The outbound policy for this caller: the allow-list applies to admins only."""
     policy = OutboundPolicy.from_settings(settings)
     return policy if is_admin else policy.public_only()
-
-
-def guard_gateway_url(url: Any, is_admin: bool = False) -> ValidatedDestination:
-    """Validate a caller-supplied gateway / bridge base URL. Raises UnsafeDestinationError.
-
-    Production: https only (http only for an allow-listed host, admins only).
-    Every environment: no query string, no fragment.
-    """
-    return validate_gateway_url(url, policy=outbound_policy(is_admin))
 
 
 def guard_gateway_host_port(host: Any, port: Any, is_admin: bool = False) -> ValidatedDestination:
@@ -156,8 +145,7 @@ class TestConnectionResponse(BaseModel):
     error: Optional[str] = None
     details: Optional[Dict[str, Any]] = None
 
-# --- In-Memory Store (Mock for MVP) ---
-# In a real app, this would be a DB table.
+# --- Temporary connection drafts ---
 # Scoped by owner: user_id -> account_id -> record. A caller can only ever
 # reach the inner dict for their own user id, so one user can never list,
 # validate, modify or delete another user's draft account or credentials.
@@ -394,70 +382,39 @@ async def submit_credentials(
     return {"success": True, "status": "validating"}
 
 @router.post("/{account_id}/validate", response_model=ValidateResponse)
-def validate_connection(
+async def validate_connection(
     account_id: str,
     user_id: str = Depends(get_current_user_id),
     is_admin: bool = Depends(caller_is_admin),
 ):
-    # A plain ``def`` on purpose: the destination guard resolves DNS and the
-    # gateway call is synchronous HTTP, so FastAPI runs this handler in its
-    # threadpool instead of on the event loop the trading runtime shares.
     account = _owned_account(user_id, account_id)
     credentials = _user_credentials(user_id).get(account_id)
-    
     if not credentials:
         return ValidateResponse(success=False, error="No credentials provided")
-    
-    try:
-        if account.broker_id == "ibkr":
-            # Reuse test logic
-            gateway_url = credentials.get("gateway_url", "https://localhost:5000/v1/api")
-            # Caller-supplied destination: refuse anything the outbound policy
-            # does not allow BEFORE the server connects to it. An allow-listed
-            # (loopback / private) gateway is for admins only.
-            guard_gateway_url(gateway_url, is_admin)
-            # A local IBKR Client Portal gateway serves a self-signed
-            # certificate, hence the legacy default of no verification.
-            # Production verifies unless BROKER_GATEWAY_VERIFY_TLS=false.
-            verify_ssl = gateway_verify_tls(False)
-            
-            # Extract IBKR specific credentials from the flattened map if needed
-            # For now adapter only needs gateway_url and account_id
-            target_account_id = credentials.get("account_id")
-            
-            adapter = IBKRAdapter(base_url=gateway_url, account_id=target_account_id, verify_ssl=verify_ssl)
-            if not target_account_id:
-                adapter._discover_account_id()
-            
-            # If we get here without error, update account ID if discovered
-            if adapter._account_id:
-                account.masked_key = adapter._account_id
-                # Update credentials with discovered ID so it persists for future usage
-                credentials["account_id"] = adapter._account_id
 
-        elif account.broker_id == "oanda":
-             # TODO: Implement OANDA validation
-             pass
-        elif account.broker_id in ["binance", "bybit"]:
-             # TODO: Implement Crypto validation
-             pass
-             
-        # Success
-        account.status = "connected"
-        account.last_validated_at = datetime.utcnow().isoformat()
-        _touch_draft(account_id)
-        return ValidateResponse(success=True)
-        
-    except UnsafeDestinationError as e:
-        account.status = "error"
-        account.last_error_message = _destination_error(e)
-        logger.warning(f"Validation refused for {account_id}: gateway destination not allowed ({e.reason})")
-        return ValidateResponse(success=False, error=_destination_error(e))
-    except Exception as e:
-        account.status = "error"
-        account.last_error_message = str(e)
-        logger.error(f"Validation failed for {account_id}: {e}")
-        return ValidateResponse(success=False, error=str(e))
+    status_before = account.status
+    request = TestConnectionRequest(broker_id=account.broker_id, credentials=credentials,
+                                    environment="live" if account.environment == "live" else "paper")
+    result = await _check_broker_connection(request, is_admin)
+    current = _owned_account(user_id, account_id)
+    if (current is not account or account.status != status_before
+            or _user_credentials(user_id).get(account_id) is not credentials):
+        return ValidateResponse(success=False, error="Broker connection changed during validation. Retry with the current credentials.")
+
+    details = result.details or {}
+    if result.ok and account.broker_id == "ibkr":
+        if not credentials.get("account_id") and len(details.get("accounts", ())) != 1:
+            result = TestConnectionResponse(ok=False, error="Select the IBKR account to validate.")
+        else:
+            account_identifier = details["account_summary"]["account_id"]
+            credentials["account_id"] = account_identifier
+            account.masked_key = account_identifier
+
+    account.status = "connected" if result.ok else "error"
+    account.last_validated_at = datetime.utcnow().isoformat() if result.ok else None
+    account.last_error_message = result.error
+    _touch_draft(account_id)
+    return ValidateResponse(success=result.ok, error=result.error)
 
 @router.post("/{account_id}/disconnect")
 async def disconnect_account(account_id: str, user_id: str = Depends(get_current_user_id)):
@@ -509,18 +466,16 @@ async def test_broker_connection(
       "bridge_token": "your-api-token"
     }
     """
-    # Route based on broker_id
+    return await _check_broker_connection(request, is_admin)
+
+
+async def _check_broker_connection(request: TestConnectionRequest, is_admin: bool) -> TestConnectionResponse:
     if request.broker_id == "ibkr":
         return await _test_ibkr_connection(request, is_admin)
-    elif request.broker_id in ("mt4", "mt5"):
+    if request.broker_id in ("mt4", "mt5"):
         # Synchronous HTTP (requests, 10 s timeouts) and DNS: off the event loop.
         return await run_in_threadpool(_test_mt_bridge_connection, request, is_admin)
-    else:
-        # Mock success for other brokers (not yet implemented)
-        return TestConnectionResponse(
-            ok=True, 
-            details={"message": f"Mock success - {request.broker_id} validation not yet implemented"}
-        )
+    return TestConnectionResponse(ok=False, error="Use Broker Connections to verify this broker's credentials.")
 
 
 async def _test_ibkr_connection(request: TestConnectionRequest, is_admin: bool = False) -> TestConnectionResponse:
@@ -528,6 +483,8 @@ async def _test_ibkr_connection(request: TestConnectionRequest, is_admin: bool =
     session_manager = None
     connection_id = None
     try:
+        if request.credentials.get("gateway_url") and not request.credentials.get("host"):
+            return TestConnectionResponse(ok=False, error="Provide the TWS or IB Gateway host and port.")
         # Extract bridge configuration
         bridge_type = request.credentials.get("bridge_type", "ib_gateway")
         host = request.credentials.get("host", "127.0.0.1")
@@ -547,7 +504,7 @@ async def _test_ibkr_connection(request: TestConnectionRequest, is_admin: bool =
         logger.info(f"Testing IBKR connection to {bridge_type} at {host}:{port} (client_id={client_id})")
         
         # Import IBKR components
-        from app.exchange.ibkr.session import IBKRSessionManager, IBKRSession
+        from app.exchange.ibkr.session import IBKRSessionManager
         from app.exchange.ibkr.client import IBKRClient
         
         # Create session and attempt connection
@@ -556,7 +513,7 @@ async def _test_ibkr_connection(request: TestConnectionRequest, is_admin: bool =
         
         # Get or create session (this will attempt connect)
         session = await session_manager.get_session(
-            connection_id, host=destination.connect_host, port=destination.port
+            connection_id, host=destination.connect_host, port=destination.port, client_id=client_id
         )
         
         # Create client
@@ -571,9 +528,11 @@ async def _test_ibkr_connection(request: TestConnectionRequest, is_admin: bool =
                 error="No accounts found. Ensure you're logged into TWS/Gateway."
             )
         
-        # Fetch account summary for first account
-        first_account = accounts[0]
-        summary = client.get_account_summary(first_account)
+        requested = request.credentials.get("account_id") or None
+        if requested is not None and requested not in accounts:
+            return TestConnectionResponse(ok=False, error="The requested IBKR account is unavailable on this connection.")
+        selected = requested if requested is not None else accounts[0]
+        summary = client.get_account_summary(selected)
         
         return TestConnectionResponse(
             ok=True,
@@ -584,7 +543,7 @@ async def _test_ibkr_connection(request: TestConnectionRequest, is_admin: bool =
                 "port": port,
                 "accounts": accounts,
                 "account_summary": {
-                    "account_id": first_account,
+                    "account_id": selected,
                     "wallet": float(summary.get("wallet", 0)),
                     "equity": float(summary.get("equity", 0)),
                     "available": float(summary.get("available", 0))
