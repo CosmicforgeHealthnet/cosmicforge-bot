@@ -89,7 +89,8 @@ class DiagnosticEvidenceTests(unittest.TestCase):
     def test_sanitized_evidence_and_optional_warning(self):
         report = {"observed_at_unix": 1798329427, "source": "PERIODIC_SERVICE",
                   "checks": dict.fromkeys(REQUIRED + OPTIONAL, "PASS"),
-                  "platform_backup_header_state": "READ_DENIED", "demo_configured": "CLOSED",
+                  "platform_backup_header_state": "READ_DENIED", "platform_backup_read_denied_stage": "ARCHIVE_OPEN",
+                  "demo_configured": "CLOSED",
                   "demo_effective": "SECRET", "sqlite_quick_check_state": "BUDGET_INTERRUPTED"}
         report["checks"].update({"market_data": "REVIEW", "reconciliation": "SECRET",
                                  "rollback_inputs": "REVIEW", "rollback_images": "PASS",
@@ -103,12 +104,26 @@ class DiagnosticEvidenceTests(unittest.TestCase):
             self.assertIn("rollback_images: PASS", output)
             self.assertIn("platform_backup_header: UNAVAILABLE", output)
             self.assertIn("Platform backup header state: READ_DENIED", output)
+            self.assertIn("Platform backup read denied stage: ARCHIVE_OPEN", output)
             self.assertIn("System DEMO configuration: CLOSED", output)
             self.assertIn("Effective system DEMO submission: UNAVAILABLE", output)
             self.assertIn("Runtime SQLite integrity observation: BUDGET_INTERRUPTED", output)
             self.assertNotIn("SECRET", output)
             self.assertNotIn("PRIVATE_KEY", output)
         self.assertIn("administrator review: market_data, reconciliation", stdout)
+
+    def test_denial_stage_never_leaks_unknown_or_unrelated_values(self):
+        for reason, stage in (("READ_DENIED", "PRIVATE_VALUE"), ("HEADER_VERIFIED", "ARCHIVE_OPEN"),
+                              ("READ_DENIED", None)):
+            with self.subTest(reason=reason, stage=stage):
+                report = {"observed_at_unix": 1798329427, "source": "PERIODIC_SERVICE",
+                          "platform_backup_header_state": reason, "platform_backup_read_denied_stage": stage,
+                          "checks": dict.fromkeys(REQUIRED + OPTIONAL, "PASS")}
+                stdout, summary, error = self.execute_verdict(report)
+                self.assertIsNone(error)
+                self.assertIn("Platform backup read denied stage: UNAVAILABLE", stdout)
+                self.assertIn("Platform backup read denied stage: UNAVAILABLE", summary)
+                self.assertNotIn("PRIVATE_VALUE", stdout + summary)
 
     def test_required_gate_remains_fail_closed(self):
         report = {"observed_at_unix": 1798329427, "source": "PRIVATE_VALUE", "platform_backup_header_state": "PRIVATE_VALUE",
