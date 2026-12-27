@@ -60,10 +60,26 @@ def gate_state(value):
     return "OPEN" if value is True else "CLOSED" if value is False else "UNAVAILABLE"
 
 
-def log_indicator(logs, key):
-    values = [counter(mapping(logs.get(name)).get(key)) for name in LOG_SERVICES]
-    if any(value is not None and value > 0 for value in values):
-        return True
+def log_indicator(logs, containers, key):
+    values = []
+    for name in LOG_SERVICES:
+        log = mapping(logs.get(name))
+        value = counter(log.get(key))
+        if value is not None and value > 0:
+            return True
+        inventory = containers.get(name)
+        valid_inventory = (isinstance(inventory, list) and 1 <= len(inventory) <= 24
+                           and all(mapping(row).get("running") is True for row in inventory))
+        complete = False
+        if valid_inventory:
+            if "sampled_containers" not in log and "inventory_containers" not in log:
+                # The earlier producer stored the last log per service. A
+                # multi-container zero cannot prove that the others were zero.
+                complete = len(inventory) == 1
+            else:
+                complete = (counter(log.get("sampled_containers")) == len(inventory)
+                            and counter(log.get("inventory_containers")) == len(inventory))
+        values.append(value if complete else None)
     return False if all(value == 0 for value in values) else None
 
 
@@ -100,7 +116,7 @@ def project(raw, day):
                 # replacement/reset, and a higher total is only an indication.
                 restarts[service] = sum(values)
     logs = mapping(raw.get("runtime_logs"))
-    backoff = log_indicator(logs, "rate_limit_lines")
+    backoff = log_indicator(logs, containers, "rate_limit_lines")
     market_data = bounded(runtime.get("market_data"), ("COLLECTING", "STALE", "RATE_LIMIT_BACKOFF"))
     # A positive observation remains evidence even when another service's log
     # is unavailable. An absent log or unknown runtime status never proves zero.
@@ -108,7 +124,7 @@ def project(raw, day):
         backoff = True
     elif backoff is False and market_data == "UNAVAILABLE":
         backoff = None
-    protection = log_indicator(logs, "protection_review_lines")
+    protection = log_indicator(logs, containers, "protection_review_lines")
     backup_state = bounded(deployment.get("platform_backup_header_state"), BACKUP_STATES)
     backup_stage = (bounded(deployment.get("platform_backup_read_denied_stage"), BACKUP_DENIED_STAGES)
                     if backup_state == "READ_DENIED" else "UNAVAILABLE")

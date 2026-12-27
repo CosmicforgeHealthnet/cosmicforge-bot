@@ -129,6 +129,56 @@ class SamplerTests(unittest.TestCase):
                 self.assertEqual(checks["rollback_inputs"], "PASS" if images is True and header is True else "REVIEW")
 
 
+class RuntimeLogCoverageTests(unittest.TestCase):
+    @staticmethod
+    def counts(rate=0, protection=0):
+        return {"sampled_lines":3, "error_lines":0, "warning_lines":0,
+                "protection_review_lines":protection, "rate_limit_lines":rate}
+
+    def aggregate(self, samples, running=None):
+        running = running or [True] * len(samples)
+        rows = [(str(i), "user-backend", {"running":flag}) for i, flag in enumerate(running)]
+        rows.append(("not-in-scope", "bot-api", {"running":True}))
+        def observe(label, action):
+            self.assertEqual(label, "logs_user_backend")
+            return action()
+        with patch.object(diag, "log_counts", side_effect=lambda cid: samples[int(cid)]) as log:
+            result = diag.runtime_log_counts(rows, observe)
+        self.assertEqual(log.call_count, sum(running))
+        self.assertEqual(set(result), {"user-backend"})
+        return result["user-backend"]
+
+    def test_multiple_containers_preserve_earlier_positive_evidence(self):
+        for samples in ([self.counts(rate=1), self.counts(protection=2)],
+                        [self.counts(protection=2), self.counts(rate=1)]):
+            result = self.aggregate(samples)
+            self.assertEqual(result["rate_limit_lines"], 1)
+            self.assertEqual(result["protection_review_lines"], 2)
+            self.assertEqual(result["sampled_lines"], 6)
+            self.assertEqual(result["inventory_containers"], 2)
+            self.assertEqual(result["sampled_containers"], 2)
+
+    def test_partial_or_stopped_container_never_implies_zero(self):
+        for samples, running in (([self.counts(rate=1), None], None),
+                                  ([None, self.counts(rate=1)], None),
+                                  ([self.counts(rate=1), self.counts()], [True, False])):
+            result = self.aggregate(samples, running)
+            self.assertEqual(result["rate_limit_lines"], 1)
+            self.assertIsNone(result["protection_review_lines"])
+            self.assertIsNone(result["error_lines"])
+            self.assertEqual(result["sampled_containers"], 1)
+            self.assertEqual(result["inventory_containers"], 2)
+
+    def test_complete_zero_retains_zero_and_total_failure_unavailable(self):
+        result = self.aggregate([self.counts(), self.counts()])
+        self.assertEqual(result["rate_limit_lines"], 0)
+        self.assertEqual(result["protection_review_lines"], 0)
+        result = self.aggregate([None, {}])
+        self.assertIsNone(result["sampled_lines"])
+        self.assertIsNone(result["rate_limit_lines"])
+        self.assertEqual(result["sampled_containers"], 0)
+
+
 class BackupHeaderTests(unittest.TestCase):
     def test_denied_missing_and_empty_are_unavailable(self):
         with tempfile.TemporaryDirectory() as directory:
