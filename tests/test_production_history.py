@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 
 SOURCE = Path(__file__).resolve().parents[1] / "scripts" / "inspect_production_history.py"
 spec = importlib.util.spec_from_file_location("production_history", SOURCE)
@@ -78,6 +80,43 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(r["observations_with_open_critical_alerts"],1)
         self.assertEqual(r["acceptance"],"NOT_CERTIFIED")
 
+    def test_missing_log_values_do_not_prove_no_warning(self):
+        absent = projected(stamp=END-900, runtime_logs={})
+        zero = projected(stamp=END-600, runtime={"market_data":"COLLECTING"},
+                         runtime_logs={name:{"rate_limit_lines":0,"protection_review_lines":0}
+                                       for name in ("bot-trading","ops-tick","user-backend",
+                                                    "admin-backend","healthcheck")})
+        positive = projected(runtime_logs={"bot-trading":{"rate_limit_lines":2,
+                                                         "protection_review_lines":3}})
+        self.assertIsNone(absent["backoff"])
+        self.assertIsNone(absent["protection_review"])
+        self.assertIs(zero["backoff"],False)
+        self.assertIs(zero["protection_review"],False)
+        r = audit.summarize([absent,zero,positive],END-1200,END)
+        self.assertEqual(r["rate_backoff_observation_count"],1)
+        self.assertEqual(r["rate_backoff_observation_unavailable"],1)
+        self.assertEqual(r["protection_review_observation_count"],1)
+        self.assertEqual(r["protection_review_observation_unavailable"],1)
+
+    def test_only_bounded_new_backup_and_trade_gate_evidence(self):
+        old = projected(stamp=END-600, deployment={"revision":"a"*40,
+                                                  "platform_backup_header_state":"READ_DENIED"})
+        current = projected(deployment={"revision":"a"*40,"platform_backup_header_state":"READ_DENIED",
+                                        "platform_backup_read_denied_stage":"DIRECTORY_ENUMERATION"},
+                            runtime={"demo_config_enabled":False,"demo_system_gate":False},
+                            runtime_database={"sqlite_quick_check_state":"VERIFIED"})
+        invalid = projected(stamp=END-900, deployment={"revision":"a"*40,
+                            "platform_backup_header_state":"HEADER_VERIFIED",
+                            "platform_backup_read_denied_stage":"PRIVATE_VALUE"},
+                            runtime={"demo_config_enabled":0,"demo_system_gate":"false"})
+        r = audit.summarize([old,current,current,invalid],END-1200,END)
+        self.assertEqual(r["backup_header_state_counts"],{"READ_DENIED":2,"HEADER_VERIFIED":1})
+        self.assertEqual(r["backup_read_denied_stage_counts"],{"UNAVAILABLE":1,"DIRECTORY_ENUMERATION":1})
+        self.assertEqual(r["demo_configured_counts"],{"UNAVAILABLE":2,"CLOSED":1})
+        self.assertEqual(r["demo_effective_counts"],{"UNAVAILABLE":2,"CLOSED":1})
+        self.assertEqual(r["sqlite_integrity_state_counts"],{"UNAVAILABLE":2,"VERIFIED":1})
+        self.assertNotIn("PRIVATE_VALUE",json.dumps(r))
+
     def test_empty_even_full_coverage_never_certifies(self):
         empty = audit.summarize([], END-7*86400, END)
         self.assertEqual(empty["visible_gaps"][0]["seconds"],7*86400)
@@ -128,6 +167,22 @@ class HistoryTests(unittest.TestCase):
             rows, issues=audit.read_history(Path(tmp),END-600,END)
             self.assertFalse(rows)
             self.assertEqual(issues,{"DAY_ROW_OR_LINE_LIMIT":1})
+
+    def test_changed_day_does_not_contribute_stable_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/(DAY.isoformat()+".jsonl")
+            path.write_text(json.dumps(fixture())+"\n")
+            original=audit.os.fstat
+            calls=0
+            def fstat(fd):
+                nonlocal calls
+                before=original(fd); calls+=1
+                return (before if calls==1 else SimpleNamespace(st_size=before.st_size+1,
+                         st_mtime_ns=before.st_mtime_ns))
+            with patch.object(audit.os,"fstat",side_effect=fstat):
+                rows,issues=audit.read_history(Path(tmp),END-600,END)
+            self.assertFalse(rows)
+            self.assertEqual(issues,{"DAY_CHANGED_DURING_READ":1})
 
 
 if __name__ == "__main__":
