@@ -31,6 +31,8 @@ CHECKS = ("accepted_revision", "containers", "container_revisions", "runtime", "
           "postgresql", "runtime_database", "stable_observation_window", "protection_and_lineage",
           "market_data", "reconciliation", "rollback_inputs", "rollback_images", "platform_backup_header",
           "resources", "periodic_monitor")
+BACKUP_HEADER_STATES = ("HEADER_VERIFIED", "INVALID_HEADER", "NO_REGULAR_ARCHIVE",
+                        "UNTRUSTED_ARCHIVE", "READ_DENIED", "PATH_MISSING", "IO_UNAVAILABLE")
 SAMPLER_STATES = ("TIMER_INACTIVE", "EXECUTION_REFUSED", "SERVICE_FAILED", "SCRIPT_PATH_MISSING",
                   "SCRIPT_PATH_UNREADABLE", "INVOCATION_REFUSED", "NO_COMPLETION",
                   "RECENT_COMPLETION", "STALE_COMPLETION")
@@ -117,6 +119,7 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
     report = snapshot()
     deployment = report.get("deployment") or {}
     serving = deployment.get("revision")
+    backup_header_state = deployment.get("platform_backup_header_state")
     source = report.get("source")
     checks = report.get("checks") or {}
     sampler = report.get("periodic_sampler") or {}
@@ -128,6 +131,7 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
     return {"schema": SCHEMA, "observed_at_unix": report["observed_at_unix"],
             "source": source if source in SOURCES else "UNAVAILABLE",
             "revision": serving if isinstance(serving, str) and re.fullmatch(r"[a-f0-9]{40}", serving) else None,
+            "platform_backup_header_state": backup_header_state if backup_header_state in BACKUP_HEADER_STATES else "UNAVAILABLE",
             "periodic_monitor_state": sampler_state if sampler_state in SAMPLER_STATES else "UNAVAILABLE",
             "periodic_monitor_exit_status": exit_status if type(exit_status) is int and 0 <= exit_status <= 255 else None,
             "checks": {name: checks.get(name) if checks.get(name) in ("PASS", "REVIEW", "UNAVAILABLE")

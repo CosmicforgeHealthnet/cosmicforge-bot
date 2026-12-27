@@ -1,6 +1,9 @@
 """Regression tests for the one-shot collector's independent completion evidence."""
 import importlib.util
 import json
+import os
+import tempfile
+from types import SimpleNamespace
 from pathlib import Path
 import subprocess
 import unittest
@@ -124,6 +127,52 @@ class SamplerTests(unittest.TestCase):
                 self.assertEqual(checks["rollback_images"], expected_images)
                 self.assertEqual(checks["platform_backup_header"], expected_header)
                 self.assertEqual(checks["rollback_inputs"], "PASS" if images is True and header is True else "REVIEW")
+
+
+class BackupHeaderTests(unittest.TestCase):
+    def test_denied_missing_and_empty_are_unavailable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(diag, "BACKUPS", Path(directory) / "private"):
+                self.assertEqual(diag.platform_backup_observation()["platform_backup_header_state"], "PATH_MISSING")
+                diag.BACKUPS.mkdir()
+                self.assertEqual(diag.platform_backup_observation()["platform_backup_header_state"], "NO_REGULAR_ARCHIVE")
+                with patch.object(diag.os, "scandir", side_effect=PermissionError("private backup path")):
+                    evidence = diag.platform_backup_observation()
+                    self.assertEqual(evidence, {"platform_backup_header_verified": None,
+                                                "platform_backup_age_seconds": None,
+                                                "platform_backup_header_state": "READ_DENIED"})
+                    self.assertNotIn("private", str(evidence))
+
+    def test_ownership_mode_and_content_checks_unchanged(self):
+        for header, owner, mode, state, verified in (
+            (b"PGDMP", 0, 0o600, "HEADER_VERIFIED", True),
+            (b"other", 0, 0o600, "INVALID_HEADER", False),
+            (b"PGDMP", 10001, 0o600, "UNTRUSTED_ARCHIVE", None),
+            (b"PGDMP", 0, 0o620, "UNTRUSTED_ARCHIVE", None),
+        ):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as directory:
+                archive = Path(directory) / "platform-private-archive.dump"
+                archive.write_bytes(header + b"private archive content")
+                archive.chmod(mode)
+                real_fstat = os.fstat
+
+                def fake_fstat(fd):
+                    info = real_fstat(fd)
+                    return SimpleNamespace(st_mode=info.st_mode, st_uid=owner, st_mtime=info.st_mtime)
+
+                with patch.object(diag, "BACKUPS", Path(directory)), patch.object(diag.os, "fstat", side_effect=fake_fstat):
+                    evidence = diag.platform_backup_observation()
+                self.assertEqual(evidence["platform_backup_header_state"], state)
+                self.assertIs(evidence["platform_backup_header_verified"], verified)
+                self.assertNotIn("private", str(evidence))
+
+    def test_symlink_is_not_a_regular_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "outside.dump"
+            target.write_bytes(b"PGDMP")
+            (Path(directory) / "platform-link.dump").symlink_to(target)
+            with patch.object(diag, "BACKUPS", Path(directory)):
+                self.assertEqual(diag.platform_backup_observation()["platform_backup_header_state"], "NO_REGULAR_ARCHIVE")
 
 
 if __name__ == "__main__":

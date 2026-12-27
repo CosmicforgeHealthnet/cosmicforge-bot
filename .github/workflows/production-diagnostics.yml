@@ -157,6 +157,12 @@ jobs:
               source = "UNAVAILABLE"
           observed_utc = datetime.fromtimestamp(report["observed_at_unix"], timezone.utc).isoformat()
           evidence = [f"Revision: {expected}", f"Observed at: {observed_utc}", f"Source: {source}"]
+          backup_state = report.get("platform_backup_header_state")
+          if backup_state not in ("HEADER_VERIFIED", "INVALID_HEADER", "NO_REGULAR_ARCHIVE",
+                                  "UNTRUSTED_ARCHIVE", "READ_DENIED", "PATH_MISSING", "IO_UNAVAILABLE"):
+              backup_state = "UNAVAILABLE"
+          # The state is explanatory; only the existing check verdict controls acceptance.
+          evidence.append(f"Platform backup header state: {backup_state}")
           required_review = []
           optional_review = []
           for name in required + optional:
