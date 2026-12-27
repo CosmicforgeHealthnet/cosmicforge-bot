@@ -97,3 +97,25 @@ def test_actions_projects_only_fixed_backup_reason(monkeypatch, state):
     result = diag.actions_snapshot(Response(), "valid")
     assert result["platform_backup_header_state"] == state
     assert "platform_backup_age_seconds" not in result
+
+
+@pytest.mark.parametrize("reason,stage,expected", [
+    ("READ_DENIED", "DIRECTORY_ENUMERATION", "DIRECTORY_ENUMERATION"),
+    ("READ_DENIED", "ENTRY_METADATA", "ENTRY_METADATA"),
+    ("READ_DENIED", "ARCHIVE_OPEN", "ARCHIVE_OPEN"),
+    ("READ_DENIED", "ARCHIVE_METADATA", "ARCHIVE_METADATA"),
+    ("READ_DENIED", "HEADER_READ", "HEADER_READ"),
+    ("READ_DENIED", "private path", "UNAVAILABLE"),
+    ("READ_DENIED", None, "UNAVAILABLE"),
+    ("HEADER_VERIFIED", "HEADER_READ", "UNAVAILABLE"),
+])
+def test_actions_projects_only_corresponding_fixed_read_denial_stage(monkeypatch, reason, stage, expected):
+    monkeypatch.setattr(diag, "settings", SimpleNamespace(production=True))
+    monkeypatch.setattr(diag, "verify_workflow", lambda _: True)
+    monkeypatch.setattr(diag, "snapshot", lambda: {
+        "observed_at_unix": int(time.time()), "deployment": {
+            "platform_backup_header_state": reason, "platform_backup_read_denied_stage": stage,
+        }})
+    result = diag.actions_snapshot(Response(), "valid")
+    assert result["platform_backup_read_denied_stage"] == expected
+    assert "private" not in json.dumps(result)
