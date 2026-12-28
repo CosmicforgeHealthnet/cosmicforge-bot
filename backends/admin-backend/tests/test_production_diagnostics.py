@@ -43,7 +43,9 @@ def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monke
         "source": source,
         "checks": {"containers": "PASS", "runtime": "private information", "other": "PASS",
                    "rollback_images": "PASS", "platform_backup_header": "private path"},
-        "runtime": {"demo_config_enabled": True, "demo_system_gate": "private information"},
+        "runtime": {"demo_config_enabled": True, "demo_system_gate": "private information",
+                    "live_config_enabled": False, "live_system_gate": "private information",
+                    "live_build_capable": True},
         "runtime_database": {"sqlite_quick_check_state": "LOCK_UNAVAILABLE", "counts": "private information"},
         "periodic_sampler": {"state": "EXECUTION_REFUSED", "last_exit_status": 203},
         "broker_aggregates": {"accounts": 12}}))
@@ -62,6 +64,8 @@ def test_actions_sees_only_fixed_check_statuses_and_no_operational_payload(monke
     assert result["checks"]["runtime"] == "UNAVAILABLE"
     assert result["platform_backup_header_state"] == "UNAVAILABLE"
     assert result["demo_configured"] == "OPEN" and result["demo_effective"] == "UNAVAILABLE"
+    assert result["live_configured"] == "CLOSED" and result["live_effective"] == "UNAVAILABLE"
+    assert result["live_build"] == "CAPABLE"
     assert result["sqlite_quick_check_state"] == "LOCK_UNAVAILABLE"
     assert result["periodic_monitor_state"] == "EXECUTION_REFUSED"
     assert result["periodic_monitor_exit_status"] == 203
@@ -118,4 +122,24 @@ def test_actions_projects_only_corresponding_fixed_read_denial_stage(monkeypatch
         }})
     result = diag.actions_snapshot(Response(), "valid")
     assert result["platform_backup_read_denied_stage"] == expected
+    assert "private" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("configured,effective,capable,expected", [
+    (True, True, True, ("OPEN", "OPEN", "CAPABLE")),
+    (False, False, False, ("CLOSED", "CLOSED", "NOT_CAPABLE")),
+    (None, None, None, ("UNAVAILABLE", "UNAVAILABLE", "UNAVAILABLE")),
+    ("private config", ["private gate"], 1, ("UNAVAILABLE", "UNAVAILABLE", "UNAVAILABLE")),
+])
+def test_actions_projects_only_fixed_live_activation_evidence(
+        monkeypatch, configured, effective, capable, expected):
+    monkeypatch.setattr(diag, "settings", SimpleNamespace(production=True))
+    monkeypatch.setattr(diag, "verify_workflow", lambda _: True)
+    monkeypatch.setattr(diag, "snapshot", lambda: {
+        "observed_at_unix": int(time.time()),
+        "runtime": {"live_config_enabled": configured, "live_system_gate": effective,
+                    "live_build_capable": capable, "account_id": "private account"},
+    })
+    result = diag.actions_snapshot(Response(), "valid")
+    assert (result["live_configured"], result["live_effective"], result["live_build"]) == expected
     assert "private" not in json.dumps(result)
