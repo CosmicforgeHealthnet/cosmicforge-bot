@@ -61,8 +61,19 @@ export function BrokerEvidence({ accountId }: { accountId: string }) {
                 : state.accountReconciliation.replace(/_/g, " ")}
             </p>
           )}
-          <p>Execution · {state.permission || "Unverified"}</p>
+          {state.strategyReconciliation && (
+            <p>Strategy ownership · {state.strategyReconciliation === "SYNCED"
+              ? "Assigned"
+              : state.strategyReconciliation.replace(/_/g, " ")}</p>
+          )}
+          <p>
+            System submission · {state.submissionGate === true ? "Open" : state.submissionGate === false ? "Closed" : "Unverified"}
+          </p>
+          <p>Account execution · {state.permission?.replace(/_/g, " ") || "Unverified"}</p>
           {state.reason && <p>{state.reason.replace(/_/g, " ")}</p>}
+          {state.accountBlock && state.accountBlock !== state.reason && (
+            <p>Account restriction · {state.accountBlock.replace(/_/g, " ")}</p>
+          )}
           {state.uncertain != null && state.uncertain > 0 && (
             <p role="alert" className="text-loss">
               Protection unverified on {state.uncertain} positions. Check the

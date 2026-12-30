@@ -511,14 +511,19 @@ def test_position_maintenance_still_runs_when_an_auxiliary_sync_step_fails(db, m
     client.open_orders.return_value = []
     monkeypatch.setattr(runtime, "resolve_broker_auth", lambda *a: SimpleNamespace(environment="demo"))
     monkeypatch.setattr(account_status, "refresh_if_stale", Mock(side_effect=RuntimeError("discovery unavailable")))
-    maintained = Mock()
+    monkeypatch.setattr(production_execution, "settings", production_settings())
+    monkeypatch.setattr(production_execution, "owner_current", lambda database: database is db)
+    maintained, portfolio = Mock(return_value=None), Mock(return_value=None)
     monkeypatch.setattr(production_execution, "maintain_only", maintained)
+    monkeypatch.setattr(production_execution, "_portfolio_recovery", portfolio)
     account = {"id": "acct", "user_id": "u", "broker_id": "binance", "environment": "DEMO"}
     with pytest.raises(RuntimeError, match="discovery unavailable"):
         runtime.sync_account(db, account, factory=lambda credentials: client, execute=True)
-    maintained.assert_called_once_with(db, ANY, client)
-    assert maintained.call_args.args[1]["id"] == "acct"
+    maintained.assert_called_once_with(db, ANY, client, now_ms=ANY, boundary_factory=production_execution.boundary_for)
+    portfolio.assert_called_once_with(db, ANY, client, ANY)
+    assert maintained.call_args.args[1]["id"] == portfolio.call_args.args[1]["id"] == "acct"
     # A read-only sync never maintains (and never mutates) anything.
     with pytest.raises(RuntimeError, match="discovery unavailable"):
         runtime.sync_account(db, account, factory=lambda credentials: client, execute=False)
     maintained.assert_called_once()
+    portfolio.assert_called_once()

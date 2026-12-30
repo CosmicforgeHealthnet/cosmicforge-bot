@@ -2,7 +2,8 @@
 # Run with CI's disposable staging env and password file.
 set -euo pipefail
 cd "$(dirname "$0")/../staging"
-export STAGING_ENV_FILE="$PWD/staging.env" POSTGRES_PASSWORD_FILE="$PWD/secrets/postgres_password"
+export STAGING_ENV_FILE="${STAGING_ENV_FILE:-$PWD/staging.env}"
+export POSTGRES_PASSWORD_FILE="${POSTGRES_PASSWORD_FILE:-$PWD/secrets/postgres_password}"
 export VPS_GATEWAY_BRIDGE_IP=172.17.0.1 COMPOSE_PROFILES=
 VPS_DIAGNOSTICS_MOUNT="$(mktemp -d "$PWD/.diagnostics-check.XXXXXXXX")"
 trap 'rmdir -- "$VPS_DIAGNOSTICS_MOUNT"' EXIT
@@ -50,7 +51,7 @@ report_mounts = [(service, mount) for service, spec in services.items() for moun
 assert service == "admin-backend" and mount["type"] == "bind" and mount["read_only"] is True
 assert not mount.get("bind", {}).get("create_host_path", False)
 probe = services["healthcheck"]["healthcheck"]
-assert not probe.get("disable") and "http://bot-trading:8000" in probe["test"][1]
+assert not probe.get("disable") and "http://bot-trading:8000/health?ready=1" in probe["test"]
 assert set(config["volumes"]) == {"pg-data", "runtime-state", "golive-anchor"}
 '
 # Validate real production settings in the built images with synthetic secrets.

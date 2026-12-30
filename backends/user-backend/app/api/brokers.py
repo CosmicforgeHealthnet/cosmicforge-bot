@@ -9,6 +9,7 @@ from app.core.broker_service import (
     validate_broker_account,
     list_user_broker_accounts,
     get_broker_account,
+    BrokerRecoveryRequired,
     disconnect_broker_account,
     delete_broker_account_permanently,
     get_broker_summary,
@@ -189,7 +190,10 @@ def disconnect_broker(
     """
     Disconnect a broker account.
     """
-    success = disconnect_broker_account(user_id, account_id)
+    try:
+        success = disconnect_broker_account(user_id, account_id)
+    except BrokerRecoveryRequired as exc:
+        raise HTTPException(409, str(exc)) from exc
     if not success:
          raise HTTPException(404, "Broker account not found")
     return {"success": True, "message": "Broker disconnected"}
@@ -237,7 +241,10 @@ def delete_broker(
     """
     Permanently delete a broker account and its keys.
     """
-    success = delete_broker_account_permanently(user_id, account_id)
+    try:
+        success = delete_broker_account_permanently(user_id, account_id)
+    except BrokerRecoveryRequired as exc:
+        raise HTTPException(409, str(exc)) from exc
     if not success:
          raise HTTPException(404, "Broker account not found")
     return {"success": True, "message": "Broker account deleted permanently"}

@@ -8,7 +8,7 @@ import { apiFetch, clearSession, getCsrfToken, isRefreshableUrl, refreshAccessTo
 import { CSRF_HEADER, isUnsafeMethod } from "../lib/sessionAuth";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
-const ADMIN_API_BASE = import.meta.env.VITE_ADMIN_API_BASE || API_BASE;
+export const ADMIN_API_BASE = import.meta.env.VITE_ADMIN_API_BASE || API_BASE;
 const AUTH_BASE = `${API_BASE}/api/v1/admin-auth`;
 const PUBLIC_BASE = `${API_BASE}/public`;
 const DEFAULT_API_TIMEOUT_MS = 15000;

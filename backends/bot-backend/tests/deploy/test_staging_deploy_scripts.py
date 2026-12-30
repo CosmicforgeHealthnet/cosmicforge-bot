@@ -62,6 +62,7 @@ def _posix(p) -> str:
 class FakeStack:
     def __init__(self, tmp: Path) -> None:
         self.tmp = tmp
+        self.staging = STAGING
         self.bin = tmp / "bin"
         self.bin.mkdir()
         self.state_file, self.log_file = tmp / "docker-state.json", tmp / "docker-calls.jsonl"
@@ -120,7 +121,7 @@ class FakeStack:
                   "DEPLOY_COMPOSE_OVERRIDE", "DEPLOY_API_SERVICES", "DEPLOY_STOP_GRACE_S", "IMAGE_TAG"):
             e.pop(k, None)
         e.update(env or {})
-        r = subprocess.run([BASH, _posix(STAGING / script), *args], env=e, capture_output=True, text=True,
+        r = subprocess.run([BASH, _posix(self.staging / script), *args], env=e, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=timeout)
         self.load()
         return r
@@ -323,29 +324,56 @@ def test_release_never_ready_rolls_back_to_the_release_it_replaced_not_an_older_
 
 @needs_bash
 @matrix
-def test_lost_exchange_connection_is_degraded_never_accepted_and_nothing_is_mutated(stack):
-    stack.release("r1", ready="ready")
+def test_deploy_and_rollback_remain_available_during_broker_outage(stack):
+    stack.release("r1", ready="degraded")
     stack.release("r2", ready="degraded")
     stack.serving("r1")
-    r = stack.run("deploy.sh", "r2", env={"DEPLOY_REQUIRE_SUPERVISED": "1"})
-    assert r.returncode == 11, _explain(r)
-    assert '"verdict": "DEGRADED"' in stack.result()["detail"]
-    assert "BROKER_RECONCILIATION_NOT_SYNCED" in stack.result()["detail"]
+    env = {"DEPLOY_REQUIRE_SUPERVISED": "1"}
+    deploy = stack.run("deploy.sh", "r2", env=env)
+    assert deploy.returncode == 0, _explain(deploy)
+    assert stack.running("bot-trading") == ("r2", True)
+    assert '"strategy_owner_reconciliation": "NOT_SYNCED"' in stack.result()["detail"]
+    rollback = stack.run("rollback.sh", "r1", env=env)
+    assert rollback.returncode == 0, _explain(rollback)
     assert stack.running("bot-trading") == ("r1", True)
     _no_mutation(stack)
 
 
 @needs_bash
 @matrix
-def test_exchange_down_for_every_release_pages_the_owner_and_still_mutates_nothing(stack):
-    stack.release("r1", ready="degraded")
-    stack.release("r2", ready="degraded")
+@pytest.mark.parametrize("accounts", [
+    {},  # CAPABLE incident: one connected and read-only DEMO account
+    {"synced_accounts": 0, "broker_account_reconciliation_health": "NOT_SYNCED"},
+])
+def test_vps_deploy_and_retained_rollback_keep_serving_with_account_issues(stack, accounts):
+    # Stub only the remote main ref lookup. The real deploy, rollback and
+    # release gate run; all Docker and broker I/O stays in FakeStack.
+    stack.staging = stack.tmp / "staging"
+    shutil.copytree(STAGING, stack.staging, ignore=shutil.ignore_patterns("*.env", ".deploy-state"))
+    with (stack.staging / "lib.sh").open("a", encoding="utf-8") as lib:
+        lib.write("\nvps_require_current_main() { return 0; }\n")
+    stack.release("r1", ready="vps", vps_health=accounts)
+    stack.release("r2", ready="vps", vps_health=accounts)
+    stack.release("failed", ready="vps", vps_health={**accounts, "market_data_status": "STALE"})
     stack.serving("r1")
-    r = stack.run("deploy.sh", "r2")
-    assert r.returncode == 12, _explain(r)
-    statuses = [h["status"] for h in stack.history()]
-    assert statuses[-2:] == ["ROLLED_BACK_NOT_READY", "ROLLBACK_FAILED"]
-    assert stack.tag() == "r1" and stack.running("bot-trading") == ("r1", True)   # the state file says what runs
+    stack.state["containers"]["postgres"] = {"id": "c-postgres", "tag": "r1", "running": True}
+    stack.save()
+    (stack.deploy_state / "vps-accepted-tags").write_text("r1\n")
+    env = {"DEPLOY_VPS": "1", "DEPLOY_API_SERVICES": "bot-api user-backend admin-backend",
+           "DEPLOY_REQUIRE_SUPERVISED": "1", "VPS_ACCEPTANCE": "false", "VPS_DEMO_ENABLED": "true",
+           "VPS_LIVE_ENABLED": "false", "VPS_ATTESTED_BUILD": "true", "DEPLOY_READY_TIMEOUT_S": "4"}
+    accepted = stack.run("deploy.sh", "r2", env=env)
+    assert accepted.returncode == 0, _explain(accepted)
+    assert stack.tag() == "r2"
+    rejected = stack.run("deploy.sh", "failed", env=env)
+    assert rejected.returncode == 11, _explain(rejected)
+    assert stack.tag() == "r2"
+    assert "MARKET_DATA_UNVERIFIED" in stack.result()["detail"]
+    assert stack.running("admin-backend") == ("r2", True)
+    rollback = stack.run("rollback.sh", "r1", env=env)
+    assert rollback.returncode == 0, _explain(rollback)
+    assert stack.tag() == "r1"
+    assert all(stack.running(svc) == ("r1", True) for svc in ("bot-trading", "bot-api", "user-backend", "admin-backend"))
     _no_mutation(stack)
 
 
@@ -445,15 +473,15 @@ def test_invalid_tag_is_refused(stack):
 # ── rollback and restore ───────────────────────────────────────────────────────────────────────────────────
 @needs_bash
 @matrix
-def test_manual_rollback_waits_for_post_start_reconciliation(stack):
-    stack.release("r1", ready="after:2")     # the rolled-back process reconciles for two polls before it is ready
+def test_manual_rollback_waits_for_supervised_platform_readiness(stack):
+    stack.release("r1", ready="after:2")     # the rolled-back process starts for two polls before it is ready
     stack.release("r2", ready="ready")
     stack.serving("r2", previous="r1")
     r = stack.run("rollback.sh", env={"DEPLOY_READY_TIMEOUT_S": "120", "DEPLOY_REQUIRE_SUPERVISED": "1"})
     assert r.returncode == 0, _explain(r)
     res = stack.result()
     assert (res["operation"], res["status"], res["from_tag"], res["serving_tag"]) == ("rollback", "ROLLED_BACK", "r2", "r1")
-    assert "SUPERVISED_RUNTIME_HEALTHY_AND_RECONCILED" in res["detail"]
+    assert "SUPERVISED_PLATFORM_READY" in res["detail"]
     assert stack.state["containers"]["bot-trading"]["polls"] >= 3      # it waited through the not-ready answers
     assert stack.tag() == "r1" and stack.running("bot-api") == ("r1", True)
     assert stack.drains()[-1] == {"service": "bot-trading", "outgoing_tag": "r2", "outcome": "DRAINED",
@@ -596,8 +624,8 @@ def test_release_gate_verdicts():
     v = lambda *a, **k: g.evaluate(*a, **k)["verdict"]          # noqa: E731
     assert v(200, supervised, emergency_status=401) == "READY"
     assert v(200, dict(supervised, discovered_accounts=0, synced_accounts=0, reconciliation_health="NOT_SYNCED")) == "READY"
-    assert v(200, dict(supervised, synced_accounts=2)) == "DEGRADED"
-    assert v(200, dict(supervised, reconciliation_health="NOT_SYNCED")) == "DEGRADED"
+    assert v(200, dict(supervised, synced_accounts=2)) == "READY"
+    assert v(200, dict(supervised, reconciliation_health="NOT_SYNCED")) == "READY"
     assert v(200, dict(supervised, live_system_gate=True)) == "UNSAFE"
     assert v(503, dict(supervised, live_system_gate=True)) == "UNSAFE"
     assert v(503, dict(supervised, runtime={"state": "STARTING"})) == "NOT_READY"
@@ -625,9 +653,10 @@ def test_release_gate_cli_reads_stdin_and_exits_with_the_verdict():
 
 def test_vps_acceptance_needs_authenticated_emergency_route_and_explicit_account_counts():
     gate = _gate()
-    body = dict(process_role="trading", runtime={"state": "HEALTHY"}, components={"runtime_owns_lease": True},
-                discovered_accounts=0, synced_accounts=0, live_system_gate=False, demo_system_gate=False,
-                broker_mutations_disabled=True, runtime_revision="a" * 40)
+    from test_idle_demo_release_gate import profiled_health
+
+    body = {**profiled_health("SEALED"), "discovered_accounts": 0, "synced_accounts": 0,
+            "runtime_revision": "a" * 40}
 
     def verdict(status, **changes):
         return gate.evaluate(200, {**body, **changes}, emergency_status=status, acceptance=True,
@@ -638,7 +667,7 @@ def test_vps_acceptance_needs_authenticated_emergency_route_and_explicit_account
     assert verdict(401, discovered_accounts=None) == "NOT_READY"
     assert verdict(401, synced_accounts=1) == "NOT_READY"
     assert verdict(401, synced_accounts=False) == "NOT_READY"
-    assert verdict(401, discovered_accounts=1) == "DEGRADED"
+    assert verdict(401, discovered_accounts=1) == "READY"
     assert verdict(401, broker_mutations_disabled=False) == "UNSAFE"
     assert verdict(401, runtime_revision="b" * 40) == "NOT_READY"
 

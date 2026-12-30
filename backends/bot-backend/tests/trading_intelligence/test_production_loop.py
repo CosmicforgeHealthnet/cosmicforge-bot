@@ -277,6 +277,40 @@ def test_maintenance_only_runs_when_an_auxiliary_sync_step_fails(accounts_db, mo
     assert state_of(accounts_db.db)["status"] == "READ_FAILED"
 
 
+def test_missing_ordinary_book_runs_recovery_for_both_execution_paths(accounts_db, monkeypatch):
+    with accounts_db.db.connect() as conn:
+        conn.execute(BOT_ROW, ("bot1", "active"))
+    accounts_db.client.open_orders.side_effect = TimeoutError("book unavailable")
+    legacy = Mock(return_value=None)
+    portfolio = Mock(return_value=None)
+    entry = Mock()
+    monkeypatch.setattr(production, "maintain_only", legacy)
+    monkeypatch.setattr(production, "_portfolio_recovery", portfolio)
+    monkeypatch.setattr(production, "process_account", entry)
+    runtime.sync(accounts_db.db)
+    legacy.assert_called_once()
+    portfolio.assert_called_once()
+    entry.assert_not_called()
+    assert state_of(accounts_db.db)["status"] == "READ_FAILED"
+
+
+def test_bot_owner_mismatch_does_not_project_positions_or_evaluate_entry(accounts_db, monkeypatch):
+    with accounts_db.db.connect() as conn:
+        conn.execute(BOT_ROW, ("bot1", "active"))
+        conn.execute("UPDATE bot_instances SET user_id='bob' WHERE id='bot1'")
+    from app.execution import position_reconciliation
+    projection = Mock()
+    entry = Mock()
+    monkeypatch.setattr(position_reconciliation, "reconcile_position_rows", projection)
+    monkeypatch.setattr(production, "process_account", entry)
+    runtime.sync(accounts_db.db)
+    result = state_of(accounts_db.db)
+    assert result["reconciliation_status"] == "BROKER_ACCOUNT_OWNERSHIP_MISMATCH"
+    assert result["execution_permission"] == "BLOCKED_ACCOUNT"
+    projection.assert_not_called()
+    entry.assert_not_called()
+
+
 # ── 10-12: the hourly collector's scheduler ─────────────────────────────────
 
 @pytest.fixture

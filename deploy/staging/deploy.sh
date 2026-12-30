@@ -21,7 +21,7 @@
 #                 throughout; the new process reconstructs broker truth and resolves unknown submissions before
 #                 it submits anything
 #  8. verify      release_gate.py on the trading process's own /health?ready=1 (role, supervisor, runtime lease,
-#                 post-start broker reconciliation, emergency routes served, LIVE gate closed) within 300 s; then
+#                 runtime integrity, emergency routes served, expected activation profile) within 300 s; then
 #                 scripts/vps_health_check.py (evidence; gating with DEPLOY_STRICT_HEALTH_CHECK=1)
 #
 # Any failure from step 6 on rolls the stack back to the previous tag automatically (rollback.sh <previous>),

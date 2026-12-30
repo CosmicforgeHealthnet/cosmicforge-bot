@@ -12,7 +12,7 @@
 #
 # The swap is the deploy's: API tier, then each trading process drained (SIGTERM + grace) and replaced. The
 # rolled-back trading process must pass the same release gate as a deploy -- role, supervisor, runtime lease,
-# post-start broker reconciliation, emergency routes, LIVE gate closed -- before the rollback counts as done.
+# runtime integrity, emergency routes and expected activation profile -- before the rollback counts as done.
 #
 # Exit status: 0 rolled back and accepted; 2 no target / bad tag; 3 refused (schema incompatible, nothing
 # changed); 4 the target serves but did not pass the release gate (page the operations owner); 5 the rollback
@@ -57,7 +57,12 @@ if [ "${DEPLOY_VPS:-0}" = 1 ]; then
     # The root-controlled profile is untouched. Only this recovery process uses
     # the closed order switch, including the release and monitoring probes.
     require_live_recovery_images "$TARGET"
-    export VPS_LIVE_ENABLED=false
+    export VPS_LIVE_ENABLED=false VPS_ATTESTED_BUILD=true
+  elif [ "${VPS_ATTESTED_BUILD:-false}" = true ] && ! require_live_recovery_images "$TARGET"; then
+    [ "${VPS_ACCEPTANCE:-true}" = true ] || exit 2
+    # The first SEALED attestation rollout may return to an unsigned,
+    # previously accepted artifact under the same closed mutation switches.
+    export VPS_ATTESTED_BUILD=false
   fi
   # Do not begin an image rollback with an incomplete retained image set.
   "$DOCKER" image inspect "cosmicforge/user-backend:$TARGET" "cosmicforge/admin-backend:$TARGET" >/dev/null

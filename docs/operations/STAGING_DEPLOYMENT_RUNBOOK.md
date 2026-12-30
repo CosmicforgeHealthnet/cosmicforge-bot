@@ -121,17 +121,17 @@ there).
 | container fails to start | `up` of bot-trading / bot-api fails | exit 11; previous release serving, both histories `ROLLED_BACK` |
 | worker crashes after start | the trading container exits at once | gate `NO_ANSWER` until the deadline; exit 11 |
 | never ready | 503 `STARTING` | exit 11; rolled back to the release it replaced, never to an older `previous_tag` |
-| exchange connection lost | supervisor HEALTHY, accounts `NOT_SYNCED` | verdict `DEGRADED`, never accepted, exit 11; no POST/data request to any process |
-| exchange lost for every release | both releases `DEGRADED` | exit 12 (`ROLLED_BACK_NOT_READY` then `ROLLBACK_FAILED`), `serving_tag` truthful; no mutation |
+| exchange unavailable | supervisor and platform healthy, account observations `NOT_SYNCED` | deploy and rollback serve successfully. The account remains blocked and its reconciliation failure is recorded |
+| CAPABLE incident regression | idle, read-only DEMO account during deploy and rollback | both healthy image sets serve. A stale shared market-data collector still rejects a candidate and triggers supervised rollback |
 | LIVE gate open | `live_system_gate: true` | `UNSAFE`, rejected without waiting |
 | wrong role | the trading service answers as `api` | `NOT_READY PROCESS_ROLE_API` |
 | supervision required | unsupervised release, `DEPLOY_REQUIRE_SUPERVISED=1` | `NOT_READY RUNTIME_UNSUPERVISED` |
-| strict health check | `vps_health_check.py` exits 2 | gating only with `DEPLOY_STRICT_HEALTH_CHECK=1` (exit 11 at `verify`) |
+| strict staging health check | `vps_health_check.py` exits 2 | staging gates only with `DEPLOY_STRICT_HEALTH_CHECK=1` (exit 11 at `verify`). The managed VPS checks service health and the signed platform gate |
 | first deploy rejected | no previous release | exit 13, nothing recorded as current |
 | drain exceeds the grace | outgoing container exits 137 | `KILLED_AFTER_GRACE`, warning, takeover by the replacement |
 | grace below the drain budget | `DEPLOY_STOP_GRACE_S=10` | exit 2 before any call |
 | concurrent operation | lock held | exit 9 for deploy and rollback |
-| manual rollback | target answers 503 twice, then READY and reconciled | exit 0 only after the reconciled verdict (`DEPLOY_REQUIRE_SUPERVISED=1`) |
+| manual rollback | target answers 503 twice, then supervised platform READY | exit 0 only after platform readiness (`DEPLOY_REQUIRE_SUPERVISED=1`) |
 | irreversible schema | new release marks its version irreversible | `rollback-mode` RESTORE REQUIRED; manual rollback refused (exit 3) with no change; automatic rollback refused → exit 12 |
 | restore | tampered dump; no `--confirm`; real dump | refused (3 / 2) with nothing stopped; real restore drains trading before `dropdb`, stops every client, migrates, waits for the gate |
 | multi-worker profile | `COMPOSE_PROFILES=multi-worker` | both trading processes drained and replaced one at a time, each through the gate; default topology never touches the optional worker |

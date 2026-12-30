@@ -2,13 +2,30 @@
  * Section H Step 8.5: admin operations API (user-backend /api/admin/operations/*) and support desk
  * (/api/admin/support/*). Interpretation lives in src/utils/operations.ts; this file only sends and receives.
  */
-import { apiClient } from "./client";
+import { ADMIN_API_BASE, apiClient } from "./client";
 import type { AdminTicket, Alert, DrillSummary, IncidentForm, MemberForm, Oncall } from "@/utils/operations";
 
 const OPS = "/api/admin/operations";
 const SUPPORT = "/api/admin/support";
 
 export const OPERATIONS_QUERY_KEY = ["admin-operations"] as const;
+
+interface ProductionSnapshot {
+    observed_at_unix: number;
+    deployment?: { revision?: string | null };
+    checks?: Record<string, "PASS" | "REVIEW" | "UNAVAILABLE">;
+    runtime?: {
+        demo_system_gate?: boolean | null;
+        live_system_gate?: boolean | null;
+        discovered_accounts?: number | null;
+        read_only_reconciled_accounts?: number | null;
+        blocked_accounts?: number | null;
+    };
+}
+
+export async function getProductionSnapshot(): Promise<ProductionSnapshot> {
+    return (await apiClient.get<ProductionSnapshot>("/api/admin/ops/production-snapshot", { baseURL: ADMIN_API_BASE })).data;
+}
 
 export async function getOverview(): Promise<Record<string, unknown>> {
     return (await apiClient.get(`${OPS}/overview`)).data;

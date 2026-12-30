@@ -92,7 +92,6 @@ services:
     pids_limit: 512
     env_file: !reset []
     environment:
-      VPS_ACCEPTANCE: ${VPS_ACCEPTANCE:-true}
       VPS_LIVE_ENABLED: ${VPS_LIVE_ENABLED:-false}
     init: true
     read_only: true
@@ -105,16 +104,17 @@ services:
       - sh
       - -c
       - |
-        mode=--require-demo
-        if [ "$VPS_ACCEPTANCE" = true ]; then mode=--acceptance; elif [ "$VPS_LIVE_ENABLED" = true ]; then mode=--require-live; fi
+        set --
+        if [ "$$VPS_LIVE_ENABLED" = true ]; then set -- --allow-live-gate; fi
         while true; do
-          python scripts/vps_health_check.py --url http://bot-trading:8000 --expect-revision "$$BUILD_VERSION" "$$mode" || true
+          python scripts/vps_health_check.py --url http://bot-trading:8000 --expect-revision "$$BUILD_VERSION" "$$@" || true
           sleep 120
         done
     healthcheck:
       disable: false
-      # Probes the trading service over Docker DNS, with the same checks as deploy.
-      test: ["CMD-SHELL", "mode=--require-demo; if [ \"$VPS_ACCEPTANCE\" = true ]; then mode=--acceptance; elif [ \"$VPS_LIVE_ENABLED\" = true ]; then mode=--require-live; fi; python scripts/vps_health_check.py --url http://bot-trading:8000 --expect-revision \"$$BUILD_VERSION\" \"$$mode\""]
+      # The signed host gate checks the profile and runtime integrity. This
+      # probe verifies Docker DNS and reaches the trading process on any retained image.
+      test: ["CMD", "curl", "-fsS", "--max-time", "10", "http://bot-trading:8000/health?ready=1"]
       interval: 30s
       timeout: 20s
       retries: 3

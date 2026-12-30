@@ -91,38 +91,29 @@ def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: floa
 
     synced, accounts = health.get("synced_accounts"), health.get("discovered_accounts")
     sync_age = trading.get("broker_sync_max_age_seconds")
-    # Monitoring can verify read-only accounts; activation checks must still
-    # require the original, strategy-owned reconciliation and risk evidence.
-    monitoring = not (acceptance or require_demo or require_live)
-    reconciliation = (health.get("broker_account_reconciliation_health", health.get("reconciliation_health"))
-                      if monitoring else health.get("reconciliation_health"))
+    # Broker observation and entry readiness remain separate. Profile probes
+    # retain trading checks for operator certification, independently of deploy.
+    account_reconciliation = health.get("broker_account_reconciliation_health", health.get("reconciliation_health"))
+    reconciliation = (health.get("reconciliation_health") if require_demo or require_live
+                      else account_reconciliation)
     broker_ok = bool(accounts) and synced == accounts and reconciliation == "SYNCED" \
-        and sync_age is not None and sync_age <= max_broker_sync_age
-    no_accounts = acceptance and type(accounts) is int and accounts == 0 and synced == 0
-    idle = health.get("idle_demo_onboarding_accounts")
-    infra = health.get("infrastructure_ready_accounts")
-    onboarding = (acceptance and type(accounts) is int and accounts > 0 and synced == accounts
-                  and type(idle) is int and 0 < idle <= accounts and type(infra) is int
-                  and infra == accounts and sync_age is not None and sync_age <= max_broker_sync_age
-                  and health.get("demo_system_gate") is False and health.get("live_system_gate") is False
-                  and health.get("broker_mutations_disabled") is True)
-    if onboarding:
-        add(OK, "broker_sync", f"sealed infrastructure ready; {idle} idle DEMO account(s) require bot configuration")
-        add(OK, "risk_engine", "active account risk verified; unconfigured DEMO accounts cannot trade")
-    elif no_accounts:
-        add(OK, "broker_sync", "no accounts discovered during infrastructure acceptance")
-        add(OK, "risk_engine", "account risk checks require at least one broker account")
+        and sync_age is not None and 0 <= sync_age <= max_broker_sync_age
+    no_accounts = type(accounts) is int and accounts == 0 and type(synced) is int and synced == 0
+    if no_accounts:
+        add(WARN, "broker_sync", "no connected accounts to reconcile")
+        add(WARN, "risk_engine", "no connected accounts to evaluate")
     else:
         add(OK if broker_ok else FAIL, "broker_sync",
             f"synced={synced}/{accounts} account_reconciliation={reconciliation} max_age_s={sync_age}")
         read_only = health.get("read_only_reconciled_accounts")
         risk_ready = health.get("strategy_risk_ready_accounts")
-        unconfigured = (monitoring and broker_ok and type(read_only) is int and read_only > 0
-                        and type(risk_ready) is int and read_only + risk_ready == accounts)
-        if unconfigured and health.get("risk_engine_health") != "HEALTHY":
-            add(WARN, "risk_engine", f"{read_only} read-only account(s) require strategy configuration; trading blocked")
-        else:
-            add(OK if health.get("risk_engine_health") == "HEALTHY" else FAIL, "risk_engine", health.get("risk_engine_health"))
+        read_only_observed = (not (require_demo or require_live) and broker_ok and type(read_only) is int
+                              and read_only > 0 and type(risk_ready) is int and read_only + risk_ready == accounts)
+        level = OK if health.get("risk_engine_health") == "HEALTHY" else WARN if read_only_observed else FAIL
+        add(level, "risk_engine", health.get("risk_engine_health"))
+    if "broker_cycle_integrity" in scheduler:
+        integrity = scheduler["broker_cycle_integrity"]
+        add(OK if integrity == "HEALTHY" else FAIL, "broker_cycle_integrity", integrity)
 
     market = health.get("market_data_status")
     add(OK if market == "COLLECTING" else WARN if market == "RATE_LIMIT_BACKOFF" else FAIL, "market_data", market)
@@ -153,7 +144,7 @@ def evaluate(health: dict, *, max_broker_sync_age: float, max_decision_age: floa
         add(OK if demo else WARN, "demo_order_gate", demo)
         add(OK if (not live or allow_live_gate) else FAIL, "live_order_gate",
             f"{live}" + ("" if not live else " (real-money submission is ENABLED)"))
-    if health.get("status") != "ok" and not (no_accounts or onboarding):
+    if health.get("status") != "ok" and not no_accounts:
         add(WARN, "overall_status", health.get("status"))
     return checks
 

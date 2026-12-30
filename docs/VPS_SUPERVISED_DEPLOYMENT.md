@@ -636,6 +636,69 @@ Inspect `last_result.json`, `history.jsonl`, `rollback-mode`, `drain-*.jsonl`, `
 
 Manual rollback requires a retained accepted image set and compatible schema. Re-run the internal and gateway checks and verify the corresponding prior Vercel aliases if applicable. Never automate a destructive database restore. The separate `deploy/staging/restore.sh` requires explicit disaster-recovery authorization, a verified checksum and an accepted target. It replaces PostgreSQL data and does not restore the runtime database or its revocation anchor. Reconcile independently before any later trading activation.
 
-## 13. Certification record
+## 13. Platform readiness and trading activation
+
+The signed release gate verifies the expected image revision, worker role, supervisor, fresh runtime lease,
+completed broker cycle, production database role and free space, market-data collection, decision freshness,
+and authenticated emergency route. The release controller also verifies running image IDs, API-tier
+reachability, schema compatibility and verified rollback inputs. The healthcheck container probes the
+trading worker over Docker DNS, including when a retained image is rolled back.
+
+Read account reconciliation, ownership, authorization, risk and protection separately. A healthy release
+can have zero connected accounts. A failed account observation remains visible in operations diagnostics
+and the account cannot use that observation to submit new orders. Unknown submissions and protection
+require broker read-back. Keep administrator review open for unmanaged exposure or unresolved lineage,
+including during otherwise healthy releases.
+
+| Root-owned release mode | DEMO submissions | LIVE entries | LIVE recovery mutations | Image requirement |
+|---|---|---|---|---|
+| SEALED | Closed | Closed | Closed | Tested supervised build |
+| DEMO | Open for eligible accounts | Closed | Closed on an ordinary DEMO artifact | Tested supervised build |
+| CAPABLE | Open for eligible accounts | Closed | Available with valid account-scoped recovery authority | Attested LIVE-capable build |
+| BOTH | Open for eligible accounts | Open for eligible accounts | Available with valid account-scoped recovery authority | Attested LIVE-capable build and a retained capable rollback set |
+
+### CAPABLE activation and DEMO certification
+
+1. Keep SEALED through deployment and observation of the corrected revision. Capture the eight required CI
+   jobs, accepted VPS revision, all three production aliases, successful storage and rollback checks, and
+   the authenticated admin and user smoke checks. Record any account-scoped review separately.
+2. Obtain explicit approval for CAPABLE. While still SEALED, the VPS operator prepares a signed recovery
+   image set by setting `/etc/cosmicforge-trading/sealed-build-mode` to an exact line containing `ATTESTED`,
+   owned by root with mode `0600`, and deploying a new tested main revision through the signed pipeline.
+   Confirm that revision is accepted with LIVE build capability and both submission gates closed. Reconcile
+   positions, orders and unresolved intents at the venue before changing profile.
+3. The VPS operator sets the existing root-owned `/etc/cosmicforge-trading/release-mode` to an exact line
+   containing `CAPABLE`, with mode `0600`. Use the normal signed, supervised release of a distinct tested
+   main revision. A same-revision check verifies the serving containers without recreating them. Verify LIVE
+   attestation for the bot, user and admin images, DEMO configured and effective, LIVE configured and
+   effective closed, and authenticated emergency access. Record the retained capable revision. Its rollback
+   runs in CAPABLE, preserving authorised protection even if the attempted release reached the broker.
+4. Use only dedicated, explicitly authorized DEMO test accounts. Include Binance, Bybit and BingX where the
+   exact adapter/environment has certified entries, income and protective order read-back. Test idle,
+   authorized, revoked, disconnected and recovering accounts side by side. Exercise new entry and fills,
+   protective order placement and read-back, authorized reduction, unknown-submit recovery, worker takeover,
+   retry and risk limits. Verify customer and administrator status with their dedicated test identities.
+5. Retain dated decision, broker, ownership, entitlement, consent, risk, execution, recovery and protection
+   evidence for each account and market. Measure the required observation period against the existing
+   strategy and venue acceptance criteria. Record refusals, skipped scenarios and unauthorised venues
+   explicitly. Demonstrate encrypted isolated PostgreSQL and SQLite restoration and verify that revocation
+   still holds after restoration.
+
+### BOTH activation
+
+1. Obtain separate real-money approval after DEMO certification. Verify venue and strategy mandates, the
+   authorised account cohort, valid credentials, KYC and entitlement, unique strategy ownership, explicit
+   account-level LIVE consent, risk limits, complete broker reconciliation and working position protection.
+2. Confirm the current and retained rollback images are independently verified, signed and LIVE-capable.
+   Review the revocation anchor, current live positions and orders, emergency authority, monitoring and
+   operator access. Installation still requires a distinct tested main revision.
+3. The VPS operator sets the same root-owned mode file to `BOTH` with mode `0600`. Deploy through the
+   signed pipeline. Verify effective gates, account restrictions, protection, alerts and exact release
+   revisions before expanding the approved cohort. Do not use real-money orders to test the release.
+4. If new LIVE entries must stop, use the authorised CAPABLE recovery path so entitled workers can continue
+   protecting and reducing existing positions. A rollback from BOTH closes LIVE entries and requires
+   capable recovery images. Before returning to SEALED, obtain venue evidence that no work needs mutation.
+
+## 14. Certification record
 
 Use the [readiness and acceptance register](CFTRADEX_READINESS.md). Save the exact commit, CI URL, UTC timestamps, container revisions and health, migration version, backup checks, worker status, gateway results, portal deployment IDs, negative security tests and read-only reconciliation evidence. Keep account identifiers and secret values out of the report. Record unresolved evidence as blocked. No infrastructure result authorizes broker mutations.

@@ -22,22 +22,34 @@ if [ -e /etc/cosmicforge-trading/release-mode ] || [ -L /etc/cosmicforge-trading
 fi
 export VPS_LIVE_ENABLED=false VPS_ATTESTED_BUILD=false CFTRADEX_RELEASE_PUBLIC_KEY_B64=
 case "$VPS_RELEASE_MODE" in
-  SEALED) export VPS_ACCEPTANCE=true VPS_DEMO_ENABLED=false ;;
+  SEALED)
+    export VPS_ACCEPTANCE=true VPS_DEMO_ENABLED=false
+    # Prepare a capable recovery artifact while all mutations stay sealed.
+    build_mode=/etc/cosmicforge-trading/sealed-build-mode
+    if [ -e "$build_mode" ] || [ -L "$build_mode" ]; then
+      [ -f "$build_mode" ] && [ ! -L "$build_mode" ] &&
+        [ "$(stat -c '%u:%a' "$build_mode")" = 0:600 ] && [ "$(cat "$build_mode")" = ATTESTED ] ||
+        { echo "Invalid VPS sealed-build-mode"; return 2; }
+      export VPS_ATTESTED_BUILD=true
+    fi
+    ;;
   DEMO) export VPS_ACCEPTANCE=false VPS_DEMO_ENABLED=true ;;
   CAPABLE|BOTH)
     export VPS_ACCEPTANCE=false VPS_DEMO_ENABLED=true VPS_ATTESTED_BUILD=true
     [ "$VPS_RELEASE_MODE" != BOTH ] || export VPS_LIVE_ENABLED=true
-    VPS_RELEASE_SIGNING_KEY=/etc/cosmicforge-trading/secrets/release-signing.key
-    [ -f "$VPS_RELEASE_SIGNING_KEY" ] && [ ! -L "$VPS_RELEASE_SIGNING_KEY" ] &&
-      [ "$(stat -c '%u:%a' "$VPS_RELEASE_SIGNING_KEY")" = 0:600 ] ||
-      { echo "Root-owned release signing key required"; return 2; }
-    CFTRADEX_RELEASE_PUBLIC_KEY_B64="$(openssl pkey -in "$VPS_RELEASE_SIGNING_KEY" -pubout | base64 -w0)" ||
-      { echo "Cannot derive release verification key"; return 2; }
-    [ -n "$CFTRADEX_RELEASE_PUBLIC_KEY_B64" ] || return 2
-    export CFTRADEX_RELEASE_PUBLIC_KEY_B64
     ;;
   *) echo "Unsupported VPS release-mode"; return 2 ;;
 esac
+if [ "$VPS_ATTESTED_BUILD" = true ]; then
+  VPS_RELEASE_SIGNING_KEY=/etc/cosmicforge-trading/secrets/release-signing.key
+  [ -f "$VPS_RELEASE_SIGNING_KEY" ] && [ ! -L "$VPS_RELEASE_SIGNING_KEY" ] &&
+    [ "$(stat -c '%u:%a' "$VPS_RELEASE_SIGNING_KEY")" = 0:600 ] ||
+    { echo "Root-owned release signing key required"; return 2; }
+  CFTRADEX_RELEASE_PUBLIC_KEY_B64="$(openssl pkey -in "$VPS_RELEASE_SIGNING_KEY" -pubout | base64 -w0)" ||
+    { echo "Cannot derive release verification key"; return 2; }
+  [ -n "$CFTRADEX_RELEASE_PUBLIC_KEY_B64" ] || return 2
+  export CFTRADEX_RELEASE_PUBLIC_KEY_B64
+fi
 export DEPLOY_READY_TIMEOUT_S=900 DEPLOY_ROLLBACK_READY_TIMEOUT_S=900
 export DOCKER_BIN=/usr/bin/docker PYTHON_BIN=/usr/bin/python3
 VPS_GATEWAY_BRIDGE_IP="$("$DOCKER_BIN" network inspect --format '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' "${COMPOSE_PROJECT_NAME}_default" |

@@ -1303,6 +1303,7 @@ export const api = {
                 'Content-Type': 'application/json',
             }
         });
+        if (res.status === 409) throw new Error("Pause new entries and resolve open positions or pending orders first.");
         if (!res.ok) throw new Error("Failed to disconnect");
         return res.json();
     },
@@ -1312,6 +1313,7 @@ export const api = {
             method: 'DELETE',
             headers: {}
         });
+        if (res.status === 409) throw new Error("Pause new entries and resolve open positions or pending orders first.");
         if (!res.ok) throw new Error("Failed to delete account");
         return res.json();
     },
@@ -1339,9 +1341,31 @@ export const api = {
         return {status:String(account.status),environment:account.environment as string|undefined};
     },
     runtimeEvidence:async()=>{
-        type Snapshot={account_id:string;environment?:string;status?:string;execution_permission?:string;execution?:{reason?:string};reason?:string;protection_uncertain?:unknown[];account_reconciliation?:{status?:string}};
-        const {data}=await apiClient.get<{accounts:Snapshot[]}>("/api/v1/cati/runtime/status");
-        return data.accounts.map(row=>({account_id:row.account_id,environment:row.environment,status:row.status,permission:row.execution_permission,reason:row.execution?.reason??row.reason,uncertain:row.protection_uncertain?.length,...(row.account_reconciliation?.status ? {accountReconciliation:row.account_reconciliation.status} : {})}));
+        type Snapshot = {
+            account_id: string;
+            environment?: string;
+            status?: string;
+            execution_permission?: string;
+            execution?: { reason?: string; block_reason_before_order_gate?: string };
+            reason?: string;
+            protection_uncertain?: unknown[];
+            order_submission_gate?: { enabled?: boolean };
+            account_reconciliation?: { status?: string };
+            reconciliation_status?: string;
+        };
+        const { data } = await apiClient.get<{ accounts: Snapshot[] }>("/api/v1/cati/runtime/status");
+        return data.accounts.map(row => ({
+            account_id: row.account_id,
+            environment: row.environment,
+            status: row.status,
+            permission: row.execution_permission,
+            reason: row.execution?.reason ?? row.reason,
+            accountBlock: row.execution?.block_reason_before_order_gate,
+            submissionGate: row.order_submission_gate?.enabled,
+            uncertain: row.protection_uncertain?.length,
+            accountReconciliation: row.account_reconciliation?.status,
+            strategyReconciliation: row.reconciliation_status,
+        }));
     },
     transferEvents:async(account:string,id:string)=>{
         const response=await brokerJson<{id:string;broker_account_id:string;events:{event_type:string;created_at:string;to_status:string}[]}>(`/api/v1/brokers/${encodeURIComponent(account)}/internal-transfers/${encodeURIComponent(id)}`);

@@ -41,7 +41,7 @@ install_production_monitoring() (
   git_read show "$revision:deploy/vps/production-diagnostics.py" > "$monitor_stage/collector.py"
   printf '%s  %s\n' \
     'c8514e25c768a2ce58ae791e871560defd30ed185a22becc7a4a8fe03c28d790' "$monitor_stage/installer.py" \
-    '5bc8c4686f39a5c380b27cd5e5a644d5ea430974f8d7a3e4a572e2c7a5f986ea' "$monitor_stage/collector.py" |
+    '8a19c84ea315498aa10db1129337bada5095fc162e3b1203334c35cc066a8fdb' \
     sha256sum --check --status
   "$PY" -I "$monitor_stage/installer.py" "$monitor_stage/collector.py" "$revision"
 )
@@ -137,9 +137,9 @@ if [ "$VPS_ATTESTED_BUILD" = true ]; then
     { echo "Reviewed live-release overlay differs from tested revision"; exit 2; }
   "$PY" "$VPS_LIB/vps/verify-ci.py" --evidence-json "$@" > "$build_dir/.ci-release-evidence.json"
 fi
-# The previous accepted images must also be live-capable before BOTH is allowed:
-# automatic rollback must never strand a live account without recovery support.
-if [ "$VPS_LIVE_ENABLED" = true ]; then
+# When venue mutations run on an attested build, rollback needs the same
+# recovery capability. Bootstrap that retained artifact while sealed.
+if [ "$VPS_ATTESTED_BUILD" = true ] && [ "$VPS_ACCEPTANCE" = false ]; then
   require_live_recovery_images "$previous"
 fi
 for service in bot-backend user-backend admin-backend; do

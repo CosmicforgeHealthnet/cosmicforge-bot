@@ -860,6 +860,34 @@ def test_disconnecting_someone_elses_account_touches_nothing(ctx):
     assert _fresh_client(ctx).post("/api/v1/brokers/acc-alice/disconnect", headers=alice).status_code == 200
 
 
+@pytest.mark.parametrize("operation", ["disconnect", "delete"])
+def test_account_removal_preserves_credentials_during_position_recovery(ctx, operation):
+    alice, _ = _two_users(ctx)
+    now = utc_now_iso()
+    with ctx.db.connect() as conn:
+        conn.execute("INSERT INTO broker_credentials_v2 (account_id,version,encrypted_blob,created_at,updated_at) "
+                     "VALUES ('acc-alice',3,'synthetic-ciphertext',?,?)", (now, now))
+        conn.execute("UPDATE broker_accounts SET active_credential_version=3 WHERE id='acc-alice'")
+        conn.execute("CREATE TABLE IF NOT EXISTS cati_production_protection_uncertainty "
+                     "(account_id TEXT NOT NULL, symbol TEXT NOT NULL)")
+        conn.execute("INSERT INTO cati_production_protection_uncertainty (account_id,symbol) VALUES ('acc-alice','BTCUSDT')")
+    client = _fresh_client(ctx)
+    request = (lambda: client.post("/api/v1/brokers/acc-alice/disconnect", headers=alice)) if operation == "disconnect" else (
+        lambda: client.delete("/api/v1/brokers/acc-alice", headers=alice))
+    assert request().status_code == 409
+    assert _rows(ctx, "SELECT status FROM broker_accounts WHERE id='acc-alice'")[0]["status"] == "connected"
+    assert _rows(ctx, "SELECT status FROM broker_credentials_v2 WHERE account_id='acc-alice'")[0]["status"] == "active"
+    with ctx.db.connect() as conn:
+        conn.execute("DELETE FROM cati_production_protection_uncertainty WHERE account_id='acc-alice'")
+    assert request().status_code == 200
+    versions = _rows(ctx, "SELECT version,status,encrypted_blob FROM broker_credentials_v2 WHERE account_id='acc-alice'")
+    if operation == "disconnect":
+        assert {row["version"] for row in versions} == {1, 3}
+        assert all(row["status"] == "revoked" and row["encrypted_blob"] == "" for row in versions)
+    else:
+        assert not versions
+
+
 def test_broker_responses_never_contain_exchange_credentials(ctx):
     alice, _ = _two_users(ctx)
     client = _fresh_client(ctx)

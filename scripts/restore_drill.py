@@ -5,6 +5,8 @@
         [--source <sqlite file>] [--rows 5] [--remote-dir <local dir standing in for off-site storage>] \
         [--postgres-url postgresql://user@host:port/postgres]
 
+Use a new or empty real scratch directory and a fresh output filename for each drill. Existing workspaces
+and evidence are never recursively removed or overwritten.
 The drill never writes to a ``--source`` database (it is read through SQLite's online backup API, read-only).
 Without ``--source`` it builds a representative database from the real schema (legacy ``migrate()``, CATI
 production schema, platform migrations) with synthetic rows and REALISTIC credential storage: broker credentials
@@ -684,15 +686,54 @@ class DrillRefused(Exception):
     pass
 
 
+class DrillPathRefused(ValueError):
+    """A drill must never destroy an existing workspace or evidence file."""
+
+
+def prepare_workdir(workdir: Path) -> None:
+    # A supplied scratch directory is not disposable merely because it was
+    # named on the command line. In particular, never recursively delete it.
+    if workdir.is_symlink() or (workdir.exists() and not workdir.is_dir()):
+        raise DrillPathRefused("workdir must be a new or empty real directory")
+    workdir.mkdir(parents=True, exist_ok=True)
+    if workdir.is_symlink() or any(workdir.iterdir()):
+        raise DrillPathRefused("workdir must be a new or empty real directory")
+    # Claim the empty workspace without removing any other file. This also
+    # refuses a second drill racing to use the same empty directory.
+    try:
+        with (workdir / ".restore-drill-workspace").open("x", encoding="utf-8") as marker:
+            marker.write("restore drill workspace\n")
+    except FileExistsError as exc:
+        raise DrillPathRefused("workdir is already claimed") from exc
+
+
+def write_new_evidence(out: Path, result: Dict[str, Any]) -> int:
+    # Exclusive creation protects existing evidence, an input file named as
+    # --out, symlink targets, and files created while the drill was running.
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("x", encoding="utf-8") as stream:
+            stream.write(json.dumps(result, indent=1, sort_keys=True, default=str) + "\n")
+    except FileExistsError:
+        log("FAILED evidence output already exists; choose a fresh path")
+        return EXIT_USAGE
+    except OSError:
+        log("FAILED evidence output unavailable")
+        return EXIT_FAILED
+    return EXIT_OK
+
+
 def run(workdir: Path, *, source: Optional[Path] = None, rows: int = 5, remote_dir: Optional[Path] = None,
         postgres_url: Optional[str] = None, environ=None,
         tamper=None) -> Dict[str, Any]:
     """``tamper(path)`` is a test hook applied to the BACKUP before the secret scan (inject plaintext)."""
     environ = os.environ if environ is None else environ
     workdir = Path(workdir)
-    if workdir.exists():
-        shutil.rmtree(workdir)
-    workdir.mkdir(parents=True)
+    if source is not None:
+        source = Path(source).resolve()
+        if not source.is_file():
+            raise FileNotFoundError(str(source))
+    prepare_workdir(workdir)
     remote_dir = Path(remote_dir or workdir / "remote")
     result: Dict[str, Any] = {"schema": SCHEMA, "started_at": _now_iso(), "checks": {}}
     checks = result["checks"]
@@ -873,21 +914,30 @@ def main(argv=None) -> int:
         log("FAILED --rows must be >= 1")
         return EXIT_USAGE
     out = Path(a.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    if out.exists() or out.is_symlink():
+        log("FAILED evidence output already exists; choose a fresh path")
+        return EXIT_USAGE
     try:
         result = run(Path(a.workdir), source=Path(a.source) if a.source else None, rows=a.rows,
                      remote_dir=Path(a.remote_dir) if a.remote_dir else None, postgres_url=a.postgres_url)
     except DrillRefused as refused:
-        out.write_text(json.dumps(json.loads(str(refused)), indent=1, sort_keys=True, default=str) + "\n", encoding="utf-8")
+        # A refusal remains a secret-scan refusal even if its evidence file
+        # cannot be created. The writer logs that separate output error.
+        write_new_evidence(out, json.loads(str(refused)))
         log("REFUSED: the backup contains plaintext secrets; nothing was encrypted or uploaded")
         return EXIT_SECRET_REFUSED
+    except DrillPathRefused as exc:
+        log(f"FAILED {exc}")
+        return EXIT_USAGE
     except FileNotFoundError as exc:
         log(f"FAILED source not found: {exc}")
         return EXIT_USAGE
     except Exception as exc:  # noqa: BLE001
         log(f"FAILED {type(exc).__name__}: {exc}")
         return EXIT_FAILED
-    out.write_text(json.dumps(result, indent=1, sort_keys=True, default=str) + "\n", encoding="utf-8")
+    code = write_new_evidence(out, result)
+    if code != EXIT_OK:
+        return code
     for k, v in result["checks"].items():
         print(f"{'PASS' if v else 'FAIL'}  {k}")
     log(f"RPO_ms={result['rpo']['rpo_ms']} RTO_ms={result['rto']['rto_ms']} postgres={result['postgres'].get('status')}")

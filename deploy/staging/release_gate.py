@@ -4,24 +4,12 @@
     curl ... /health?ready=1 | python3 release_gate.py --http-status 200 [--emergency-status 401]
                                                        [--require-supervised]
 
-``deploy.sh``, ``rollback.sh`` and ``restore.sh`` ask the TRADING process (never an API replica) for
-``/health?ready=1`` and pass the answer here. The verdict decides whether a release is accepted:
-
-  READY               supervised runtime (production profile): supervisor HEALTHY, this process holds the runtime
-                      lease, every discovered account synced and reconciled (post-start reconciliation done)
-  READY_UNSUPERVISED  non-production profile (staging today runs APP_ENV=DEVELOPMENT): the process answers as the
-                      trading role and its readiness probe is 200, but no supervisor judges the trading loop and
-                      no broker reconciliation is reported. Accepted unless ``--require-supervised``; the verdict
-                      names it so nobody reads it as more than it is
-  NOT_READY           no answer, non-200, wrong process role, supervisor not HEALTHY, lease not held, emergency
-                      routes not served by this process
-  DEGRADED            the process is healthy but broker truth is not: an account is not synced and reconciled
-                      (exchange unreachable, credentials refused). Never accepted: a release is not accepted
-                      before it has reconciled with the venue
-  UNSAFE              real-money LIVE order submission is enabled on a staging stack. Never accepted
-
-Exit status: 0 READY / READY_UNSUPERVISED, 10 NOT_READY, 11 DEGRADED, 12 UNSAFE, 2 bad arguments.
-Output: one JSON line. The gate only reads what it is given; it never calls a route itself.
+Deploy, rollback and restore probe the trading process directly. A supervised VPS
+release requires the exact revision and activation profile, a fresh lease and
+successful scheduler cycle, production storage, market-data collection, and an
+authenticated emergency route. Broker evidence is reported alongside this
+verdict. Each account's execution boundary independently enforces eligibility,
+reconciliation, ownership, authorization and risk.
 """
 from __future__ import annotations
 
@@ -42,73 +30,111 @@ def _verdict(verdict: str, reason: str, **detail: Any) -> Dict[str, Any]:
     return {"verdict": verdict, "reason": reason, **detail}
 
 
+def _object(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _in_range(value: Any, minimum: float, maximum: float) -> bool:
+    return type(value) in (int, float) and minimum <= value <= maximum
+
+
+def _vps_integrity_fault(body: dict, runtime: dict, config: dict, *, sealed: bool) -> Optional[str]:
+    lease = _object(runtime.get("lease"))
+    if lease.get("held_by_this_process") is not True or not _in_range(lease.get("heartbeat_age_seconds"), 0, 90):
+        return "RUNTIME_LEASE_UNVERIFIED"
+    scheduler = _object(runtime.get("scheduler"))
+    cycles = scheduler.get("cycles_completed")
+    if (scheduler.get("runner_loop_alive") is not True or body.get("cati_production_running") is not True
+            or type(cycles) is not int or cycles < 1
+            or not _in_range(scheduler.get("last_cycle_completed_age_seconds"), 0, 300)):
+        return "RUNTIME_CYCLE_UNVERIFIED"
+    # Retained releases predate this field. Their supervisor, cycle age and
+    # storage evidence are still required when rolling back.
+    integrity = scheduler.get("broker_cycle_integrity")
+    if "broker_cycle_integrity" in scheduler and integrity != "HEALTHY":
+        return "BROKER_CYCLE_INTEGRITY_UNVERIFIED"
+    if config.get("DATABASE ROLE") != "PRODUCTION":
+        return "PRODUCTION_DATABASE_UNVERIFIED"
+    free = _object(runtime.get("database")).get("disk_free_bytes")
+    if type(free) is not int or free < 5 * 1024**3:
+        return "PRODUCTION_DATABASE_DISK_UNVERIFIED"
+    if body.get("market_data_status") != "COLLECTING":
+        return "MARKET_DATA_UNVERIFIED"
+    trading = _object(body.get("trading"))
+    decision = trading.get("latest_decision")
+    if sealed and "latest_decision" in trading and decision is None:
+        return None  # The sealed platform can wait for its first hourly decision.
+    if not _in_range(_object(decision).get("age_seconds"), 0, 7800):
+        return "CATI_DECISION_UNVERIFIED"
+    return None
+
+
 def evaluate(http_status: Optional[int], body: Any, *, emergency_status: Optional[int] = None,
              require_supervised: bool = False, expect_role: str = "trading",
-             lease_optional: bool = False, acceptance: bool = False, require_demo: bool = False, require_live: bool = False,
-             expect_revision: Optional[str] = None) -> Dict[str, Any]:
-    """The verdict for one readiness answer. ``http_status`` None/0 means the process did not answer at all."""
+             lease_optional: bool = False, acceptance: bool = False, require_demo: bool = False,
+             require_live: bool = False, require_capable: bool = False,
+             require_attested_build: bool = False, expect_revision: Optional[str] = None) -> Dict[str, Any]:
+    """Evaluate platform readiness and report observed account reconciliation."""
     if not http_status:
         return _verdict(NOT_READY, "NO_ANSWER")
     if not isinstance(body, dict):
         return _verdict(NOT_READY, f"HTTP_{http_status}" if http_status != 200 else "BODY_UNREADABLE",
                         http_status=http_status)
+    profile = "SEALED" if acceptance else "BOTH" if require_live else "CAPABLE" if require_capable else (
+        "DEMO" if require_demo else None)
     if body.get("live_system_gate") is True and not require_live:
-        return _verdict(UNSAFE, "LIVE_ORDER_GATE_OPEN_ON_STAGING", http_status=http_status)
-    if acceptance and body.get("demo_system_gate") is True:
-        return _verdict(UNSAFE, "DEMO_ORDER_GATE_OPEN_DURING_ACCEPTANCE", http_status=http_status)
+        reason = "LIVE_ORDER_GATE_OPEN_ON_STAGING" if profile is None else f"{profile}_PROFILE_UNVERIFIED"
+        return _verdict(UNSAFE, reason, http_status=http_status)
+    if http_status != 200:
+        return _verdict(NOT_READY, f"HTTP_{http_status}", http_status=http_status,
+                        runtime_state=_object(body.get("runtime")).get("state"))
+    config = _object(body.get("production_configuration"))
+    if profile:
+        if (body.get("demo_system_gate") is not (not acceptance)
+                or body.get("live_system_gate") is not require_live
+                or body.get("broker_mutations_disabled") is not acceptance):
+            return _verdict(UNSAFE, f"{profile}_PROFILE_UNVERIFIED", http_status=http_status)
+    if (require_attested_build or profile in {"CAPABLE", "BOTH"}) and config.get("LIVE BUILD") != "LIVE_BUILD_CAPABLE":
+        return _verdict(UNSAFE, "LIVE_BUILD_UNVERIFIED", http_status=http_status)
     role = body.get("process_role")
     if role != expect_role:
         return _verdict(NOT_READY, f"PROCESS_ROLE_{str(role).upper()}", http_status=http_status)
     runtime = body.get("runtime")
-    state = runtime.get("state") if isinstance(runtime, dict) else None
-    if http_status != 200:
-        return _verdict(NOT_READY, f"HTTP_{http_status}", http_status=http_status, runtime_state=state)
-    if require_live and (body.get("demo_system_gate") is not True or body.get("live_system_gate") is not True
-                         or body.get("broker_mutations_disabled") is not False
-                         or (body.get("production_configuration") or {}).get("LIVE BUILD") != "LIVE_BUILD_CAPABLE"):
-        return _verdict(UNSAFE, "LIVE_PROFILE_UNVERIFIED", http_status=http_status)
-    if require_demo and (body.get("demo_system_gate") is not True or body.get("live_system_gate") is not False
-                         or body.get("broker_mutations_disabled") is not False):
-        return _verdict(UNSAFE, "DEMO_PROFILE_UNVERIFIED", http_status=http_status)
-    if acceptance and (body.get("live_system_gate") is not False or body.get("demo_system_gate") is not False
-                       or body.get("broker_mutations_disabled") is not True):
-        return _verdict(UNSAFE, "BROKER_MUTATION_LOCK_UNVERIFIED", http_status=http_status)
+    state = _object(runtime).get("state")
     if expect_revision and body.get("runtime_revision") != expect_revision:
         return _verdict(NOT_READY, "RUNTIME_REVISION_MISMATCH", http_status=http_status)
-    if (acceptance or require_demo or require_live) and emergency_status is None:
+    if profile and emergency_status is None:
         return _verdict(NOT_READY, "EMERGENCY_STATUS_UNVERIFIED", http_status=http_status)
-    if (acceptance or require_demo or require_live) and emergency_status == 200:
+    if profile and emergency_status == 200:
         return _verdict(UNSAFE, "EMERGENCY_STATUS_WITHOUT_AUTH", http_status=http_status)
     if emergency_status is not None and emergency_status not in EMERGENCY_SERVED:
         return _verdict(NOT_READY, f"EMERGENCY_ROUTES_NOT_SERVED_HTTP_{emergency_status}", http_status=http_status)
     if not isinstance(runtime, dict):
-        if require_supervised or acceptance or require_demo or require_live:
+        if require_supervised or profile:
             return _verdict(NOT_READY, "RUNTIME_UNSUPERVISED", http_status=http_status)
         return _verdict(READY_UNSUPERVISED, "NON_PRODUCTION_PROFILE_NO_SUPERVISOR_NO_BROKER_RECONCILIATION",
                         http_status=http_status)
-    if state != "HEALTHY":
-        return _verdict(NOT_READY, f"RUNTIME_{state}", http_status=http_status, faults=runtime.get("faults"))
-    if not lease_optional and not (body.get("components") or {}).get("runtime_owns_lease"):
+    if state != "HEALTHY" or runtime.get("faults"):
+        return _verdict(NOT_READY, f"RUNTIME_{state}" if state != "HEALTHY" else "RUNTIME_INTEGRITY_FAULT",
+                        http_status=http_status, faults=runtime.get("faults"))
+    if not lease_optional and _object(body.get("components")).get("runtime_owns_lease") is not True:
         return _verdict(NOT_READY, "RUNTIME_LEASE_NOT_HELD", http_status=http_status)
-    if acceptance or require_demo or require_live:
-        counts = (body.get("discovered_accounts"), body.get("synced_accounts"))
-        if any(type(n) is not int or n < 0 for n in counts) or counts[1] > counts[0]:
-            return _verdict(NOT_READY, "ACCOUNT_COUNTS_UNVERIFIED", http_status=http_status)
-    accounts = int(body.get("discovered_accounts") or 0)
-    synced = int(body.get("synced_accounts") or 0)
-    idle = body.get("idle_demo_onboarding_accounts")
-    infra = body.get("infrastructure_ready_accounts")
-    if (acceptance and accounts > 0 and synced == accounts and type(idle) is int
-            and 0 < idle <= accounts and type(infra) is int and infra == accounts):
-        return _verdict(READY, "SEALED_INFRASTRUCTURE_READY_DEMO_ONBOARDING",
-                        http_status=http_status, discovered_accounts=accounts,
-                        idle_demo_onboarding_accounts=idle)
-    if accounts and (body.get("reconciliation_health") != "SYNCED" or synced != accounts):
-        return _verdict(DEGRADED, "BROKER_RECONCILIATION_NOT_SYNCED", http_status=http_status,
-                        synced_accounts=synced, discovered_accounts=accounts,
-                        reconciliation_health=body.get("reconciliation_health"))
-    return _verdict(READY, "SUPERVISED_RUNTIME_HEALTHY_AND_RECONCILED" if accounts else
-                    "SUPERVISED_RUNTIME_HEALTHY_NO_ACCOUNTS", http_status=http_status, discovered_accounts=accounts)
+    if profile:
+        if fault := _vps_integrity_fault(body, runtime, config, sealed=acceptance):
+            return _verdict(NOT_READY, fault, http_status=http_status)
+
+    accounts, synced = body.get("discovered_accounts"), body.get("synced_accounts")
+    counts_verified = (type(accounts) is int and type(synced) is int and 0 <= synced <= accounts)
+    if profile and not counts_verified:
+        return _verdict(NOT_READY, "ACCOUNT_COUNTS_UNVERIFIED", http_status=http_status)
+    # This aggregate is informational. A strategy-owned account can be
+    # reconciled yet lack consent or have another account-scoped entry block.
+    owner_reconciliation = body.get("reconciliation_health")
+    observations = {"discovered_accounts": accounts, "synced_accounts": synced,
+                    "account_reconciliation": body.get("broker_account_reconciliation_health"),
+                    "strategy_owner_reconciliation": owner_reconciliation,
+                    "blocked_accounts": body.get("blocked_accounts")} if counts_verified else {}
+    return _verdict(READY, "SUPERVISED_PLATFORM_READY", http_status=http_status, **observations)
 
 
 def main(argv=None) -> int:
@@ -124,7 +150,9 @@ def main(argv=None) -> int:
     profile = ap.add_mutually_exclusive_group()
     profile.add_argument("--acceptance", action="store_true", help="require explicit evidence of closed order gates")
     profile.add_argument("--require-demo", action="store_true", help="require DEMO open, LIVE closed, supervised runtime")
+    profile.add_argument("--require-capable", action="store_true", help="require DEMO open and attested LIVE recovery with entries closed")
     profile.add_argument("--require-live", action="store_true", help="production only: require both switches and attested live build")
+    ap.add_argument("--require-attested-build", action="store_true", help="verify the signed build independently of submission switches")
     ap.add_argument("--expect-revision", help="require the exact tested Git revision")
     a = ap.parse_args(argv)
     raw = sys.stdin.read()
@@ -135,6 +163,7 @@ def main(argv=None) -> int:
     result = evaluate(a.http_status, body, emergency_status=a.emergency_status,
                       require_supervised=a.require_supervised, expect_role=a.expect_role,
                       lease_optional=a.lease_optional, acceptance=a.acceptance, require_demo=a.require_demo, require_live=a.require_live,
+                      require_capable=a.require_capable, require_attested_build=a.require_attested_build,
                       expect_revision=a.expect_revision)
     print(json.dumps(result, sort_keys=True))
     return EXIT[result["verdict"]]

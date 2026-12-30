@@ -348,19 +348,21 @@ def runtime_health(cid):
         "runner_alive": boolean(scheduler.get("runner_loop_alive")),
         "cati_task_alive": boolean(data.get("cati_production_running")),
         "cycles_completed": digits(scheduler.get("cycles_completed")),
+        "broker_cycle_integrity": choice(scheduler.get("broker_cycle_integrity"),
+                                         {"HEALTHY", "AWAITING_CYCLE", "FAILED"}),
         "last_cycle_age_seconds": number(scheduler.get("last_cycle_completed_age_seconds")),
         "collector_heartbeat_age_seconds": number(nested(runtime, "market_data").get("collector_heartbeat_age_seconds")),
         "market_data": choice(data.get("market_data_status"), {"COLLECTING", "STALE", "RATE_LIMIT_BACKOFF"}),
         "decision_age_seconds": number(nested(trading, "latest_decision").get("age_seconds")),
         "broker_sync_max_age_seconds": number(trading.get("broker_sync_max_age_seconds")),
         "risk_health": choice(data.get("risk_engine_health"), {"HEALTHY", "AWAITING_ACCOUNT_RISK"}),
-        "account_reconciliation": choice(data.get("broker_account_reconciliation_health"), {"SYNCED", "NOT_SYNCED"}),
+        "account_reconciliation": choice(data.get("broker_account_reconciliation_health"), {"SYNCED", "NOT_SYNCED", "NO_ACCOUNTS"}),
         "kill_switch_accounts": digits(trading.get("kill_switch_engaged_accounts")),
         "auto_trading_accounts": digits(trading.get("auto_trading_enabled_accounts")),
         "kill_switch_closes_positions": boolean(nested(data, "risk").get("kill_switch_close_positions")),
         **{key: digits(data.get(key)) for key in ("discovered_accounts", "demo_accounts", "live_accounts",
             "synced_accounts", "read_only_reconciled_accounts", "strategy_risk_ready_accounts",
-            "infrastructure_ready_accounts", "blocked_accounts")},
+            "blocked_accounts")},
     }
 
 
@@ -621,10 +623,16 @@ def snapshot(supervised_revision=None, *, state=STATE):
         check("runtime", health["state"] == "HEALTHY" and health["role"] == "trading"
               and health["revision"] == expected and health["lease_owned"] is True and age is not None and age <= 90
               and health["runner_alive"] is True and health["cati_task_alive"] is True
-              and bool(health["cycles_completed"]))
+              and bool(health["cycles_completed"])
+              and health.get("broker_cycle_integrity") in (None, "HEALTHY"))
         check("live_entries_closed", health["live_system_gate"] is False and health["live_config_enabled"] is False)
         check("market_data", health["market_data"] == "COLLECTING")
-        check("reconciliation", bool(health["discovered_accounts"]) and health["account_reconciliation"] == "SYNCED")
+        count, synced = health.get("discovered_accounts"), health.get("synced_accounts")
+        if count is None or synced is None or health["account_reconciliation"] is None:
+            flags["reconciliation"] = "UNAVAILABLE"
+        else:
+            check("reconciliation", count == synced and (
+                health["account_reconciliation"] == ("SYNCED" if count else "NO_ACCOUNTS")))
     else:
         flags["runtime"] = "UNAVAILABLE"
         flags["live_entries_closed"] = "UNAVAILABLE"

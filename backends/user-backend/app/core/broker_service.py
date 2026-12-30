@@ -923,9 +923,39 @@ def get_broker_account(user_id: str, account_id: str) -> Optional[Dict[str, Any]
             return d
         return None
 
+class BrokerRecoveryRequired(ValueError):
+    """Removing access would interrupt work owned by the account."""
+
+
+def _require_account_recovery_complete(conn, account_id: str) -> None:
+    from shared_lib.persistence.cati_execution_schema import INTENT_SENT_STATES
+
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    placeholders = ",".join("?" for _ in INTENT_SENT_STATES)
+    checks = {
+        "positions": ("SELECT 1 FROM positions WHERE broker_account_id=? AND status='OPEN'", (account_id,)),
+        "pending_entries": (
+            "SELECT 1 FROM pending_entries e JOIN bot_instances b ON b.id=e.bot_id "
+            "WHERE b.broker_account_id=? AND (e.state='PENDING_OPEN' OR "
+            "(e.submit_state='SUBMIT_UNKNOWN' AND e.state!='OPEN_FAILED'))", (account_id,)),
+        "cati_execution_intents": (
+            f"SELECT 1 FROM cati_execution_intents WHERE account_id=? AND state IN ({placeholders})",
+            (account_id, *INTENT_SENT_STATES)),
+        "cati_protection_state": (
+            "SELECT 1 FROM cati_protection_state WHERE account_id=? AND status!='FLAT'", (account_id,)),
+        "cati_production_closes": (
+            "SELECT 1 FROM cati_production_closes WHERE account_id=? AND status!='CLOSED'", (account_id,)),
+        "cati_production_protection_uncertainty": (
+            "SELECT 1 FROM cati_production_protection_uncertainty WHERE account_id=?", (account_id,)),
+    }
+    for table, (query, params) in checks.items():
+        if table in tables and conn.execute(query + " LIMIT 1", params).fetchone():
+            raise BrokerRecoveryRequired("Pause new entries and resolve open positions or pending orders before removing broker access.")
+
+
 def disconnect_broker_account(user_id: str, account_id: str) -> bool:
     db = get_db()
-    with db.connect() as conn:
+    with db.atomic_write() as conn:
         # Section H 8.4 (tenant isolation): ownership first. Without it any
         # signed-in user could delete another user's credentials and stop
         # every bot running on that account just by knowing its id.
@@ -935,16 +965,16 @@ def disconnect_broker_account(user_id: str, account_id: str) -> bool:
         if not owned:
             return False
 
-        # We might want to keep history?
-        # For now, HARD DELETE credentials, SOFT DELETE account (or set status 'disconnected')
+        _require_account_recovery_complete(conn, account_id)
 
-        # 1. Delete credentials (security first)
-        conn.execute("DELETE FROM broker_credentials WHERE account_id = ?", (account_id,))
-        
-        # 2. Update status
         now = utc_now_iso()
-        conn.execute("UPDATE broker_accounts SET status = 'disconnected', updated_at = ? WHERE id = ? AND user_id = ?", 
-                     (now, account_id, user_id))
+        conn.execute("DELETE FROM broker_credentials WHERE account_id = ?", (account_id,))
+        # Keep version numbers monotonic across reconnects; remove access and
+        # key material without reusing a credential cache identity.
+        conn.execute("UPDATE broker_credentials_v2 SET status='revoked', encrypted_blob='', key_fingerprint=NULL, "
+                     "key_metadata=NULL, updated_at=? WHERE account_id=?", (now, account_id))
+        conn.execute("UPDATE broker_accounts SET status='disconnected', active_credential_version=NULL, updated_at=? "
+                     "WHERE id=? AND user_id=?", (now, account_id, user_id))
                      
         # 3. Soft-delete ALL bot instances that reference this broken broker account so they don't block
         conn.execute(
@@ -956,9 +986,9 @@ def disconnect_broker_account(user_id: str, account_id: str) -> bool:
                 block_category = 'broker_auth_failure',
                 block_reason_code = 'broker_not_found',
                 updated_at = ?
-            WHERE broker_account_id = ? AND status != 'deleted'
+            WHERE broker_account_id = ? AND user_id = ? AND status != 'deleted'
             """,
-            (now, account_id)
+            (now, account_id, user_id)
         )
         
         return True
@@ -968,15 +998,17 @@ def delete_broker_account_permanently(user_id: str, account_id: str) -> bool:
     Permanently deletes a broker account and its credentials from the database.
     """
     db = get_db()
-    with db.connect() as conn:
+    with db.atomic_write() as conn:
         # Check ownership
         row = conn.execute("SELECT id FROM broker_accounts WHERE id = ? AND user_id = ?", (account_id, user_id)).fetchone()
         if not row:
             return False
             
-        # Hard DELETE credentials
+        _require_account_recovery_complete(conn, account_id)
+
         conn.execute("DELETE FROM broker_credentials WHERE account_id = ?", (account_id,))
-        
+        conn.execute("DELETE FROM broker_credentials_v2 WHERE account_id = ?", (account_id,))
+
         # Hard DELETE account
         conn.execute("DELETE FROM broker_accounts WHERE id = ?", (account_id,))
         
@@ -991,9 +1023,9 @@ def delete_broker_account_permanently(user_id: str, account_id: str) -> bool:
                 block_category = 'broker_auth_failure',
                 block_reason_code = 'broker_not_found',
                 updated_at = ?
-            WHERE broker_account_id = ? AND status != 'deleted'
+            WHERE broker_account_id = ? AND user_id = ? AND status != 'deleted'
             """,
-            (now, account_id)
+            (now, account_id, user_id)
         )
         
         # Log audit

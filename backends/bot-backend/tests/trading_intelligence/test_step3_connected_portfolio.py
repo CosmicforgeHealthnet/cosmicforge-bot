@@ -99,6 +99,35 @@ def test_production_portfolio_refuses_unconsented_entries_and_still_closes(world
     assert world.signed(E.BTC) == world.signed(E.ETH) == 0
 
 
+def test_connected_runtime_recovers_before_an_unavailable_consent_read(world, monkeypatch):
+    from app.core.config import settings
+    from app.trading_intelligence.integration import portfolio_runtime, production_runtime
+    from shared_lib.broker import auto_trading
+
+    runtime, account, _ = setup(world, monkeypatch)
+    boundary = world.boundary()
+    events = []
+    boundary.recover = Mock(side_effect=lambda **kw: events.append("recovery") or
+                            X.RecoveryReport(X.BATCH_PROCESSED, (), (), (), ()))
+    boundary.execute = Mock(return_value=X.BatchResult(X.BATCH_PROCESSED, (), ()))
+    runtime.make_boundary = lambda *args: boundary
+
+    def unavailable(*args):
+        events.append("consent")
+        raise RuntimeError("authorization store unavailable")
+
+    monkeypatch.setattr(type(settings), "production", property(lambda self: True))
+    monkeypatch.setattr(production_runtime, "owner_current", lambda db: True)
+    monkeypatch.setattr(auto_trading, "authorization", unavailable)
+    monkeypatch.setattr(portfolio_runtime, "operating_controls", lambda *args: (None, {}, {}))
+    result = runtime.process(account, None)
+    assert events == ["recovery", "consent"]
+    assert result["execution_permission"] == "BLOCKED_AUTHORIZATION"
+    assert result["reason"] == "ACCOUNT_AUTHORIZATION_UNAVAILABLE"
+    assert boundary.execute.call_args.kwargs["brake_state"] is None
+    assert world.fake.mutations == []
+
+
 def test_production_live_portfolio_requires_go_live_authorization_for_the_exact_scope(world, monkeypatch):
     from app.core.config import settings
     from app.exchange.platform_adapter import user_stream

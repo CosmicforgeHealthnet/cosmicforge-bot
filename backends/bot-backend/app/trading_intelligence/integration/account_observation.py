@@ -11,6 +11,11 @@ from decimal import Decimal
 BOOK_REFRESH_MS = 90_000
 BOOK_FRESH_MS = 120_000
 READ_ONLY_SYNCED = "SYNCED_READ_ONLY"
+BOOK_COUNTS = ("open_position_count", "ordinary_order_count", "conditional_order_count")
+
+
+def _flat_books(evidence):
+    return all(type(evidence.get(key)) is int and evidence[key] == 0 for key in BOOK_COUNTS)
 
 
 def _local_unresolved(db, account_id):
@@ -47,7 +52,7 @@ def _previous_book(db, account, credential_version, now):
             and doc.get("credential_version") == credential_version
             and prior.get("status") == READ_ONLY_SYNCED
             and type(observed) is int and 0 <= now - observed < BOOK_REFRESH_MS
-            and prior.get("open_position_count") == prior.get("ordinary_order_count") == prior.get("conditional_order_count") == 0):
+            and _flat_books(prior)):
         return observed
     return None
 
@@ -120,6 +125,6 @@ def read_only_ready(account, now):
     return (account.get("status") == "SYNCED" and evidence.get("status") == READ_ONLY_SYNCED
             and account.get("reconciliation_status") == "ACCOUNT_OWNER_MAPPING_REQUIRED"
             and evidence.get("entry_permission") == "BLOCKED"
-            and evidence.get("open_position_count") == evidence.get("ordinary_order_count") == evidence.get("conditional_order_count") == 0
+            and _flat_books(evidence)
             and account.get("protection_uncertain") == []
             and type(observed) is int and 0 <= now - observed <= BOOK_FRESH_MS)

@@ -299,6 +299,8 @@ class ConnectedPortfolioRuntime:
 
     def process(self, account, client, *, legacy_maintenance=None, broker_snapshot=None):
         from app.core.config import settings
+        from shared_lib.broker.auto_trading import authorization
+
         entries = [e for e in self.registry.entries() if self._may_manage(e, account["environment"])
                    and account["broker_id"].lower() in {v for v, _ in e.definition.supported_markets}]
         with self.db.connect() as conn:
@@ -310,13 +312,15 @@ class ConnectedPortfolioRuntime:
             from app.platform_workers.account_fence import runtime_authority  # Step 5.2: the account fence, when active
             if not runtime_authority(self.db, account["id"], lease=owner_current):
                 raise ValueError("CANONICAL_RUNTIME_LEASE_REQUIRED")
-        if legacy_maintenance is not None:
-            legacy_maintenance()  # Compatibility recovery cannot produce a new family decision.
         with self.db.connect() as conn:
             bots = [dict(r) for r in conn.execute(
-                "SELECT id,risk_level,status FROM bot_instances WHERE broker_account_id=? AND user_id=? "
+                "SELECT * FROM bot_instances WHERE broker_account_id=? AND user_id=? "
                 "ORDER BY status='active' DESC,created_at DESC", (account["id"], account["user_id"]))]
-        active = [b for b in bots if b["status"] == "active"]
+            active = [b for b in bots if b["status"] == "active"]
+        if not active and not history:
+            return None  # The legacy account observation and maintenance path reports the idle account.
+        if legacy_maintenance is not None:
+            legacy_maintenance()  # Compatibility recovery cannot produce a new family decision.
         if not bots:
             raise ValueError("ACCOUNT_PORTFOLIO_RISK_PROFILE_REQUIRED")
         boundary = self.make_boundary(self.db, account, client, bots[0], self.clock)
@@ -327,8 +331,16 @@ class ConnectedPortfolioRuntime:
         if recovery.status != X.BATCH_PROCESSED or len(active) != 1:
             result.update(execution_permission="BLOCKED_ACCOUNT",
                           reason=("PORTFOLIO_RECOVERY_REQUIRED" if recovery.status != X.BATCH_PROCESSED
-                                  else "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS"))
+                                  else "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS" if active else "AUTO_TRADING_DISABLED"))
             return result
+        auto_trade = None
+        if settings.production:
+            try:
+                with self.db.connect() as conn:
+                    auto_trade = authorization(conn, account, active)
+            except Exception:
+                auto_trade = {"enabled": False, "state": "UNKNOWN", "reason": "ACCOUNT_AUTHORIZATION_UNAVAILABLE"}
+            result["auto_trading"] = auto_trade
         if getattr(boundary, "capital_budget_spec", None) is not None:
             result["capital_budget"] = resolve_capital_budget(boundary, boundary.account_snapshot().equity)
         risk_block = None
@@ -397,15 +409,18 @@ class ConnectedPortfolioRuntime:
                 flags = brakes.BrakeFlags(**record["document"]["runtime_brakes"])
             # Unknown/blocked operating risk withdraws every increase while the
             # unchanged, recorded reductions and stop management can still run.
-            outcome = boundary.execute(batch, brake_state=None if risk_block else flags, now_ms=self.clock())
+            consent_block = auto_trade["reason"] if auto_trade is not None and not auto_trade["enabled"] else None
+            outcome = boundary.execute(batch, brake_state=None if risk_block or consent_block else flags,
+                                       now_ms=self.clock())
             result["families"].append({"family_id": definition.family_id, "decision_id": batch.provenance.decision_id,
                                        "execution": asdict(outcome)})
             reason = {X.BATCH_PROCESSED: "PORTFOLIO_DECISION_PROCESSED", X.BATCH_REFUSED: "PORTFOLIO_EXECUTION_REFUSED",
                       X.BATCH_DEFERRED: "PORTFOLIO_EXECUTION_DEFERRED", X.BATCH_HALTED: "PORTFOLIO_EXECUTION_HALTED"}[outcome.status]
             permission = ("PORTFOLIO_DEFERRED" if outcome.status == X.BATCH_DEFERRED else "BLOCKED_ACCOUNT")
             if outcome.status == X.BATCH_PROCESSED:
-                permission = "BLOCKED_RISK" if risk_block else "PORTFOLIO_PROCESSED"
-                reason = risk_block or reason
+                permission = ("BLOCKED_AUTHORIZATION" if consent_block else
+                              "BLOCKED_RISK" if risk_block else "PORTFOLIO_PROCESSED")
+                reason = consent_block or risk_block or reason
             result.update(execution_permission=permission, reason=reason)
         return result
 
