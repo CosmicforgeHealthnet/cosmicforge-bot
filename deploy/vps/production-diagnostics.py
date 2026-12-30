@@ -627,7 +627,7 @@ def snapshot(supervised_revision=None, *, state=STATE):
               and health.get("broker_cycle_integrity") in (None, "HEALTHY"))
         check("live_entries_closed", health["live_system_gate"] is False and health["live_config_enabled"] is False)
         check("market_data", health["market_data"] == "COLLECTING")
-        count, synced = health["discovered_accounts"], health["synced_accounts"]
+        count, synced = health.get("discovered_accounts"), health.get("synced_accounts")
         if count is None or synced is None or health["account_reconciliation"] is None:
             flags["reconciliation"] = "UNAVAILABLE"
         else:

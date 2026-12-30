@@ -158,7 +158,8 @@ exit "$MOCK_STATUS"
 @pytest.mark.parametrize("fault", [None, "missing_origin", "missing_header", "wrong_origin_allowed",
                                    "admin_public", "session_public", "wrong_payload", "redirect", "missing_credentials",
                                    "admin_dashboard_public", "admin_login_public", "admin_login_cookie",
-                                   "admin_wrong_origin_allowed", "admin_wrong_realm_allowed"])
+                                   "admin_wrong_origin_allowed", "admin_wrong_realm_allowed",
+                                   "production_snapshot_public"])
 def test_gateway_must_match_credentialed_browser_and_denial_contracts(monkeypatch, fault):
     import io
     from urllib.error import HTTPError
@@ -195,6 +196,9 @@ def test_gateway_must_match_credentialed_browser_and_denial_contracts(monkeypatc
                     denied(401, cors)
             elif path == "/admin-api/api/admin/dashboard/stats":
                 if fault != "admin_dashboard_public":
+                    denied(401, cors)
+            elif path == "/admin-api/api/admin/ops/production-snapshot":
+                if fault != "production_snapshot_public":
                     denied(401, cors)
             else:
                 assert path == "/api/v1/admin-auth/csrf"
@@ -474,8 +478,12 @@ def test_public_gateway_release_probe(monkeypatch, fault):
         website.check_website_gateway()
 
 
-@pytest.mark.parametrize("attested", [True, False])
-def test_live_rollback_requires_attested_images_and_closes_new_entries(tmp_path, attested):
+@pytest.mark.parametrize(("live", "sealed", "attested", "expected"), [
+    (True, False, True, 0), (True, False, False, 5),    # BOTH closes entries on rollback.
+    (False, False, True, 0), (False, False, False, 5),  # CAPABLE keeps usable recovery images.
+    (False, True, True, 0), (False, True, False, 0),    # SEALED may reuse a previously accepted unsigned image.
+])
+def test_vps_rollback_keeps_the_expected_order_gates_and_recovers(tmp_path, live, sealed, attested, expected):
     staging = MODULE.parent.parent / "staging"
     rollback = tmp_path / "rollback.sh"
     rollback.write_bytes((staging / "rollback.sh").read_bytes())
@@ -502,17 +510,16 @@ strict_health_check() { echo "health:$VPS_LIVE_ENABLED:$VPS_DEMO_ENABLED:$VPS_AC
     result = subprocess.run(
         ["bash", str(rollback), "previous"], cwd=tmp_path, timeout=10,
         env={**os.environ, "ROLLBACK_FROM_TAG": "failed", "DEPLOY_VPS": "1",
-             "VPS_LIVE_ENABLED": "true", "VPS_DEMO_ENABLED": "true", "VPS_ACCEPTANCE": "false",
+             "VPS_LIVE_ENABLED": str(live).lower(), "VPS_DEMO_ENABLED": str(not sealed).lower(),
+             "VPS_ACCEPTANCE": str(sealed).lower(), "VPS_ATTESTED_BUILD": str(not live).lower(),
              "ATTESTED": "yes" if attested else "no"},
         capture_output=True, text=True,
     )
     assert "verify=previous" in result.stdout
-    if attested:
-        assert result.returncode == 0
-        for phase in ("api", "trading", "health"):
-            assert f"{phase}:false:true:false" in result.stdout
-    else:
-        assert result.returncode == 5
-        for phase in ("api", "trading", "health"):
+    assert result.returncode == expected
+    for phase in ("api", "trading", "health"):
+        if expected == 0:
+            assert f"{phase}:false:{str(not sealed).lower()}:{str(sealed).lower()}" in result.stdout
+        else:
             assert f"{phase}:" not in result.stdout
 
