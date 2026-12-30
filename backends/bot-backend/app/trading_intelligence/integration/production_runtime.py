@@ -173,13 +173,17 @@ def _age(stamp, now):
 def progress():
     """When the loop last finished a cycle, for the supervisor and /health."""
     now = time.monotonic()
-    return {"loop_running_seconds": _age(_progress["loop_started"], now),
+    assignment = _assignment_view()
+    integrity = ("FAILED" if _progress.get("broker_cycle_error") or
+                 (assignment and (assignment.get("refused") or assignment.get("error"))) else
+                 "HEALTHY" if _progress["cycles"] else "AWAITING_CYCLE")
+    return {"broker_cycle_integrity": integrity, "loop_running_seconds": _age(_progress["loop_started"], now),
             "last_cycle_started_age_seconds": _age(_progress["cycle_started"], now),
             "last_cycle_completed_age_seconds": _age(_progress["cycle_completed"], now),
             "cycles_completed": _progress["cycles"],
             "cycles_without_lease": _progress["cycles_without_lease"],
             "cycle_in_flight": not _idle.is_set(), "last_error": _progress["last_error"],
-            "account_assignment": _assignment_view()}
+            "account_assignment": assignment}
 
 
 def _assignment_view():
@@ -275,38 +279,35 @@ def sync_account(db, account, *, factory=build_client_from_auth, execute=False, 
 
 def _sync_with_client(db, account, auth, env, gate, client, factory, execute, recovery_only=False):
     client._production_credential_version = getattr(auth, "credential_version", None)
-    account_document = _account_document(client)
-    balance = _balance_view(account_document) if account_document is not None else client.get_balance()
-    positions = client.position_risk()
-    if not isinstance(balance, dict) or not isinstance(positions, list):
-        raise ValueError("BROKER_READ_SHAPE_INVALID")
-    # The account-wide open-order book (the costliest read of the cycle) is
-    # needed to evaluate an entry or maintain a position. An account with no
-    # active bot, no position and no unresolved lineage has neither; it still
-    # gets its position read every cycle, so a manual position or a newly
-    # deployed bot is seen on the next cycle.
-    idle = False
-    if execute:
-        from .production_execution import idle_account
-        idle = idle_account(db, account, positions)
-    # Sealed infrastructure acceptance must distinguish skipped reads from
-    # actual empty venue books. This does not authorize trading.
-    inspect_idle = idle and env.value.upper() == "DEMO" and settings.BROKER_MUTATIONS_DISABLED
-    orders = [] if idle and not inspect_idle else client.open_orders()
-    if not isinstance(orders, list):
-        raise ValueError("BROKER_READ_SHAPE_INVALID")
-    from app.platform_workers.account_fence import require as fence_check
-    fence_check(account["id"])  # Step 5.2: projections are written only by the account's current owner
     try:
+        # A failed balance, position or order-book read blocks entry for this
+        # account. Durable lineage maintenance gets its own chance below.
+        account_document = _account_document(client)
+        balance = _balance_view(account_document) if account_document is not None else client.get_balance()
+        positions = client.position_risk()
+        if not isinstance(balance, dict) or not isinstance(positions, list):
+            raise ValueError("BROKER_READ_SHAPE_INVALID")
+        idle = False
+        if execute:
+            from .production_execution import idle_account
+            idle = idle_account(db, account, positions)
+        # For idle accounts the read-only observer owns the complete-book
+        # refresh schedule in every activation profile.
+        orders = [] if idle else client.open_orders()
+        if not isinstance(orders, list):
+            raise ValueError("BROKER_READ_SHAPE_INVALID")
+        from app.platform_workers.account_fence import require as fence_check
+        fence_check(account["id"])
         # Reuse canonical position reconciliation; it changes local projections,
         # never the exchange. Each projection keeps its resolved account provenance.
         from app.execution.position_reconciliation import parse_broker_positions, reconcile_position_rows, _position_spec
         with db.connect() as c:
-            bots = c.execute("SELECT id FROM bot_instances WHERE broker_account_id=? AND status='active'",
+            bots = c.execute("SELECT id, user_id FROM bot_instances WHERE broker_account_id=? AND status='active'",
                              (account["id"],)).fetchall()
+        owner_mismatch = any(bot[1] != account["user_id"] for bot in bots)
         reconciliation = []
-        # Multiple bot owners on the same account cannot each claim its full book.
-        if len(bots) == 1:
+        # Only a unique owner in the account's tenant can receive projections.
+        if len(bots) == 1 and not owner_mismatch:
             hedge = any(str(p.get("positionSide", "BOTH")).upper() in {"LONG", "SHORT"} for p in positions)
             reconciliation.append(reconcile_position_rows(db, bot_instance_id=bots[0][0], broker_account_id=account["id"],
                 broker_positions=parse_broker_positions(positions, hedge_mode=hedge),
@@ -315,15 +316,15 @@ def _sync_with_client(db, account, auth, env, gate, client, factory, execute, re
         from app.activation.account_status import refresh_if_stale
         discovery_factory = (lambda resolved: client) if factory is _DEFAULT_CLIENT_FACTORY else factory
         discovery = refresh_if_stale(db, auth, client_factory=discovery_factory)
+    except AssignmentLost:
+        raise
     except Exception:
-        # A local projection or instrument discovery failed. The account still
-        # fails closed for this cycle (the error is re-raised, no entry is
-        # evaluated) -- but an existing position's protection / fail-safe close
-        # does not depend on either, so that maintenance still gets its turn.
+        # Block new entries after a failed observation or local projection.
+        # Existing positions and pending submissions have their own recovery reads.
         if execute:
             try:
-                from .production_execution import maintain_only
-                maintain_only(db, account, client)
+                from .production_execution import recover_account
+                recover_account(db, account, client)
             except AssignmentLost:
                 raise  # this worker no longer owns the account: nothing more is done or written for it
             except Exception as exc:
@@ -331,10 +332,11 @@ def _sync_with_client(db, account, auth, env, gate, client, factory, execute, re
         raise
     now = int(time.time() * 1000)
     result = {**account_identity(account), "status": "SYNCED", "balance": balance, "positions": positions,
-              "orders": orders, "orders_read": "SKIPPED_IDLE_ACCOUNT" if idle and not inspect_idle else "ACCOUNT_WIDE",
-              "idle_demo_onboarding": bool(inspect_idle and not bots and not orders),
+              "orders": orders, "orders_read": "SKIPPED_IDLE_ACCOUNT" if idle else "ACCOUNT_WIDE",
               "account": account_document, "discovery": discovery, "reconciliation": reconciliation,
-              "reconciliation_status": "SYNCED" if len(bots) == 1 else "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS" if bots else "ACCOUNT_OWNER_MAPPING_REQUIRED",
+              "reconciliation_status": (
+                  "BROKER_ACCOUNT_OWNERSHIP_MISMATCH" if owner_mismatch else "SYNCED" if len(bots) == 1 else
+                  "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS" if bots else "ACCOUNT_OWNER_MAPPING_REQUIRED"),
               "credential": "READY",
               "risk": {"daily_loss_limit_source": "PER_BOT_EFFECTIVE_POLICY",
                        "entry_permission": "BLOCKED", "reason": gate["reason"]
@@ -346,12 +348,14 @@ def _sync_with_client(db, account, auth, env, gate, client, factory, execute, re
         from .account_observation import observe_unassigned
         result["account_reconciliation"] = observe_unassigned(
             db, account, client, balance=balance, positions=positions,
-            ordinary_orders=None if idle and not inspect_idle else orders,
+            ordinary_orders=None if idle else orders,
             idle=idle, credential_version=getattr(auth, "credential_version", None), now=now)
     else:
         result["account_reconciliation"] = {
             "mode": "STRATEGY_OWNED", "status": result["reconciliation_status"]}
-    if execute and _preemption.covers(account["id"]):
+    if owner_mismatch:
+        result["execution"] = {"execution_permission": "BLOCKED_ACCOUNT", "reason": "BROKER_ACCOUNT_OWNERSHIP_MISMATCH"}
+    elif execute and _preemption.covers(account["id"]):
         # Safe point inside an account: an emergency flatten is waiting for THIS
         # account. Its entry-capable step is not started -- the kill switch the
         # flatten set first already refuses the entry at the boundary; this hands
@@ -529,8 +533,9 @@ def status(db, *, user_id=None):
                 if data.get("environment") and normalize_environment(data["environment"]) != normalize_environment(account["environment"]):
                     data = {"status": "ENVIRONMENT_CHANGED", "execution": {
                         "execution_permission": "BLOCKED_ACCOUNT", "reason": "BROKER_ENVIRONMENT_MISMATCH"}}
-                data["age_seconds"] = max(0, (time.time()*1000-row[0])/1000)
-                if data["age_seconds"] > 120 and data.get("status") == "SYNCED":
+                age_seconds = (time.time() * 1000 - row[0]) / 1000
+                data["age_seconds"] = max(0, age_seconds)
+                if not 0 <= age_seconds <= 120 and data.get("status") == "SYNCED":
                     data["status"] = "STALE"
                     data["execution"] = {"execution_permission": "BLOCKED_ACCOUNT", "reason": "BROKER_SNAPSHOT_STALE"}
                 evidence = data.get("account_reconciliation") or {}
@@ -574,25 +579,6 @@ def status(db, *, user_id=None):
             "daily_loss_limit_source": "PER_BOT_EFFECTIVE_POLICY"}
 
 
-def _infrastructure_account_ready(account, now=None):
-    # A fresh, genuinely reconciled account retains the usual risk requirement.
-    if account.get("status") != "SYNCED":
-        return False
-    if account.get("reconciliation_status") == "SYNCED" and "equity" in (account.get("risk") or {}):
-        return True
-    # The sealed onboarding exception must use complete fresh read-only
-    # reconciliation, not merely an empty ordinary order book. Binance's
-    # native conditional book is separate; unavailable/nonempty/stale evidence
-    # must not make infrastructure acceptance succeed.
-    from .account_observation import read_only_ready
-    now = int(time.time() * 1000) if now is None else now
-    return (account.get("idle_demo_onboarding") is True
-            and account.get("environment") == "DEMO"
-            and account.get("orders_read") == "ACCOUNT_WIDE"
-            and account.get("orders") == []
-            and read_only_ready(account, now))
-
-
 def health_summary(db):
     """Public aggregate truth; no credentials or private account identifiers."""
     accounts = status(db)["accounts"]
@@ -614,11 +600,9 @@ def health_summary(db):
         "read_only_reconciled_accounts": read_only,
         "strategy_risk_ready_accounts": owned_risk,
         "broker_account_reconciliation_health": (
-            "SYNCED" if accounts and read_only + owned_synced == len(accounts) else "NOT_SYNCED"),
+            "NO_ACCOUNTS" if not accounts else "SYNCED" if read_only + owned_synced == len(accounts)
+            else "NOT_SYNCED"),
         "blocked_accounts": sum(str(a.get("execution_permission", "")).startswith("BLOCKED") for a in accounts),
-        "infrastructure_ready_accounts": sum(_infrastructure_account_ready(a, now) for a in accounts),
-        "idle_demo_onboarding_accounts": sum(_infrastructure_account_ready(a, now) and
-            a.get("reconciliation_status") == "ACCOUNT_OWNER_MAPPING_REQUIRED" for a in accounts),
         "risk_engine_health": "HEALTHY" if accounts and all(a.get("status") == "SYNCED" and "equity" in a.get("risk", {}) for a in accounts) else "AWAITING_ACCOUNT_RISK",
         "reconciliation_health": "SYNCED" if accounts and all(a.get("status") == "SYNCED" and a.get("reconciliation_status") == "SYNCED" for a in accounts) else "NOT_SYNCED"}
     with db.connect() as c:
@@ -960,6 +944,7 @@ async def _broker_loop(db):
                 # the accounts it holds, lease or not (its fences authorize it).
                 await asyncio.to_thread(broker_cycle, db)
                 _progress["cycles"] += 1
+                _progress["broker_cycle_error"] = False
                 if layer is not None and layer.enforced:
                     await asyncio.to_thread(_isolated, "runtime_jobs", _run_jobs, db, layer)
             else:
@@ -968,6 +953,7 @@ async def _broker_loop(db):
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            _progress["broker_cycle_error"] = True
             _progress["last_error"] = f"cycle:{type(exc).__name__}"
             logger.exception("[CATI_PRODUCTION] collection cycle failed; broker mutations remain guarded")
         await asyncio.sleep(max(1.,30.-(time.monotonic()-cycle_started)))

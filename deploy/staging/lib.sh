@@ -308,10 +308,11 @@ release_gate() {  # TAG SERVICE: ask the trading process itself; print the verdi
   [ "${DEPLOY_REQUIRE_SUPERVISED:-0}" = 1 ] && args+=(--require-supervised)
   if [ "${DEPLOY_VPS:-0}" = 1 ]; then
     args+=(--expect-revision "$tag")
-    case "${VPS_ACCEPTANCE:-true}:${VPS_DEMO_ENABLED:-false}:${VPS_LIVE_ENABLED:-false}" in
-      true:false:false) args+=(--acceptance) ;;
-      false:true:false) args+=(--require-demo) ;;
-      false:true:true) args+=(--require-live) ;;
+    case "${VPS_ACCEPTANCE:-true}:${VPS_DEMO_ENABLED:-false}:${VPS_LIVE_ENABLED:-false}:${VPS_ATTESTED_BUILD:-false}" in
+      true:false:false:false) args+=(--acceptance) ;;
+      false:true:false:false) args+=(--require-demo) ;;
+      false:true:false:true) args+=(--require-capable) ;;
+      false:true:true:true) args+=(--require-live) ;;
       *) echo "Invalid VPS release profile" >&2; return 2 ;;
     esac
   fi
@@ -351,13 +352,7 @@ strict_health_check() {  # TAG: gate VPS releases on all long-running services a
 }
 
 wait_vps_health() {
-  local tag="$1" deadline=$((SECONDS + READY_TIMEOUT_S)) svc expected count cid desired_image healthy mode
-  case "${VPS_ACCEPTANCE:-true}:${VPS_DEMO_ENABLED:-false}:${VPS_LIVE_ENABLED:-false}" in
-    true:false:false) mode=--acceptance ;;
-    false:true:false) mode=--require-demo ;;
-    false:true:true) mode=--require-live ;;
-    *) echo "Invalid VPS release profile" >&2; return 2 ;;
-  esac
+  local tag="$1" deadline=$((SECONDS + READY_TIMEOUT_S)) svc expected count cid desired_image healthy
   while :; do
     healthy=1
     for svc in bot-trading bot-api user-backend admin-backend healthcheck ops-tick; do
@@ -371,8 +366,8 @@ wait_vps_health() {
       done
       [ "$count" = "$expected" ] || healthy=0
     done
-    if [ "$healthy" = 1 ] && compose_at "$tag" exec -T healthcheck python scripts/vps_health_check.py \
-      --url http://bot-trading:8000 "$mode" --expect-revision "$tag" --json > "$STATE/health-check-$RUN_ID.json" &&
+    if [ "$healthy" = 1 ] && release_gate "$tag" bot-trading > "$STATE/health-check-$RUN_ID.json" &&
+      compose_at "$tag" exec -T healthcheck curl -fsS --max-time 10 'http://bot-trading:8000/health?ready=1' >/dev/null &&
       compose_at "$tag" exec -T user-backend curl -fsS --max-time 10 http://bot-trading:8000/health >/dev/null &&
       compose_at "$tag" exec -T admin-backend curl -fsS --max-time 10 http://bot-api:8000/health >/dev/null &&
       compose_at "$tag" exec -T admin-backend curl -fsS --max-time 10 http://user-backend:8000/health >/dev/null

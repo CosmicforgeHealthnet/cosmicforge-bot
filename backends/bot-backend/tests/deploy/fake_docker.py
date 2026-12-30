@@ -76,6 +76,22 @@ def _health(state, svc, container):
     supervised = {"status": "ok", "process_role": role, "runtime": {"state": "HEALTHY", "faults": []},
                   "components": {"runtime_owns_lease": True}, "discovered_accounts": 2, "synced_accounts": 2,
                   "reconciliation_health": "SYNCED", "live_system_gate": False, "demo_system_gate": False}
+    if mode == "vps":
+        supervised.update({
+            "runtime_revision": container["tag"], "demo_system_gate": True,
+            "broker_mutations_disabled": False, "discovered_accounts": 1, "synced_accounts": 1,
+            "reconciliation_health": "NOT_SYNCED", "broker_account_reconciliation_health": "SYNCED",
+            "blocked_accounts": 1, "production_configuration": {
+                "DATABASE ROLE": "PRODUCTION", "LIVE BUILD": "LIVE_BUILD_CAPABLE"},
+            "runtime": {"state": "HEALTHY", "faults": [],
+                        "lease": {"held_by_this_process": True, "heartbeat_age_seconds": 1},
+                        "scheduler": {"cycles_completed": 1, "runner_loop_alive": True,
+                                      "last_cycle_completed_age_seconds": 5},
+                        "database": {"disk_free_bytes": 100 * 1024**3}},
+            "cati_production_running": True, "market_data_status": "COLLECTING",
+            "trading": {"latest_decision": {"age_seconds": 30}},
+        })
+        return 200, dict(supervised, **rel.get("vps_health", {}))
     if mode in ("unsupervised", "role-api"):
         return 200, {"status": "ok", "process_role": role, "components": {"runtime_owns_lease": True}}
     if mode == "ready":
@@ -125,6 +141,8 @@ def _compose(state, args):
     i = 0
     while i < len(args) and args[i] in ("-f", "--file", "-p", "--project-name"):
         i += 2
+    if args[i:i + 2] == ["--env-file", "/dev/null"]:
+        i += 2
     sub, rest = args[i], args[i + 1:]
     tag = os.environ.get("IMAGE_TAG")
     containers = state.setdefault("containers", {})
@@ -149,9 +167,13 @@ def _compose(state, args):
             crash = svc in TRADING and rel.get("ready") == "crash"
             containers[svc] = {"tag": tag, "running": not crash, "id": f"c-{svc}-{uuid.uuid4().hex[:8]}",
                                "polls": 0, "exit_code": 1 if crash else None}
+            if svc == "bot-api" and os.environ.get("DEPLOY_VPS") == "1":
+                containers["bot-api-2"] = dict(containers[svc], id=f"c-bot-api-2-{uuid.uuid4().hex[:8]}")
         return 0
     if sub == "stop":
         services = [a for a in rest if not a.startswith("-") and not a.isdigit()]
+        if "bot-api" in services:
+            services.append("bot-api-2")
         for svc in services:
             c = containers.get(svc)
             if c and c["running"]:
@@ -160,6 +182,8 @@ def _compose(state, args):
         return 0
     if sub == "ps":
         services = [a for a in rest if not a.startswith("-")]
+        if "bot-api" in services:
+            services.append("bot-api-2")
         _out("".join(containers[s]["id"] + "\n" for s in services if s in containers and containers[s]["running"]))
         return 0
     if sub == "logs":
@@ -242,13 +266,27 @@ def main(argv):
     state = _load()
     try:
         if argv[:2] == ["image", "inspect"]:
+            if argv[2:4] == ["-f", "{{.Id}}"] and argv[-1] in state["images"]:
+                _out(argv[-1] + "\n")
+                return 0
             missing = [a for a in argv[2:] if a not in state.get("images", [])]
             return _err(f"Error: No such image: {missing[0]}", 1) if missing else 0
+        if argv[:1] == ["start"]:
+            for row in state["containers"].values():
+                if row["id"] == argv[1]:
+                    row["running"] = True
+                    return 0
+            return 1
         if argv and argv[0] == "inspect":
             cid = argv[-1]
             c = next((c for c in state.get("containers", {}).values() if c["id"] == cid), None)
             if c is None:
                 return _err(f"Error: No such object: {cid}", 1)
+            if argv[2] == "{{.Image}} {{.State.Health.Status}}":
+                service = next(name for name, row in state["containers"].items() if row is c)
+                repository = service if service in {"user-backend", "admin-backend"} else "bot-backend"
+                _out(f"cosmicforge/{repository}:{c['tag']} healthy\n")
+                return 0
             _out(f"{c.get('exit_code') if c.get('exit_code') is not None else 0} false\n")
             return 0
         if argv and argv[0] == "run":

@@ -3013,15 +3013,18 @@ async def health(request: _HealthRequest = None, ready: bool = False):
         },
         "tradingview_runtime_fingerprint": _phase6_runtime_fingerprint(),
     }
-    if not _health_request_is_local(request):
-        body = _redact_health_for_remote(body)
     from app.ops import process_role
 
     body["process_role"] = process_role.role()
-    state = (production_health.get("runtime") or {}).get("state", "UNSUPERVISED")
-    if not process_role.runs_trading():
-        state = "UNSUPERVISED"  # an API process is ready when it answers; trading readiness is the trading process's
-    if ready and state not in ("HEALTHY", "UNSUPERVISED"):
+    runtime = production_health.get("runtime") or {}
+    state = runtime.get("state", "UNSUPERVISED")
+    integrity = (runtime.get("scheduler") or {}).get("broker_cycle_integrity")
+    platform_ready = (not process_role.runs_trading()
+                      or state in ("HEALTHY", "UNSUPERVISED") and integrity != "FAILED")
+    body["platform_status"] = "READY" if platform_ready else "NOT_READY"
+    if not _health_request_is_local(request):
+        body = _redact_health_for_remote(body)
+    if ready and not platform_ready:
         from fastapi.encoders import jsonable_encoder
         from fastapi.responses import JSONResponse
 

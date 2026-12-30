@@ -626,7 +626,8 @@ def test_acceptance_requires_supervision_and_closed_mutation_gate_without_broker
                   process_role="trading", broker_mutations_disabled=True)
     health["trading"].update(latest_decision=None, auto_trading_enabled_accounts=0)
     health["runtime"]["scheduler"]["cycles_completed"] = 1
-    assert verdict(health, acceptance=True, expect_revision=health["runtime_revision"])[0] == 0
+    code, checks = verdict(health, acceptance=True, expect_revision=health["runtime_revision"])
+    assert code == 1 and checks["broker_sync"] == "WARN"
     assert verdict(health)[0] == 2
 
     health["broker_mutations_disabled"] = False

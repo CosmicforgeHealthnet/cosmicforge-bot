@@ -154,7 +154,7 @@ def check_session_boundary(admin=False):
     if admin:
         check_csrf(base + realm + "/csrf", origin)
         check_admin_login(base + realm + "/login", origin)
-        paths.append("/admin-api/api/admin/dashboard/stats")
+        paths.extend(("/admin-api/api/admin/dashboard/stats", "/admin-api/api/admin/ops/production-snapshot"))
     for path in paths:
         url = base + path
         try:

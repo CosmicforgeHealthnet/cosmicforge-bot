@@ -468,6 +468,7 @@ class RuntimeSupervisor:
                           "cati_production_task_alive": obs.get("production_task_alive"),
                           "last_cycle_completed_age_seconds": cycle.get("last_cycle_completed_age_seconds"),
                           "cycles_completed": cycle.get("cycles_completed"),
+                          "broker_cycle_integrity": cycle.get("broker_cycle_integrity"),
                           "cycle_in_flight": cycle.get("cycle_in_flight")},
             "market_data": {"collector_status": tracker.get("status"),
                             "collector_heartbeat_age_seconds": tracker.get("heartbeat_age")},

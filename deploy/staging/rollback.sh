@@ -12,7 +12,7 @@
 #
 # The swap is the deploy's: API tier, then each trading process drained (SIGTERM + grace) and replaced. The
 # rolled-back trading process must pass the same release gate as a deploy -- role, supervisor, runtime lease,
-# post-start broker reconciliation, emergency routes, LIVE gate closed -- before the rollback counts as done.
+# runtime integrity, emergency routes and expected activation profile -- before the rollback counts as done.
 #
 # Exit status: 0 rolled back and accepted; 2 no target / bad tag; 3 refused (schema incompatible, nothing
 # changed); 4 the target serves but did not pass the release gate (page the operations owner); 5 the rollback
