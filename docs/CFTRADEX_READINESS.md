@@ -2,6 +2,26 @@
 
 **Production certification is blocked.** This register records what the code and isolated checks establish. Complete the [operator runbook](VPS_SUPERVISED_DEPLOYMENT.md) before signing off a specific deployment. Keep the two repository switches off through credential setup. A release must never change a trading strategy, risk limit or bot configuration.
 
+## 30 December 2026 — attested SEALED recovery checkpoint
+
+This dated checkpoint supplements the historical readiness evidence below. It distinguishes platform availability, account eligibility, and commercial trading certification. It authorizes no order submission.
+
+- Incident correction baseline: `87ab0d1f58029c8c4c4e0470a6a0a7b9171043a7` ([PR #52](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/pull/52)). The [signed CI and release](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/actions/runs/52775408168) and [authenticated production diagnostic](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/actions/runs/52789706298) are the reference evidence. The reported post-release diagnostic completed 16/16 checks; neither DEMO nor LIVE submission was enabled. The earlier account-scoped reconciliation failure no longer determines shared platform availability.
+- Host preparation: the operator supplied console output confirming `SEALED`, `ATTESTED` build mode and a verified release-signing key after the root-owned, mode-0600 key and build-policy checks. This is operator-reported preparation, not evidence that a new attested image is deployed.
+- Scope of this checkpoint revision: documentation only. No strategy, risk, account, environment, order submission, workflow, or runtime changes.
+
+### Acceptance of the attested recovery revision
+
+Follow [CAPABLE activation and DEMO certification](VPS_SUPERVISED_DEPLOYMENT.md#capable-activation-and-demo-certification). Retain the actual new tested main SHA and release evidence; do not substitute the incident-fix SHA for this new acceptance record.
+
+- Require all eight named required CI jobs on the reviewed PR head, and again on the resulting main revision. Use the existing signed supervised VPS release and coordinated Vercel publication.
+- Verify the new serving revision and signed LIVE-capable build attestation for the bot, user and admin images, while effective and configured DEMO and LIVE submission remain CLOSED and the release profile remains SEALED. Build capability is not execution permission.
+- Require fresh authenticated diagnostics, healthy shared services, scheduler and lease integrity, database and backup checks, retained rollback evidence, and exact serving revisions for all three production domains. Record account-scoped reconciliation findings separately; stale or unknown venue exposure or unresolved intents are not evidence of eligibility.
+- Reconcile venue exposure, ordinary and conditional orders, and unresolved submissions before any change of profile. Dedicated authorized test identities are needed for interactive production customer/admin sign-in and MFA, and for broker-specific DEMO scenarios. Any missing mandatory check must be recorded as pending, not passed.
+- Do not change the release profile as part of this checkpoint. The subsequent CAPABLE release requires separate explicit approval and a distinct tested main revision. LIVE submission stays closed throughout DEMO certification. Real-money activation requires a later separate decision and the BOTH procedure.
+
+**Status:** host preparation reported complete; new attested recovery revision, signed deployment, post-release verification and trading certification pending. This record neither certifies strategy performance nor permits commercial launch.
+
 ## Evidence and scope
 
 - [PR #5](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/pull/5) established the previous baseline at `a2c0ae2c4f0eaf63f3f87f48d4dd6cdf3e8d628b`. [Main CI](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/actions/runs/50249101048) passed eight jobs and skipped deployment.
