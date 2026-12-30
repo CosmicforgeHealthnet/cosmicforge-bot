@@ -50,6 +50,11 @@ backup set that contains an env file or a plaintext credential.
     python scripts/restore_drill.py --workdir <scratch> --out evidence/step8/restore_drill.json \
         [--source <sqlite file>] [--remote-dir <dir>] [--postgres-url postgresql://user@host:port/postgres]
 
+Use a **new or empty, non-symlink scratch directory** and a **fresh evidence output filename** for each
+drill. The workspace is claimed for a single run, never recursively cleared, and existing evidence is not
+overwritten. Keep the prior drill artifacts for audit; a path collision returns exit 1. Do not select an input
+database, backup directory, production volume or existing evidence directory as scratch.
+
 1. backup with `backup_trading_db.py` (online, `quick_check`, manifest);
 2. **secret scan** of the backup set -- every credential column must be ciphertext/hash/masked/empty; every text
    cell is checked for private keys, cloud/payment/platform/bot tokens, env-file lines, passwords in connection
