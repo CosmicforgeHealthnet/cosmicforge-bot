@@ -83,6 +83,7 @@ class HistoryTests(unittest.TestCase):
     def test_missing_log_values_do_not_prove_no_warning(self):
         absent = projected(stamp=END-900, runtime_logs={})
         zero = projected(stamp=END-600, runtime={"market_data":"COLLECTING"},
+                         containers={name:[{"running":True}] for name in audit.LOG_SERVICES},
                          runtime_logs={name:{"rate_limit_lines":0,"protection_review_lines":0}
                                        for name in ("bot-trading","ops-tick","user-backend",
                                                     "admin-backend","healthcheck")})
@@ -97,6 +98,33 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(r["rate_backoff_observation_unavailable"],1)
         self.assertEqual(r["protection_review_observation_count"],1)
         self.assertEqual(r["protection_review_observation_unavailable"],1)
+
+    def test_legacy_multi_container_zero_does_not_prove_warning_absence(self):
+        logs = {name: {"rate_limit_lines":0,"protection_review_lines":0}
+                for name in audit.LOG_SERVICES}
+        inventory = {name: [{"running":True}] for name in audit.LOG_SERVICES}
+        inventory["user-backend"].append({"running":True})
+        row = projected(runtime={"market_data":"COLLECTING"},
+                        runtime_logs=logs, containers=inventory)
+        self.assertIsNone(row["backoff"])
+        self.assertIsNone(row["protection_review"])
+        # Positive evidence survives even when another replica is unavailable.
+        logs["user-backend"]["protection_review_lines"] = 1
+        self.assertIs(projected(runtime_logs=logs, containers=inventory)["protection_review"], True)
+
+    def test_complete_multi_container_counts_are_not_rejected_as_legacy(self):
+        logs = {name: {"rate_limit_lines":0,"protection_review_lines":0}
+                for name in audit.LOG_SERVICES}
+        inventory = {name: [{"running":True}] for name in audit.LOG_SERVICES}
+        inventory["user-backend"].append({"running":True})
+        logs["user-backend"].update(inventory_containers=2, sampled_containers=2)
+        row = projected(runtime={"market_data":"COLLECTING"},
+                        runtime_logs=logs, containers=inventory)
+        self.assertIs(row["backoff"], False)
+        self.assertIs(row["protection_review"], False)
+        logs["user-backend"]["sampled_containers"] = 1
+        self.assertIsNone(projected(runtime={"market_data":"COLLECTING"},
+                                   runtime_logs=logs, containers=inventory)["backoff"])
 
     def test_only_bounded_new_backup_and_trade_gate_evidence(self):
         old = projected(stamp=END-600, deployment={"revision":"a"*40,

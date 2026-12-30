@@ -287,6 +287,33 @@ def log_counts(cid):
                                            for key, pattern in patterns.items()}}
 
 
+LOG_SERVICES = ("bot-trading", "ops-tick", "user-backend", "admin-backend", "healthcheck")
+LOG_COUNTERS = ("sampled_lines", "error_lines", "warning_lines", "protection_review_lines", "rate_limit_lines")
+
+
+def runtime_log_counts(rows, observe):
+    """Preserve bounded evidence from every existing log sample, even on inventory drift.
+
+    Positive counts from a partial set are lower bounds; a zero requires that
+    every inventoried container of the service contributed that counter.
+    No extra service, log line, or container identity is exported.
+    """
+    result = {}
+    for name in LOG_SERVICES:
+        entries = [(cid, entry) for cid, service, entry in rows if service == name]
+        if not entries:
+            continue
+        samples = [observe("logs_" + name.replace("-", "_"), lambda cid=cid: log_counts(cid))
+                   if entry["running"] else None for cid, entry in entries]
+        valid = [sample for sample in samples if isinstance(sample, dict)
+                 and all(type(sample.get(key)) is int and sample[key] >= 0 for key in LOG_COUNTERS)]
+        counts = {key: sum(sample[key] for sample in valid) for key in LOG_COUNTERS}
+        complete = len(valid) == len(entries)
+        result[name] = {"inventory_containers": len(entries), "sampled_containers": len(valid),
+                        **{key: count if complete or count > 0 else None for key, count in counts.items()}}
+    return result
+
+
 def runtime_health(cid):
     data = read_json(docker("exec", cid, "curl", "--max-time", "8", "--max-filesize", "98304",
                             "-fsS", "http://127.0.0.1:8000/health"))
@@ -578,9 +605,7 @@ def snapshot(supervised_revision=None, *, state=STATE):
     report["backups_free_bytes"] = observe("backup_filesystem", lambda: shutil.disk_usage(BACKUPS).free)
     report["containers"] = {name: [entry for _, service, entry in rows if service == name]
                             for name in sorted({service for _, service, _ in rows})}
-    report["runtime_logs"] = {name: observe("logs_" + name.replace("-", "_"), lambda cid=cid: log_counts(cid))
-                              for cid, name, value in rows if value["running"]
-                              and name in {"bot-trading", "ops-tick", "user-backend", "admin-backend", "healthcheck"}}
+    report["runtime_logs"] = runtime_log_counts(rows, observe)
     sampler = observe("periodic_monitor", sampler_state)
     report["periodic_sampler"] = sampler
     if sampler is not None:
