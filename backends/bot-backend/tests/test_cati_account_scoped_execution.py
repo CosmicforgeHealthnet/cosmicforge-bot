@@ -35,7 +35,10 @@ def accounts(tmp_path):
             return c
     db=Store()
     with db.connect() as c:
-        c.executescript("CREATE TABLE broker_accounts(id,user_id,broker_id,environment,status); CREATE TABLE bot_instances(id,broker_account_id,status);")
+        c.executescript("""
+            CREATE TABLE broker_accounts(id,user_id,broker_id,environment,status);
+            CREATE TABLE bot_instances(id,user_id,broker_account_id,status);
+        """)
         c.executemany("INSERT INTO broker_accounts VALUES(?,?,?,?,?)",[
             ("a-demo","alice","binance","testnet","connected"),
             ("a-demo2","alice","binance","sandbox","active"),
