@@ -209,9 +209,13 @@ jobs:
               denied_stage = "UNAVAILABLE"
           evidence.append(f"Platform backup read denied stage: {denied_stage}")
           for field, label in (("demo_configured", "System DEMO configuration"),
-                               ("demo_effective", "Effective system DEMO submission")):
+                               ("demo_effective", "Effective system DEMO submission"),
+                               ("live_configured", "System LIVE configuration"),
+                               ("live_effective", "Effective system LIVE submission")):
               state = report.get(field)
               evidence.append(f"{label}: {state if state in ('OPEN', 'CLOSED') else 'UNAVAILABLE'}")
+          build_state = report.get("live_build")
+          evidence.append(f"Signed LIVE build: {build_state if build_state in ('CAPABLE', 'NOT_CAPABLE') else 'UNAVAILABLE'}")
           sqlite_state = report.get("sqlite_quick_check_state")
           if sqlite_state not in ("VERIFIED", "INTEGRITY_REVIEW", "BUDGET_INTERRUPTED", "LOCK_UNAVAILABLE", "IO_UNAVAILABLE"):
               sqlite_state = "UNAVAILABLE"

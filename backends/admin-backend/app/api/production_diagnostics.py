@@ -148,6 +148,11 @@ def actions_snapshot(response: Response, x_cf_ops_identity: str = Header(default
             "revision": serving if isinstance(serving, str) and re.fullmatch(r"[a-f0-9]{40}", serving) else None,
             "demo_configured": gate_state(runtime.get("demo_config_enabled")),
             "demo_effective": gate_state(runtime.get("demo_system_gate")),
+            "live_configured": gate_state(runtime.get("live_config_enabled")),
+            "live_effective": gate_state(runtime.get("live_system_gate")),
+            "live_build": ("CAPABLE" if runtime.get("live_build_capable") is True
+                           else "NOT_CAPABLE" if runtime.get("live_build_capable") is False
+                           else "UNAVAILABLE"),
             "sqlite_quick_check_state": sqlite_state if sqlite_state in SQLITE_STATES else "UNAVAILABLE",
             "platform_backup_header_state": backup_header_state if backup_header_state in BACKUP_HEADER_STATES else "UNAVAILABLE",
             "platform_backup_read_denied_stage": backup_denied_stage if (
