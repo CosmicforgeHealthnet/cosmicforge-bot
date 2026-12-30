@@ -317,7 +317,6 @@ class ConnectedPortfolioRuntime:
                 "SELECT * FROM bot_instances WHERE broker_account_id=? AND user_id=? "
                 "ORDER BY status='active' DESC,created_at DESC", (account["id"], account["user_id"]))]
             active = [b for b in bots if b["status"] == "active"]
-            auto_trade = authorization(conn, account, active) if settings.production else None
         if not active and not history:
             return None  # The legacy account observation and maintenance path reports the idle account.
         if legacy_maintenance is not None:
@@ -329,13 +328,19 @@ class ConnectedPortfolioRuntime:
         result = {"stage": "PORTFOLIO_EXECUTION", "recovery": asdict(recovery), "families": [],
                   "bot_instance_id": bots[0]["id"], "execution_permission": "PORTFOLIO_RECOVERY",
                   "reason": "NO_EXECUTABLE_FAMILY"}
-        if auto_trade is not None:
-            result["auto_trading"] = auto_trade
         if recovery.status != X.BATCH_PROCESSED or len(active) != 1:
             result.update(execution_permission="BLOCKED_ACCOUNT",
                           reason=("PORTFOLIO_RECOVERY_REQUIRED" if recovery.status != X.BATCH_PROCESSED
                                   else "ACCOUNT_EXECUTION_OWNER_AMBIGUOUS" if active else "AUTO_TRADING_DISABLED"))
             return result
+        auto_trade = None
+        if settings.production:
+            try:
+                with self.db.connect() as conn:
+                    auto_trade = authorization(conn, account, active)
+            except Exception:
+                auto_trade = {"enabled": False, "state": "UNKNOWN", "reason": "ACCOUNT_AUTHORIZATION_UNAVAILABLE"}
+            result["auto_trading"] = auto_trade
         if getattr(boundary, "capital_budget_spec", None) is not None:
             result["capital_budget"] = resolve_capital_budget(boundary, boundary.account_snapshot().equity)
         risk_block = None
