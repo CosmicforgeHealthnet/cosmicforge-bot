@@ -73,7 +73,7 @@ def evaluate(http_status: Optional[int], body: Any, *, emergency_status: Optiona
              require_supervised: bool = False, expect_role: str = "trading",
              lease_optional: bool = False, acceptance: bool = False, require_demo: bool = False,
              require_live: bool = False, require_capable: bool = False,
-             expect_revision: Optional[str] = None) -> Dict[str, Any]:
+             require_attested_build: bool = False, expect_revision: Optional[str] = None) -> Dict[str, Any]:
     """Evaluate platform readiness and report observed account reconciliation."""
     if not http_status:
         return _verdict(NOT_READY, "NO_ANSWER")
@@ -94,8 +94,8 @@ def evaluate(http_status: Optional[int], body: Any, *, emergency_status: Optiona
                 or body.get("live_system_gate") is not require_live
                 or body.get("broker_mutations_disabled") is not acceptance):
             return _verdict(UNSAFE, f"{profile}_PROFILE_UNVERIFIED", http_status=http_status)
-        if profile in {"CAPABLE", "BOTH"} and config.get("LIVE BUILD") != "LIVE_BUILD_CAPABLE":
-            return _verdict(UNSAFE, "LIVE_BUILD_UNVERIFIED", http_status=http_status)
+    if (require_attested_build or profile in {"CAPABLE", "BOTH"}) and config.get("LIVE BUILD") != "LIVE_BUILD_CAPABLE":
+        return _verdict(UNSAFE, "LIVE_BUILD_UNVERIFIED", http_status=http_status)
     role = body.get("process_role")
     if role != expect_role:
         return _verdict(NOT_READY, f"PROCESS_ROLE_{str(role).upper()}", http_status=http_status)
@@ -152,6 +152,7 @@ def main(argv=None) -> int:
     profile.add_argument("--require-demo", action="store_true", help="require DEMO open, LIVE closed, supervised runtime")
     profile.add_argument("--require-capable", action="store_true", help="require DEMO open and attested LIVE recovery with entries closed")
     profile.add_argument("--require-live", action="store_true", help="production only: require both switches and attested live build")
+    ap.add_argument("--require-attested-build", action="store_true", help="verify the signed build independently of submission switches")
     ap.add_argument("--expect-revision", help="require the exact tested Git revision")
     a = ap.parse_args(argv)
     raw = sys.stdin.read()
@@ -162,7 +163,8 @@ def main(argv=None) -> int:
     result = evaluate(a.http_status, body, emergency_status=a.emergency_status,
                       require_supervised=a.require_supervised, expect_role=a.expect_role,
                       lease_optional=a.lease_optional, acceptance=a.acceptance, require_demo=a.require_demo, require_live=a.require_live,
-                      require_capable=a.require_capable, expect_revision=a.expect_revision)
+                      require_capable=a.require_capable, require_attested_build=a.require_attested_build,
+                      expect_revision=a.expect_revision)
     print(json.dumps(result, sort_keys=True))
     return EXIT[result["verdict"]]
 

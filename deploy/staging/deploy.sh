@@ -41,7 +41,6 @@ valid_tag "$NEW_TAG" || { echo "invalid image tag: $NEW_TAG"; exit 2; }
 exec > >(tee -a "$STATE/deploy-$RUN_ID.log") 2>&1
 acquire_lock "deploy $NEW_TAG"
 PREV_TAG="$(cat "$STATE/current_tag" 2>/dev/null || echo none)"
-ROLLBACK_PROFILE=current
 if ! valid_tag "$PREV_TAG"; then echo "Invalid current_tag"; release_lock; exit 2; fi
 PHASE=preflight
 release_diagnostic DEPLOY_PREFLIGHT
@@ -65,15 +64,8 @@ reject_release() {  # the release failed after the swap began: back to the relea
     return 13
   fi
   echo "$why: rolling back to $PREV_TAG"
-  (
-    if [ "$ROLLBACK_PROFILE" = sealed ]; then
-      # The checked, accepted predecessor had no venue mutation authority.
-      # A failed transition into DEMO or CAPABLE must restore those locks.
-      export VPS_ACCEPTANCE=true VPS_DEMO_ENABLED=false VPS_LIVE_ENABLED=false VPS_ATTESTED_BUILD=false
-    fi
-    DEPLOY_READY_TIMEOUT_S="${DEPLOY_ROLLBACK_READY_TIMEOUT_S:-$READY_TIMEOUT_S}" ROLLBACK_FROM_TAG="$NEW_TAG" \
-      bash "$STAGING_DIR/rollback.sh" "$PREV_TAG"
-  ) || rc=$?
+  DEPLOY_READY_TIMEOUT_S="${DEPLOY_ROLLBACK_READY_TIMEOUT_S:-$READY_TIMEOUT_S}" ROLLBACK_FROM_TAG="$NEW_TAG" \
+    bash "$STAGING_DIR/rollback.sh" "$PREV_TAG" || rc=$?
   if [ "$rc" -eq 0 ]; then
     release_diagnostic ROLLED_BACK
     record_result deploy ROLLED_BACK "$PHASE" "$PREV_TAG" "$NEW_TAG" "$PREV_TAG" "$why; verdict $LAST_VERDICT"
@@ -134,12 +126,6 @@ if [ "${DEPLOY_VPS:-0}" = 1 ] && vps_accepted "$PREV_TAG"; then
   IMAGES+=("cosmicforge/user-backend:$PREV_TAG" "cosmicforge/admin-backend:$PREV_TAG")
 fi
 "$DOCKER" image inspect "${IMAGES[@]}" >/dev/null
-if [ "${DEPLOY_VPS:-0}" = 1 ] && [ "${VPS_DEMO_ENABLED:-false}:${VPS_LIVE_ENABLED:-false}" = true:false ] &&
-   vps_accepted "$PREV_TAG" &&
-   VPS_ACCEPTANCE=true VPS_DEMO_ENABLED=false VPS_LIVE_ENABLED=false VPS_ATTESTED_BUILD=false \
-     release_gate "$PREV_TAG" bot-trading > "$STATE/previous-sealed-profile-$RUN_ID.json"; then
-  ROLLBACK_PROFILE=sealed
-fi
 RANGE="$(schema_range "$NEW_TAG")"
 echo "new image schema range: $RANGE"
 

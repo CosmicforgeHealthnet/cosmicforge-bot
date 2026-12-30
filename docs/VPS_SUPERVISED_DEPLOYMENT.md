@@ -662,14 +662,17 @@ including during otherwise healthy releases.
 1. Keep SEALED through deployment and observation of the corrected revision. Capture the eight required CI
    jobs, accepted VPS revision, all three production aliases, successful storage and rollback checks, and
    the authenticated admin and user smoke checks. Record any account-scoped review separately.
-2. Obtain explicit approval for CAPABLE and use a later tested main revision. A check of the already
-   accepted revision verifies its serving containers and does not recreate them. Reconcile all existing
+2. Obtain explicit approval for CAPABLE. While still SEALED, the VPS operator prepares a signed recovery
+   image set by setting `/etc/cosmicforge-trading/sealed-build-mode` to an exact line containing `ATTESTED`,
+   owned by root with mode `0600`, and deploying a new tested main revision through the signed pipeline.
+   Confirm that revision is accepted with LIVE build capability and both submission gates closed. Reconcile
    positions, orders and unresolved intents at the venue before changing profile.
 3. The VPS operator sets the existing root-owned `/etc/cosmicforge-trading/release-mode` to an exact line
-   containing `CAPABLE`, with mode `0600`. Use the normal signed, supervised main release. Verify LIVE
+   containing `CAPABLE`, with mode `0600`. Use the normal signed, supervised release of a distinct tested
+   main revision. A same-revision check verifies the serving containers without recreating them. Verify LIVE
    attestation for the bot, user and admin images, DEMO configured and effective, LIVE configured and
-   effective closed, and authenticated emergency access. Record the retained recovery revision. If the
-   transition is rejected, the controller can restore a predecessor verified SEALED before the swap.
+   effective closed, and authenticated emergency access. Record the retained capable revision. Its rollback
+   runs in CAPABLE, preserving authorised protection even if the attempted release reached the broker.
 4. Use only dedicated, explicitly authorized DEMO test accounts. Include Binance, Bybit and BingX where the
    exact adapter/environment has certified entries, income and protective order read-back. Test idle,
    authorized, revoked, disconnected and recovering accounts side by side. Exercise new entry and fills,

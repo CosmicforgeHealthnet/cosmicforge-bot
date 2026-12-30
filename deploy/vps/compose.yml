@@ -105,7 +105,7 @@ services:
       - -c
       - |
         set --
-        if [ "$VPS_LIVE_ENABLED" = true ]; then set -- --allow-live-gate; fi
+        if [ "$$VPS_LIVE_ENABLED" = true ]; then set -- --allow-live-gate; fi
         while true; do
           python scripts/vps_health_check.py --url http://bot-trading:8000 --expect-revision "$$BUILD_VERSION" "$$@" || true
           sleep 120

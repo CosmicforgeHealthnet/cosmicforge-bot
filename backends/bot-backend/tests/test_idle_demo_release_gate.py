@@ -115,3 +115,12 @@ def test_sealed_allows_startup_before_first_decision_and_retained_images():
     assert verdict("SEALED", body)["verdict"] == gate.READY
     body["trading"].clear()
     assert verdict("SEALED", body)["verdict"] == gate.NOT_READY
+
+
+def test_attested_sealed_build_is_independent_of_order_submission():
+    body = profiled_health("SEALED")
+    result = gate.evaluate(200, body, emergency_status=401, acceptance=True, require_attested_build=True)
+    assert result["verdict"] == gate.UNSAFE
+    body["production_configuration"]["LIVE BUILD"] = "LIVE_BUILD_CAPABLE"
+    result = gate.evaluate(200, body, emergency_status=401, acceptance=True, require_attested_build=True)
+    assert result["verdict"] == gate.READY

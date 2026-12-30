@@ -368,7 +368,7 @@ export default function BrokerConnection() {
                 title={pendingAccountAction?.type === "delete" ? "Remove this account?" : "Disconnect this broker?"}
                 message={pendingAccountAction?.type === "delete"
                     ? "The account will be permanently removed from CF TradeX. This cannot be undone. It does not close open positions or delete the API key on the exchange."
-                    : "Bots using this account will no longer be able to trade. Disconnecting does not close open positions on the exchange."}
+                    : "Resolve open positions and pending orders before disconnecting. Disconnecting removes the saved keys and stops trading on this account."}
                 confirmLabel={pendingAccountAction?.type === "delete" ? "Remove account" : "Disconnect"}
                 variant={pendingAccountAction?.type === "delete" ? "danger" : "warning"}
                 isLoading={accountActionBusy}

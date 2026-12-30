@@ -137,9 +137,9 @@ if [ "$VPS_ATTESTED_BUILD" = true ]; then
     { echo "Reviewed live-release overlay differs from tested revision"; exit 2; }
   "$PY" "$VPS_LIB/vps/verify-ci.py" --evidence-json "$@" > "$build_dir/.ci-release-evidence.json"
 fi
-# The previous accepted images must also be live-capable before BOTH is allowed:
-# automatic rollback must never strand a live account without recovery support.
-if [ "$VPS_LIVE_ENABLED" = true ]; then
+# When venue mutations run on an attested build, rollback needs the same
+# recovery capability. Bootstrap that retained artifact while sealed.
+if [ "$VPS_ATTESTED_BUILD" = true ] && [ "$VPS_ACCEPTANCE" = false ]; then
   require_live_recovery_images "$previous"
 fi
 for service in bot-backend user-backend admin-backend; do

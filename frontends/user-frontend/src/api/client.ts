@@ -1303,6 +1303,7 @@ export const api = {
                 'Content-Type': 'application/json',
             }
         });
+        if (res.status === 409) throw new Error("Pause new entries and resolve open positions or pending orders first.");
         if (!res.ok) throw new Error("Failed to disconnect");
         return res.json();
     },
@@ -1312,6 +1313,7 @@ export const api = {
             method: 'DELETE',
             headers: {}
         });
+        if (res.status === 409) throw new Error("Pause new entries and resolve open positions or pending orders first.");
         if (!res.ok) throw new Error("Failed to delete account");
         return res.json();
     },

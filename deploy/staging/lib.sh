@@ -310,6 +310,7 @@ release_gate() {  # TAG SERVICE: ask the trading process itself; print the verdi
     args+=(--expect-revision "$tag")
     case "${VPS_ACCEPTANCE:-true}:${VPS_DEMO_ENABLED:-false}:${VPS_LIVE_ENABLED:-false}:${VPS_ATTESTED_BUILD:-false}" in
       true:false:false:false) args+=(--acceptance) ;;
+      true:false:false:true) args+=(--acceptance --require-attested-build) ;;
       false:true:false:false) args+=(--require-demo) ;;
       false:true:false:true) args+=(--require-capable) ;;
       false:true:true:true) args+=(--require-live) ;;

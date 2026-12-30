@@ -24,7 +24,7 @@ function gateState(value: boolean | null | undefined) {
 }
 
 export default function SystemHealth() {
-    const { data, isPending, isError } = useQuery({
+    const { data, dataUpdatedAt, isPending, isError } = useQuery({
         queryKey: ["production-snapshot"],
         queryFn: getProductionSnapshot,
         refetchInterval: 60_000,
@@ -51,7 +51,7 @@ export default function SystemHealth() {
                             Observed {observed?.toLocaleString()}
                             {data.deployment?.revision && <> · <code>{data.deployment.revision}</code></>}
                         </p>
-                        {observed && Date.now() - observed.getTime() > 900_000 && (
+                        {observed && dataUpdatedAt - observed.getTime() > 900_000 && (
                             <p role="alert">This production observation is older than 15 minutes.</p>
                         )}
                         <div className="grid gap-6 lg:grid-cols-2">
