@@ -120,7 +120,8 @@ def test_admin_requires_anonymous_session_denial_and_cors(monkeypatch, status, f
             assert method == "POST" and req.data == b""
             raise HTTPError(req.full_url, 422, "validation rejected", headers, None)
         assert method == "GET"
-        assert req.selector in {"/api/v1/admin-auth/me", "/admin-api/api/admin/dashboard/stats"}
+        assert req.selector in {"/api/v1/admin-auth/me", "/admin-api/api/admin/dashboard/stats",
+                                "/admin-api/api/admin/ops/production-snapshot"}
         denial_headers = dict(headers)
         if fault == "missing_origin":
             denial_headers.pop("Access-Control-Allow-Origin")
@@ -138,6 +139,7 @@ def test_admin_requires_anonymous_session_denial_and_cors(monkeypatch, status, f
             ("POST", "/api/v1/admin-auth/login"),
             ("GET", "/api/v1/admin-auth/me"),
             ("GET", "/admin-api/api/admin/dashboard/stats"),
+            ("GET", "/admin-api/api/admin/ops/production-snapshot"),
         ]
     else:
         with pytest.raises(RuntimeError):
