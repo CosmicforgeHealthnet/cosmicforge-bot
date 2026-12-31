@@ -22,8 +22,9 @@ token) is set for the thread (``account_fence.active``), and -- when the assignm
 protection verified and repaired; no entry). Only a complete recovery marks the assignment recovered.
 
 Every round (``begin_round``) first makes ``platform_accounts`` match the execution accounts (a disconnected or
-deleted account becomes REMOVED and is released, whoever held it), then claims. ``drain`` releases every
-assignment with reason DRAIN, so a successor takes over at once instead of after one TTL. ``preempt`` is the
+deleted account becomes REMOVED and is released, whoever held it), then claims. ``drain`` stops admission
+and releases assignments with reason DRAIN at the next safe point, once admitted steps have exited.
+A stalled or dead worker still loses its claims through their ordinary expiry. ``preempt`` is the
 emergency flatten's: the account is taken with a higher fencing token whoever holds it.
 
 An ``api``-role process never builds this layer, never registers and never claims (``app.ops.process_role``).
@@ -36,8 +37,9 @@ import socket
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import replace
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from .account_fence import AccountFence, active
 from .assignments import DRAIN, EMERGENCY_DONE, REBALANCE, RENEWED, Assignment, AssignmentLost, WorkerAssignments
@@ -89,6 +91,10 @@ class BrokerCycleAssignments:
         self.worker_id: Optional[str] = None
         self.owned: Dict[str, Assignment] = {}
         self._lock = threading.RLock()
+        # Admission and graceful release must share the same lock. Do not hold
+        # it across venue I/O: shutdown must remain bounded and emergency
+        # preemption / lease expiry must still work while a step is stalled.
+        self._active_steps: set[str] = set()
         self._draining = False
         self._drained = False
         self._renewed_at = 0.0
@@ -210,7 +216,7 @@ class BrokerCycleAssignments:
         not let the claims of its last accounts expire before their turn), and -- at most every ``claim_poll_ms``
         -- claim accounts that became free since the round began (``_claim_between_accounts``): a dead worker's
         accounts are taken over once its claims expire, not at the start of the next round."""
-        if not self.enforced or self.worker_id is None:
+        if not self.enforced or self.worker_id is None or self._draining:
             return
         if self._round is not None and time.monotonic() - self._claim_polled_at >= self.claim_poll_ms / 1000.0:
             self._claim_polled_at = time.monotonic()
@@ -220,46 +226,82 @@ class BrokerCycleAssignments:
         if time.monotonic() - self._renewed_at < self.ttl_ms / 3000.0:
             return
         with self._lock:
+            if self._draining:
+                return
             still = set(self.assignments.renew(self.worker_id))
             self._renewed_at = time.monotonic()
             for lost in set(self.owned) - still:
                 self.owned.pop(lost, None)
 
+    @contextmanager
+    def _admitted_step(self, account_id: str, *, token: Optional[tuple] = None) -> Iterator[Assignment]:
+        """Admit work atomically with respect to drain, and finish a deferred drain at the last exit."""
+        with self._lock:
+            a = self.owned.get(account_id)
+            if a is None or self._draining:
+                raise AssignmentLost(account_id, "NOT_ASSIGNED_TO_THIS_WORKER")
+            if token is not None and (a.needs_recovery or token != (a.account_id, a.worker_id, int(a.fencing_token))):
+                raise AssignmentLost(account_id, "FENCE_TOKEN_NOT_HELD")
+            if account_id in self._active_steps:
+                raise AssignmentLost(account_id, "ACCOUNT_STEP_ALREADY_IN_PROGRESS")
+            self._active_steps.add(account_id)
+        try:
+            yield a
+        finally:
+            with self._lock:
+                self._active_steps.remove(account_id)
+                if self._draining and not self._active_steps:
+                    try:
+                        self._finish_drain_locked()
+                    except Exception:  # noqa: BLE001 -- preserve the step's outcome; retry drain or let claims expire
+                        logger.exception("[BROKER_ASSIGNMENT] deferred drain failed")
+
     def run_account(self, account: Mapping[str, Any], step: Callable[[bool], Any]) -> Any:
         """Run ``step(recovery_only)`` for one owned account under its fence. Raises ``AssignmentLost`` (before
         any work) when the account is no longer this worker's."""
         account_id = str(account["id"])
-        a = self.owned.get(account_id)
-        if a is None or self._draining:
-            raise AssignmentLost(account_id, "NOT_ASSIGNED_TO_THIS_WORKER")
-        fence = self._fence(a)
-        fence.verify()
-        with active(fence):
-            result = step(bool(a.needs_recovery))
-        if a.needs_recovery:
-            if recovered(result):
+        with self._admitted_step(account_id) as a:
+            fence = self._fence(a)
+            fence.verify()
+            with active(fence):
+                result = step(bool(a.needs_recovery))
+            if a.needs_recovery:
+                if recovered(result):
+                    try:
+                        self.assignments.mark_recovered(a)
+                        with self._lock:
+                            if self.owned.get(account_id) == a:
+                                self.owned[account_id] = replace(a, needs_recovery=False, kind=RENEWED)
+                    except AssignmentLost:
+                        raise
+                    except Exception as exc:  # noqa: BLE001 -- recovered but not recorded: recovery runs again
+                        logger.warning("[BROKER_ASSIGNMENT] %s recovered, not recorded (%s)", account_id, type(exc).__name__)
+            else:
                 try:
-                    self.assignments.mark_recovered(a)
-                    self.owned[account_id] = replace(a, needs_recovery=False, kind=RENEWED)
+                    self.assignments.mark_success(a)
                 except AssignmentLost:
                     raise
-                except Exception as exc:  # noqa: BLE001 -- recovered but not recorded: recovery runs again
-                    logger.warning("[BROKER_ASSIGNMENT] %s recovered, not recorded (%s)", account_id, type(exc).__name__)
-        else:
-            try:
-                self.assignments.mark_success(a)
-            except AssignmentLost:
-                raise
-            except Exception as exc:  # noqa: BLE001 -- bookkeeping only; the step's own state is already saved
-                logger.warning("[BROKER_ASSIGNMENT] %s success not recorded (%s)", account_id, type(exc).__name__)
-        return result
+                except Exception as exc:  # noqa: BLE001 -- bookkeeping only; the step's own state is already saved
+                    logger.warning("[BROKER_ASSIGNMENT] %s success not recorded (%s)", account_id, type(exc).__name__)
+            return result
+
+    @contextmanager
+    def job_step(self, token: tuple) -> Iterator[AccountFence]:
+        """A production durable job's venue work uses the same admission and drainage as the broker cycle."""
+        with self._admitted_step(str(token[0]), token=token) as a:
+            # Durable venue jobs already require canonical runtime ownership.
+            fence = self._fence(a, requires_runtime_lease=True)
+            fence.verify()
+            with active(fence):
+                yield fence
 
     def end_round(self) -> List[str]:
         """``assigned`` mode, at the end of a round (a safe point): release the accounts above the fair share
         (another worker joined). The successor claims them as NEW and recovers first."""
-        if not self.enforced or self.mode != ASSIGNED or self._draining or self.worker_id is None:
-            return []
         with self._lock:
+            if (not self.enforced or self.mode != ASSIGNED or self._draining
+                    or self.worker_id is None or self._active_steps):
+                return []
             surplus = self.assignments.surplus(self.worker_id)
             if surplus:
                 self.assignments.release(self.worker_id, surplus, reason=REBALANCE)
@@ -268,21 +310,35 @@ class BrokerCycleAssignments:
             return surplus
 
     def drain(self) -> int:
-        """Graceful stop: no more claims, every assignment released with reason DRAIN (a successor takes over at
-        once), the worker STOPPED. Idempotent. An account step still in flight on another thread finds its fence
-        released at its next check and stops before its next mutation."""
+        """Stop admission immediately, release assignments only at a safe point.
+
+        Returns the number released now (zero if release is deferred). A live
+        admitted step can finish reconciliation/protection with its existing
+        fence; its finally block completes the drain. Never wait here for venue
+        I/O, renew a stalled claim indefinitely, or release a successor's token.
+        An expired or preempted claim still fails its ordinary fence checks.
+        """
         with self._lock:
             self._draining = True
             self.stop_jobs()
             if not self.enforced or self.worker_id is None or self._drained:
                 return 0
-            self.assignments.set_worker_state(self.worker_id, "DRAINING")
-            released = self.assignments.release(self.worker_id, reason=DRAIN)
-            self.assignments.set_worker_state(self.worker_id, "STOPPED")
-            self.owned.clear()
-            self._drained = True
-            logger.info("[BROKER_ASSIGNMENT] worker %s drained: %d assignment(s) released", self.worker_id, released)
-            return released
+            if self._active_steps:
+                self.assignments.set_worker_state(self.worker_id, "DRAINING")
+                return 0
+            return self._finish_drain_locked()
+
+    def _finish_drain_locked(self) -> int:
+        """Called under _lock, only after all admitted account work exits."""
+        if not self.enforced or self.worker_id is None or self._drained or self._active_steps:
+            return 0
+        self.assignments.set_worker_state(self.worker_id, "DRAINING")
+        released = self.assignments.release(self.worker_id, reason=DRAIN)
+        self.assignments.set_worker_state(self.worker_id, "STOPPED")
+        self.owned.clear()
+        self._drained = True
+        logger.info("[BROKER_ASSIGNMENT] worker %s drained: %d assignment(s) released", self.worker_id, released)
+        return released
 
     # ── emergency ──────────────────────────────────────────────────────────────────────────────────────
     def preempt(self, account: Mapping[str, Any], request_id: str) -> Assignment:
@@ -344,7 +400,8 @@ class BrokerCycleAssignments:
             # Notifications (external providers) on a background thread: the broker loop calls this runner
             # between two cycles and must never wait for a slow or dead provider before the next cycle.
             self._job_runner = (key, RuntimeJobRunner(legacy_db, self.assignments.db, worker_id=self.worker_id,
-                                                      fence_for_account=fence, notifications_in_background=True))
+                                                      fence_for_account=fence, notifications_in_background=True,
+                                                      account_step=self.job_step))
         return self._job_runner[1]
 
     def owned_accounts(self) -> List[Tuple[str, str]]:
