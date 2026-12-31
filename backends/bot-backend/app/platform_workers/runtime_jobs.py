@@ -64,9 +64,9 @@ import re
 import sqlite3
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, ContextManager, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from shared_lib.persistence.sql import Database
 
@@ -269,13 +269,15 @@ def assignment_fence(assignments: WorkerAssignments, worker_id: str) -> Callable
 class RuntimeJobContext:
     def __init__(self, legacy_db: Any, platform_db: Database, *, worker_id: str,
                  fence_for_account: Callable[[str], Optional[tuple]], services: Optional[RuntimeServices] = None,
-                 queue: Optional[JobQueue] = None) -> None:
+                 queue: Optional[JobQueue] = None,
+                 account_step: Optional[Callable[[tuple], ContextManager[Any]]] = None) -> None:
         self.legacy_db = legacy_db
         self.platform_db = platform_db
         self.worker_id = worker_id
         self.fence_for_account = fence_for_account
         self.services = services or RuntimeServices(legacy_db)
         self.queue = queue or JobQueue(platform_db)
+        self.account_step = account_step
 
     def now(self) -> int:
         return int(self.services.clock())
@@ -308,9 +310,16 @@ class RuntimeJobContext:
         """Everything a venue-touching step needs, in order: gate, cycle lock, fence, own lease."""
         self.services.broker_gate(fence[0])
         with self.services.broker_section(fence[0]):
-            self.verify_fence(fence)
-            self.still_leased(job)
-            yield
+            # The broker-cycle runner supplies this guard. A drain cannot release
+            # its claim between the durable fence check and the last venue call.
+            guard = self.account_step(fence) if self.account_step is not None else nullcontext()
+            try:
+                with guard:
+                    self.verify_fence(fence)
+                    self.still_leased(job)
+                    yield
+            except AssignmentLost as lost:
+                raise RetryLater(f"ACCOUNT_ASSIGNMENT_LOST:{lost.reason}", NOT_OWNED_RETRY_MS) from lost
 
     # -- watermarks ------------------------------------------------------------------------------------
     def watermark(self, scope: str, account_id: str) -> Optional[int]:
@@ -654,7 +663,8 @@ class RuntimeJobRunner:
     def __init__(self, legacy_db: Any, platform_db: Database, *, worker_id: str,
                  fence_for_account: Callable[[str], Optional[tuple]], services: Optional[RuntimeServices] = None,
                  lease_ms: int = DEFAULT_JOB_LEASE_MS, max_processing_ms: Optional[int] = DEFAULT_MAX_PROCESSING_MS,
-                 categories: Optional[Sequence[str]] = None, notifications_in_background: bool = False) -> None:
+                 categories: Optional[Sequence[str]] = None, notifications_in_background: bool = False,
+                 account_step: Optional[Callable[[tuple], ContextManager[Any]]] = None) -> None:
         _require_trading_process()
         if not worker_id:
             raise ValueError("RUNTIME_JOBS_WORKER_ID_REQUIRED")
@@ -663,7 +673,8 @@ class RuntimeJobRunner:
         self.worker_id = worker_id
         self.queue = JobQueue(platform_db, lease_ms=lease_ms)
         self.context = RuntimeJobContext(legacy_db, platform_db, worker_id=worker_id,
-                                         fence_for_account=fence_for_account, services=services, queue=self.queue)
+                                         fence_for_account=fence_for_account, services=services, queue=self.queue,
+                                         account_step=account_step)
         handlers = production_handlers(legacy_db, platform_db, worker_id=worker_id,
                                        fence_for_account=fence_for_account, context=self.context)
         if categories is not None:
