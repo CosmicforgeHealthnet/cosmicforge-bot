@@ -476,7 +476,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                             )}
                             {balanceStale && (
                                 <div role="alert" className="mt-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-caution text-xs">
-                                    The account balance shown is out of date. Refresh the preview before deploying.
+                                    {preview.account ? "The account balance is out of date." : "The account balance is unavailable."} Refresh the preview before deploying.
                                 </div>
                             )}
                         </div>
@@ -485,7 +485,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                     {previewCurrent && preview.can_deploy && preview.environment!=="DEMO" && <p role="alert">Deployment requires a verified demo environment.</p>}
                     <BlockerList blockers={blockers} />
 
-                    {previewCurrent && preview.consent && (
+                    {previewCurrent && preview.consent?.text && (
                         <label className="flex gap-3 items-start text-sm text-muted-foreground cursor-pointer">
                             <input
                                 type="checkbox"
@@ -511,7 +511,10 @@ export function CatiDeployment({ accounts, initial }: Props) {
                         {deploying ? <Loader2 className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5 fill-current" />}
                         {deploying ? "Deploying…" : environment === "DEMO" ? "Deploy demo bot" : "Deploy bot"}
                     </button>
-                    {previewCurrent && preview.can_deploy && !form.riskAcknowledged && (
+                    {previewCurrent && preview.can_deploy && preview.environment === "DEMO" && !previewLoading && !balanceStale && blockers.length === 0 && !preview.consent?.text && (
+                        <p role="alert" className="text-sm text-caution">Risk acknowledgement unavailable. Refresh the preview to continue.</p>
+                    )}
+                    {previewCurrent && preview.can_deploy && preview.environment === "DEMO" && preview.consent?.text && !previewLoading && !balanceStale && blockers.length === 0 && !form.riskAcknowledged && (
                         <p className="text-center text-xs text-muted-foreground">Tick the acknowledgement above to deploy.</p>
                     )}
                     {previewCurrent && preview.disclaimer && <p className="text-xs text-muted-foreground">{preview.disclaimer}</p>}
