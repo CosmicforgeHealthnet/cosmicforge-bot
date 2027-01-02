@@ -15,7 +15,7 @@ import { Activity, AlertTriangle, Check, Info, Loader2, Lock, Play, RefreshCw, S
 import { api } from "@/api/client";
 import {
     DeploymentRefusedError, ageLabel, buildDeploymentRequest, formFingerprint, formatPct, formatUsdt, isStale, newRequestId,
-    typicalPositionView, validateForm,
+    previewRiskIsConsistent, typicalPositionView, validateForm,
 } from "@/lib/deployment";
 import type { Blocker, BudgetType, DeploymentForm, DeploymentPreview, RiskLevel } from "@/lib/deployment";
 import { effectiveMarketScope, marketScopeLabel, marketScopeOptions } from "@/lib/markets";
@@ -148,13 +148,8 @@ export function CatiDeployment({ accounts, initial }: Props) {
                 if(controller.signal.aborted) return;
                 if(result.schema_version!==input.schema_version || result.request_id!==intent.current.requestId || result.broker_account_id!==input.broker_account_id)
                     throw new Error("Account or request mismatch. Refresh to try again.");
-                if(result.can_deploy){
-                    const risk=result.money;
-                    if(!risk || risk.risk_level!==input.risk_level || risk.budget?.currency!=="USDT" ||
-                        Number(risk.budget.amount)!==Number(result.effective_budget) ||
-                        ![risk.budget.amount,risk.risk_per_trade,risk.max_open_risk,risk.daily_loss_pause,risk.drawdown_stop_threshold,risk.max_positions,risk.leverage_ceiling].every(n=>Number.isFinite(Number(n))&&Number(n)>0))
-                        throw Error("Risk limits are missing or inconsistent. Refresh the preview.");
-                }
+                if(result.can_deploy && !previewRiskIsConsistent(result, input.risk_level))
+                    throw Error("Risk limits are missing or inconsistent. Refresh the preview.");
                 setPreview(result);
                 setPreviewFor(fingerprint);
                 setPreviewError(null);

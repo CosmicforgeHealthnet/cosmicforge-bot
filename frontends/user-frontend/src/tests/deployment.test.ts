@@ -6,9 +6,9 @@ import { join } from "node:path";
 import {
     DEPLOYMENT_SCHEMA_VERSION, ageLabel, botStatusView, buildDeploymentRequest, decimalText, formFingerprint, formatPct,
     deploymentPrefillPath, formatSigned, formatUsdt, isStale, newRequestId, parseRefusal, protectionView, riskLevelFromAppetite, severityTone,
-    typicalPositionView, validateForm,
+    previewRiskIsConsistent, typicalPositionView, validateForm,
 } from "../lib/deployment.ts";
-import type { DeploymentForm } from "../lib/deployment.ts";
+import type { DeploymentForm, DeploymentPreview } from "../lib/deployment.ts";
 
 const src = (relative: string) => readFileSync(join(process.cwd(), "src", relative), "utf8");
 
@@ -169,4 +169,43 @@ test("engine money arrives as decimal strings and is formatted like numbers", ()
     assert.equal(formatSigned("not a number"), "—");
     assert.equal(formatSigned(2.5), "+2.50");
     assert.equal(formatUsdt("1000"), "1,000.00 USDT");
+});
+
+test("DEMO 80 USDT position preview accepts the engine's exact capital rounded down to cents", () => {
+    const input = buildDeploymentRequest(form({
+        budgetType: "percent_balance", budgetValue: "100", maxPositionUsdt: "80",
+    }), "dep-fractional-equity");
+    assert.equal(input.advanced.max_position_usdt, "80");
+    const money = {
+        risk_level: "balanced", risk_profile_version: "2026-10-08.v1", budget: { currency: "USDT", amount: "1234.56" },
+        per_trade_risk_pct: "0.50", effective_per_trade_risk_pct: "0.40", ceiling_applied: true,
+        risk_per_trade: "4.93", max_open_risk_pct: "2", max_open_risk: "24.69",
+        daily_loss_pause_pct: "2", daily_loss_pause: "24.69",
+        drawdown_reduce_pct: "8", drawdown_reduce_threshold: "98.76",
+        drawdown_stop_pct: "15", drawdown_stop_threshold: "185.18", max_positions: 6, leverage_ceiling: 2,
+    };
+    const preview: DeploymentPreview = {
+        schema_version: input.schema_version, request_id: input.request_id, broker_account_id: input.broker_account_id,
+        evaluated_at: 1, environment: "DEMO", effective_budget: "1234.56789123",
+        max_position_usdt: "80", money, can_deploy: true, blockers: [], requirements: [],
+    };
+    // The old comparison rejected this otherwise valid backend response.
+    assert.notEqual(Number(money.budget.amount), Number(preview.effective_budget));
+    assert.equal(previewRiskIsConsistent(preview, input.risk_level), true);
+    for (const exact of ["1234.56", "1234.5600", "01234.569999"]) {
+        assert.equal(previewRiskIsConsistent({ ...preview, effective_budget: exact }, "balanced"), true, exact);
+    }
+    for (const bad of ["1234.55", "1234.57", "1234.561", "NaN", "Infinity", "", "-1234.56"]) {
+        assert.equal(previewRiskIsConsistent({ ...preview, money: {
+            ...preview.money!, budget: { currency: "USDT", amount: bad },
+        } }, "balanced"), false, bad);
+    }
+    assert.equal(previewRiskIsConsistent(preview, "aggressive"), false);
+    assert.equal(previewRiskIsConsistent({ ...preview, effective_budget: undefined }, "balanced"), false);
+    assert.equal(previewRiskIsConsistent({ ...preview, money: undefined }, "balanced"), false);
+    assert.equal(previewRiskIsConsistent({ ...preview, money: { ...preview.money!, budget: { currency: "USD", amount: "1234.56" } } }, "balanced"), false);
+    for (const risk_per_trade of ["0", "-1", "", "Infinity", "not a number"]) {
+        assert.equal(previewRiskIsConsistent({ ...preview, money: { ...preview.money!, risk_per_trade } }, "balanced"), false);
+    }
+    assert.equal(previewRiskIsConsistent({ ...preview, money: { ...preview.money!, max_positions: 0 } }, "balanced"), false);
 });

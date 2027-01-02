@@ -140,6 +140,33 @@ export function decimalText(value: string): string | null {
     return Number(text) > 0 ? text : null;
 }
 
+/**
+ * The engine retains the full-precision effective capital for sizing, while
+ * money_view deliberately rounds its USDT budget DOWN to cents. Compare the
+ * exact decimal representation at that declared precision, not binary floats
+ * or an arbitrary tolerance. A differently rounded or malformed budget is
+ * still refused.
+ */
+function budgetAtCentPrecision(value: unknown, allowSubCent: boolean): string | null {
+    if (typeof value !== "string" || !DECIMAL.test(value)) return null;
+    const [integer, fraction = ""] = value.split(".");
+    if (!allowSubCent && /[1-9]/.test(fraction.slice(2))) return null;
+    const whole = integer.replace(/^0+(?=\d)/, "");
+    return `${whole}.${fraction.padEnd(2, "0").slice(0, 2)}`;
+}
+
+export function previewRiskIsConsistent(preview: DeploymentPreview, expectedLevel: RiskLevel): boolean {
+    const risk = preview.money;
+    if (!risk || risk.risk_level !== expectedLevel || risk.budget?.currency !== "USDT") return false;
+    const exactBudget = budgetAtCentPrecision(preview.effective_budget, true);
+    const displayedBudget = budgetAtCentPrecision(risk.budget.amount, false);
+    if (!exactBudget || exactBudget !== displayedBudget) return false;
+    return [risk.budget.amount, risk.risk_per_trade, risk.max_open_risk, risk.daily_loss_pause,
+        risk.drawdown_stop_threshold, risk.max_positions, risk.leverage_ceiling].every(
+        value => (typeof value === "number" || (typeof value === "string" && DECIMAL.test(value))) &&
+            Number.isFinite(Number(value)) && Number(value) > 0);
+}
+
 /** What is wrong with the form before anything is sent; null when it can be previewed. */
 export function validateForm(form: DeploymentForm): string | null {
     if (!form.brokerAccountId) return "Select an exchange account.";

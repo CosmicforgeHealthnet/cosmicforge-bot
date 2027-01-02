@@ -128,6 +128,18 @@ def test_percentage_budget_uses_the_server_side_equity(db):
     assert out["effective_budget"] == "1000" and out["money"]["risk_per_trade"] == "4.00"
 
 
+def test_percentage_preview_keeps_exact_equity_and_cent_rounded_risk_summary(db):
+    out = svc.preview(db, ALICE, request(
+        budget={"type": "percent_balance", "value": "100"},
+        advanced={"max_position_usdt": "80", "symbols": []},
+    ), account_state_reader=balance(equity="1234.56789123", available="1200"))
+    assert out["can_deploy"] is True
+    assert Decimal(out["effective_budget"]) == Decimal("1234.56789123")
+    assert out["money"]["budget"] == {"currency": "USDT", "amount": "1234.56"}
+    assert out["money"]["risk_per_trade"] == "4.93"
+    assert out["max_position_usdt"] == "80"
+
+
 def test_preview_prefers_the_engine_snapshot_and_never_the_client(db):
     with db.connect() as c:
         c.execute("CREATE TABLE IF NOT EXISTS cati_production_state (account_id TEXT PRIMARY KEY, user_id TEXT, observed_at INTEGER NOT NULL, document TEXT NOT NULL)")
