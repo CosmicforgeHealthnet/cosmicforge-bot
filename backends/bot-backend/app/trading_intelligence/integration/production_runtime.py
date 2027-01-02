@@ -137,9 +137,9 @@ _progress = {"loop_started": None, "cycle_started": None, "cycle_completed": Non
 def wait_idle(timeout):
     """True once no broker cycle is in flight (immediately when none is).
 
-    Called by the graceful stop (``runtime_shutdown.quiesce``) after it forbade new work: once the account in
-    flight has finished -- or the wait gave up on it -- this worker's account assignments are released (DRAIN)
-    so a successor takes them over at once. A step still running finds its fence released at its next check."""
+    Called by the graceful stop (``runtime_shutdown.quiesce``) after it forbade new work: request assignment
+    drain after the bounded wait. A completed step allows immediate handover. If the wait timed out, release
+    is deferred until the admitted step exits; ordinary lease expiry still permits fenced crash recovery."""
     idle = _idle.wait(timeout)
     from app.ops.runtime_shutdown import stop_requested
     if stop_requested():
@@ -881,7 +881,7 @@ async def run(db):
             worker.cancel()
         await asyncio.gather(*workers, return_exceptions=True)
         if layer is not None:
-            # Whatever stopped the loop, the accounts are handed over now rather than after one TTL.
+            # Whatever stopped the loop, request handover at the next safe point.
             _isolated("assignment_drain", layer.drain)
 
 
