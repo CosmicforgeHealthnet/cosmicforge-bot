@@ -307,6 +307,7 @@ export default function MyBots() {
                     {['all', 'active', 'paused', 'stopped', 'error'].map(status => (
                         <button
                             key={status}
+                            aria-pressed={filterStatus === status}
                             onClick={() => setFilterStatus(status)}
                             className={`px-4 py-1.5 rounded-md text-sm font-bold capitalize transition-all whitespace-nowrap ${filterStatus === status
                                 ? 'bg-background shadow text-foreground'
@@ -326,7 +327,7 @@ export default function MyBots() {
                     >
                         <option value="all">All Modes</option>
                         <option value="paper">Paper Trading</option>
-                        <option value="live">Live Trading</option>
+                        <option value="live">Exchange (demo or live)</option>
                     </select>
                 </div>
             </div>
@@ -368,11 +369,13 @@ export default function MyBots() {
                         <div className="w-16 h-16 bg-muted/50 rounded-full flex items-center justify-center mx-auto mb-4">
                             <Activity className="w-8 h-8 text-muted-foreground opacity-50" />
                         </div>
-                        <h3 className="text-xl font-bold mb-2">No bots yet</h3>
+                        <h3 className="text-xl font-bold mb-2">{bots.length ? 'No matching bots' : 'No bots yet'}</h3>
                         <p className="text-muted-foreground mb-6">{bots.length?"Try a different search or filter.":"You haven't deployed any strategies yet."}</p>
-                        <Link to="/dashboard/auto-pilot" className="text-link font-bold hover:underline">
+                        {bots.length ? <button type="button" className="cx-action" onClick={() => {
+                            setSearch(""); setFilterMode("all"); setFilterStatus("all");
+                        }}>Clear filters</button> : <Link to="/dashboard/auto-pilot" className="cx-action">
                             Deploy Auto Pilot
-                        </Link>
+                        </Link>}
                     </div>
                 )}
             </div>

@@ -96,18 +96,18 @@ export const ConfirmationDialog = ({
 
                         {children && <div className="mt-4">{children}</div>}
 
-                        <div className="flex flex-wrap gap-3 justify-end mt-8">
+                        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 justify-end mt-8">
                             <button
                                 onClick={onClose}
                                 disabled={isLoading}
-                                className="px-4 py-2 text-sm font-medium rounded-lg text-muted-foreground hover:bg-muted transition-colors disabled:opacity-50"
+                                className="min-h-11 justify-center px-4 py-2 text-sm font-medium rounded-lg text-muted-foreground hover:bg-muted transition-colors disabled:opacity-50"
                             >
                                 {cancelLabel}
                             </button>
                             <button
                                 onClick={onConfirm}
                                 disabled={isLoading || confirmDisabled}
-                                className={`px-4 py-2 text-sm font-bold rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50 ${styles.buttonBg} ${styles.buttonText}`}
+                                className={`min-h-11 justify-center px-4 py-2 text-sm font-bold rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50 ${styles.buttonBg} ${styles.buttonText}`}
                             >
                                 {isLoading && <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />}
                                 {confirmLabel}

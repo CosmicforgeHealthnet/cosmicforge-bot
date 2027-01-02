@@ -135,9 +135,12 @@ const DECIMAL = /^\d+(\.\d+)?$/;
 
 /** A plain positive decimal as the user typed it (no exponent, no sign), or null. */
 export function decimalText(value: string): string | null {
-    const text = String(value ?? "").trim().replace(/,/g, "");
+    const raw = String(value ?? "").trim();
+    // Reject ambiguous decimal commas instead of silently multiplying a position cap.
+    if (raw.includes(",") && !/^\d{1,3}(,\d{3})+\.\d+$/.test(raw)) return null;
+    const text = raw.replace(/,/g, "");
     if (!DECIMAL.test(text)) return null;
-    return Number(text) > 0 ? text : null;
+    return Number.isFinite(Number(text)) && Number(text) > 0 ? text : null;
 }
 
 /**
@@ -173,7 +176,7 @@ export function validateForm(form: DeploymentForm): string | null {
     const budget = decimalText(form.budgetValue);
     if (budget === null) return "Enter a budget greater than zero.";
     if (form.budgetType === "percent_balance" && Number(budget) > 100) return "A percentage budget cannot exceed 100 % of the account balance.";
-    if (form.maxPositionUsdt.trim() !== "" && decimalText(form.maxPositionUsdt) === null) return "Maximum position size must be a positive amount, or empty.";
+    if (form.maxPositionUsdt.trim() !== "" && decimalText(form.maxPositionUsdt) === null) return "Enter a positive position limit using a decimal point, for example 80.50.";
     if (form.dailyLossLimitPct.trim() !== "") {
         const loss = decimalText(form.dailyLossLimitPct);
         if (loss === null || Number(loss) >= 100) return "Daily loss limit must be a percentage above 0 and below 100, or empty.";

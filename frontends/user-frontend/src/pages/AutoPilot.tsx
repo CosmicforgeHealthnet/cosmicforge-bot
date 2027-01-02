@@ -45,19 +45,18 @@ export default function AutoPilot() {
     const [forexPairsLoading, setForexPairsLoading] = useState(false);
     const [forexPairsSource, setForexPairsSource] = useState<"broker" | "error" | null>(null);
 
+    const [brokerState, setBrokerState] = useState<"loading" | "ready" | "error">("loading");
+    const [attempt, retry] = useState(0);
     useEffect(() => {
-        loadBrokers();
-    }, []);
-
-    const loadBrokers = async () => {
-        try {
-            const data = await api.getBrokerAccounts();
-            setBrokers(data.accounts || []); // Ensure array
-            // Don't auto-select yet, let user filter apply first
-        } catch {
-            setFormError("Broker accounts unavailable. Reload to try again.");
-        }
-    };
+        let current = true;
+        api.getBrokerAccounts().then(data => {
+            if (!current) return;
+            if (!Array.isArray(data.accounts)) throw new Error("Missing account list");
+            setBrokers(data.accounts);
+            setBrokerState("ready");
+        }).catch(() => { if (current) setBrokerState("error"); });
+        return () => { current = false; };
+    }, [attempt]);
 
     // Filter brokers by market and connected status
     const filteredBrokers = brokers.filter(b => {
@@ -227,7 +226,7 @@ export default function AutoPilot() {
     };
 
     return (
-        <div className="max-w-5xl mx-auto space-y-8 pb-20">
+        <div className="pilot max-w-6xl mx-auto space-y-5 pb-8">
             {/* Header */}
             <div className="space-y-2">
                 <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
@@ -244,8 +243,7 @@ export default function AutoPilot() {
             {/* 0. Market Selection */}
             <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
                 <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-xs font-bold text-muted-foreground">1</span>
-                    Select Market
+                    Select market
                 </h2>
                 <div className="grid grid-cols-2 gap-4">
                     <button type="button" aria-pressed={marketType==="crypto"}
@@ -271,7 +269,13 @@ export default function AutoPilot() {
             </section>
 
             {formError&&marketType==="crypto"&&<p role="alert">{formError}</p>}
-            {marketType === "crypto" ? (
+            {brokerState === "loading" ? <div role="status" className="cx-box">Loading exchange accounts…</div>
+            : brokerState === "error" ? <div role="alert" className="cx-box">
+                Could not load your exchange accounts.
+                <button type="button" className="cx-action" onClick={() => {
+                    setBrokerState("loading"); retry(value => value + 1);
+                }}>Retry</button>
+            </div> : marketType === "crypto" ? (
                 /* Crypto deploys on the Step 1 contract: account, risk level, budget, backend preview. */
                 <CatiDeployment accounts={filteredBrokers} initial={prefill} />
             ) : (

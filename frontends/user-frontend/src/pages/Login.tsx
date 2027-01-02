@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { LoginError } from "@/api/client";
 import { Loader2, Eye, EyeOff } from "lucide-react";
@@ -7,6 +7,7 @@ const logo="/cx/CX-app-180.png";
 
 export default function Login() {
     const { login } = useAuth();
+    const returnPath = useLocation().state?.returnPath;
     const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -28,7 +29,8 @@ export default function Login() {
                 password,
                 ...(totpRequired && totpCode ? { totp_code: totpCode } : {}),
             });
-            navigate("/dashboard");
+            navigate(typeof returnPath === "string" && /^\/dashboard(?:\/[a-zA-Z0-9_-]+)*$/.test(returnPath)
+                ? returnPath : "/dashboard", { replace: true });
         } catch (err) {
             const code = err instanceof LoginError ? err.code : null;
             if (code === "TOTP_REQUIRED") {
@@ -60,16 +62,16 @@ export default function Login() {
             <div className="w-full max-w-md px-8 py-12">
                 {/* Logo */}
                 <div className="flex justify-center mb-8">
-                    <img src={logo}alt="CF TradeX" className="h-16 w-16" />
+                    <img src={logo} alt="CF TradeX" className="h-16 w-16" />
                 </div>
 
                 {/* Title */}
-                <h1 className="text-2xl font-bold text-center text-[#1E1B4B] mb-2">Welcome Back!</h1>
+                <h1 className="text-2xl font-bold text-center text-[#1E1B4B] mb-2">Welcome back</h1>
                 <p className="text-center text-gray-500 text-sm mb-8">Sign in to continue trading</p>
 
                 <form onSubmit={handleSubmit} className="space-y-5">
                     {error && (
-                        <div className="p-3 rounded-lg bg-red-500/10 border border-red-200 text-red-600 text-sm text-center">
+                        <div role="alert" className="p-3 rounded-lg bg-red-500/10 border border-red-200 text-red-600 text-sm text-center">
                             {error}
                         </div>
                     )}

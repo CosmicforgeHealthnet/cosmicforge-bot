@@ -136,7 +136,7 @@ export default function VerifyEmail() {
 
                 <form onSubmit={handleSubmit} className="space-y-5">
                     {error && (
-                        <div className="p-3 rounded-lg bg-red-500/10 border border-red-200 text-loss text-sm text-center">
+                        <div role="alert" className="p-3 rounded-lg bg-red-500/10 border border-red-200 text-loss text-sm text-center">
                             {error}
                         </div>
                     )}

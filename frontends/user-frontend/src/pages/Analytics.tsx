@@ -79,6 +79,7 @@ export default function Analytics() {
                         {(['1M', '3M', 'YTD', 'ALL'] as const).map((tf) => (
                             <button
                                 key={tf}
+                                aria-pressed={timeframe === tf}
                                 onClick={() => setTimeframe(tf)}
                                 className={`px-3 py-1 rounded-md text-sm font-medium transition-all ${timeframe === tf
                                     ? 'bg-background shadow text-foreground'
@@ -157,6 +158,7 @@ export default function Analytics() {
                     ].map((tab) => (
                         <button
                             key={tab.id}
+                            aria-pressed={activeTab === tab.id}
                             onClick={() => setActiveTab(tab.id as AnalyticsTab)}
                             className={`flex items-center gap-2 pb-3 text-sm font-medium transition-colors border-b-2 ${activeTab === tab.id
                                 ? 'border-primary text-link'

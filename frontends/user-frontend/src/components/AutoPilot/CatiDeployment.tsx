@@ -14,7 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Activity, AlertTriangle, Check, Info, Loader2, Lock, Play, RefreshCw, Shield, TrendingUp } from "lucide-react";
 import { api } from "@/api/client";
 import {
-    DeploymentRefusedError, ageLabel, buildDeploymentRequest, formFingerprint, formatPct, formatUsdt, isStale, newRequestId,
+    DeploymentRefusedError, decimalText, ageLabel, buildDeploymentRequest, formFingerprint, formatPct, formatUsdt, isStale, newRequestId,
     previewRiskIsConsistent, typicalPositionView, validateForm,
 } from "@/lib/deployment";
 import type { Blocker, BudgetType, DeploymentForm, DeploymentPreview, RiskLevel } from "@/lib/deployment";
@@ -291,10 +291,14 @@ export function CatiDeployment({ accounts, initial }: Props) {
                     <h2 className="text-lg font-semibold text-foreground">Budget per position</h2>
                     <label htmlFor="deploy-max-position" className="text-sm font-medium block">Maximum amount per position</label>
                     <div className="relative">
-                        <input id="deploy-max-position" inputMode="decimal" value={form.maxPositionUsdt} placeholder="e.g. 80" onChange={(e) => set("maxPositionUsdt", e.target.value)} className="w-full bg-secondary border border-border rounded-lg px-4 py-2 pr-16 text-foreground focus:border-primary focus:outline-none tabular-nums" />
+                        <input id="deploy-max-position" aria-describedby="position-help" aria-invalid={!!form.maxPositionUsdt.trim() && !decimalText(form.maxPositionUsdt)} inputMode="decimal" value={form.maxPositionUsdt} placeholder="e.g. 80" onChange={(e) => set("maxPositionUsdt", e.target.value)} className="w-full bg-secondary border border-border rounded-lg px-4 py-2 pr-16 text-foreground focus:border-primary focus:outline-none tabular-nums" />
                         <span className="absolute right-4 top-2 text-sm text-muted-foreground">USDT</span>
                     </div>
-                    <p className="text-xs text-muted-foreground">The bot sizes positions up to this limit, depending on funds and risk.</p>
+                    <p id="position-help" className="text-sm text-muted-foreground">This caps each position in USDT. The bot may open smaller positions.</p>
+                    {formProblem && form.maxPositionUsdt.trim() && <p role="alert" className="text-sm text-loss">{formProblem}</p>}
+                    {!formProblem && <a className="pilot-jump" href="#deployment-summary">
+                        {previewLoading ? "Checking limits…" : previewError || blockers.length || balanceStale ? "Review deployment issues" : "Review deployment summary"} ↓
+                    </a>}
                     <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="text-sm text-link hover:underline" aria-expanded={showAdvanced}>{showAdvanced ? "Hide advanced settings" : "Advanced settings"}</button>
                     {showAdvanced && (
                         <div className="space-y-3 pt-2 border-t border-border">
@@ -370,18 +374,18 @@ export function CatiDeployment({ accounts, initial }: Props) {
             </div>
 
             {/* What this means */}
-            <div className="min-w-0">
-                <div className="xl:sticky xl:top-20 bg-card border border-border rounded-xl p-4 space-y-4">
+            <div className="min-w-0 pilot-summary" id="deployment-summary" tabIndex={-1}>
+                <div className="bg-card border border-border rounded-xl p-4 space-y-4">
                     <div className="flex items-center justify-between">
                         <h3 className="font-bold text-foreground text-lg">Deployment summary</h3>
                         <button
                             type="button"
                             onClick={() => setRefreshTick((t) => t + 1)}
                             disabled={previewLoading || !!formProblem}
-                            className="text-muted-foreground hover:text-foreground disabled:opacity-40"
+                            className="inline-flex items-center gap-2 text-sm text-link disabled:opacity-50"
                             aria-label="Refresh preview"
                         >
-                            {previewLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                            {previewLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Refresh
                         </button>
                     </div>
 
@@ -395,7 +399,8 @@ export function CatiDeployment({ accounts, initial }: Props) {
 
                     {!formProblem && previewError && (
                         <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-loss text-sm">
-                            The preview could not be loaded, so nothing can be deployed yet. {previewError}
+                            <strong className="block">Preview unavailable</strong>{previewError}
+                            <button type="button" className="block mt-2 underline" disabled={previewLoading} onClick={() => setRefreshTick(t => t + 1)}>Retry preview</button>
                         </div>
                     )}
 
@@ -422,9 +427,9 @@ export function CatiDeployment({ accounts, initial }: Props) {
                             )}
                             {money ? (
                                 <>
-                                    <Row label="Maximum per position" value={formatUsdt(form.maxPositionUsdt)} />
+                                    <Row label="Maximum per position" value={formatUsdt(decimalText(form.maxPositionUsdt))} />
                                     <Row label="Max simultaneous positions" value={String(money.max_positions)} />
-                                    <Row label="Position-cap total" hint="Before account, margin and risk constraints" value={formatUsdt(String(Number(form.maxPositionUsdt)*Number(money.max_positions)))} />
+                                    <Row label="Position-cap total" hint="Before account, margin and risk constraints" value={formatUsdt(String(Number(decimalText(form.maxPositionUsdt))*Number(money.max_positions)))} />
                                     <details className="text-xs text-muted-foreground py-2"><summary className="cursor-pointer">Risk and sizing details</summary>
                                     <Row label="Risk capital" value={formatUsdt(preview.effective_budget)} />
                                     <Row
@@ -487,7 +492,7 @@ export function CatiDeployment({ accounts, initial }: Props) {
                                 disabled={previewLoading || deploying || balanceStale || !preview.can_deploy}
                                 checked={form.riskAcknowledged}
                                 onChange={(e) => set("riskAcknowledged", e.target.checked)}
-                                className="mt-1 h-4 w-4"
+                                className="mt-1 h-5 w-5 shrink-0"
                             />
                             <span>{preview.consent.text}</span>
                         </label>

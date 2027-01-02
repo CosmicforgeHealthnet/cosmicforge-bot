@@ -111,6 +111,7 @@ export default function Portfolio() {
 
   const {
     data: portfolioData,
+    refetch: retrySummary,
     isLoading,
     error,
   } = useQuery({
@@ -153,6 +154,7 @@ export default function Portfolio() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
+        <span role="status" className="sr-only">Loading portfolio…</span>
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
     );
@@ -162,9 +164,9 @@ export default function Portfolio() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] text-muted-foreground">
         <AlertCircle className="w-10 h-10 mb-2 text-loss" />
-        <p>Failed to load portfolio data.</p>
+        <p role="alert">Could not load portfolio balances.</p>
         <button
-          onClick={() => window.location.reload()}
+          onClick={() => retrySummary()}
           className="mt-4 px-4 py-2 text-sm bg-primary/10 text-link rounded-lg hover:bg-primary/20 transition-colors"
         >
           Retry

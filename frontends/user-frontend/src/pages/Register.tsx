@@ -172,7 +172,7 @@ export default function Register() {
 
                     <form onSubmit={handleRegister} className="space-y-4">
                         {error && (
-                            <div className="p-3 rounded-lg bg-red-500/10 border border-red-200 text-red-600 text-sm text-center">
+                            <div role="alert" className="p-3 rounded-lg bg-red-500/10 border border-red-200 text-red-600 text-sm text-center">
                                 {error}
                             </div>
                         )}

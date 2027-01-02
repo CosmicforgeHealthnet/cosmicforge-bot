@@ -25,13 +25,13 @@ export function AdvancedDashboard() {
     const [hideBalances, setHideBalances] = useState(false);
     const [showReconciliation, setShowReconciliation] = useState(false);
 
-    const { data: portfolioData, isLoading: isPortfolioLoading, error: portfolioError } = useQuery({
+    const { refetch: retryPortfolio, data: portfolioData, isLoading: isPortfolioLoading, error: portfolioError } = useQuery({
         queryKey: ['portfolio-summary'],
         queryFn: api.getPortfolioSummary,
         refetchInterval: 5000,
     });
 
-    const { data: brokerData, isError:brokerError,isLoading: isBrokersLoading } = useQuery({
+    const { refetch: retryAccounts, data: brokerData, isError:brokerError,isLoading: isBrokersLoading } = useQuery({
         queryKey: ['broker-accounts'],
         queryFn: api.getBrokerAccounts,
     });
@@ -64,7 +64,7 @@ export function AdvancedDashboard() {
     if (isLoading) {
         return (
             <div className="flex items-center justify-center min-h-[400px]">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                <span className="sr-only" role="status">Loading overview…</span><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
             </div>
         );
     }
@@ -74,8 +74,8 @@ export function AdvancedDashboard() {
         return (
             <div className="space-y-4"><TradingOverview accounts={brokerError ? undefined : accounts}/>
                 <AlertCircle className="w-10 h-10 mb-2 text-loss" />
-                <p>Portfolio or account data unavailable.</p>
-                <button onClick={() => window.location.reload()} className="mt-4 px-4 py-2 text-sm bg-primary/10 text-link rounded-lg hover:bg-primary/20 transition-colors">
+                <p role="alert">Portfolio or account data unavailable.</p>
+                <button onClick={() => { void retryAccounts(); void retryPortfolio(); }} className="mt-4 px-4 py-2 text-sm bg-primary/10 text-link rounded-lg hover:bg-primary/20 transition-colors">
                     Retry
                 </button>
             </div>

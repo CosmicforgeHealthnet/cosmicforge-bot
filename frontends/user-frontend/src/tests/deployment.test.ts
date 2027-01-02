@@ -37,6 +37,10 @@ test("empty advanced fields are null, not zero", () => {
 
 test("amounts are validated as plain positive decimals", () => {
     assert.equal(decimalText(" 1,250.50 "), "1250.50");
+    for (const ambiguous of ["80,5", "80,50", "1,000", "8,0.50", "9".repeat(400)]) {
+        assert.equal(decimalText(ambiguous), null);
+        assert.throws(() => buildDeploymentRequest(form({ maxPositionUsdt: ambiguous }), "dep-test"));
+    }
     for (const bad of ["", "0", "-5", "1e9", "abc", "1.2.3", "NaN", "Infinity"]) assert.equal(decimalText(bad), null, bad);
     assert.match(validateForm(form({ brokerAccountId: "" })) ?? "", /account/);
     assert.match(validateForm(form({ budgetValue: "0" })) ?? "", /budget/i);

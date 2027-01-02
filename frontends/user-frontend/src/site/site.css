@@ -1225,3 +1225,26 @@ main > .toolbar .cx-mark {
 .terminal .feed{display:block}
 .terminal .event{min-height:48px}
 @media(max-width:600px){.process-map div{font-size:11px;width:30%;text-align:center}.process-map{min-height:132px}}
+
+
+/* Public navigation, sign-in and account recovery. */
+.cx main form [role=alert] { color: var(--negative); overflow-wrap: anywhere; }
+.cx main form :is(input,select,textarea,button):focus-visible,
+.cx .mast :is(a,button):focus-visible { outline: 3px solid var(--cf-link); outline-offset: 3px; }
+.cx main form input:not([type=checkbox],[type=radio]) { min-height: 46px; border-color: color-mix(in srgb,var(--muted) 50%,var(--line)); }
+.cx main form input::placeholder { color: var(--cf-secondary); opacity: .9; }
+.cx main form button[type=submit] { min-height: 46px; }
+.cx main > .min-h-screen:has(#password):has(#email):not(:has(#confirmPassword)):has(a[href*="forgot-password"]) {
+  background: var(--cf-surface); padding: clamp(16px,5vw,64px) 14px;
+}
+.cx main > .min-h-screen:has(a[href*="forgot-password"]) > .max-w-md {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+  padding: clamp(22px,4vw,36px); box-shadow: 0 12px 32px #080f200a;
+}
+@media (max-width:640px) {
+  .cx main form :is(input,select,textarea) { font-size: 16px; }
+  .cx .mast .hamburger { min-width: 44px; min-height: 44px; }
+  .cx .mast nav.expanded { max-height: calc(100dvh - 84px); overscroll-behavior: contain; }
+  .cx main form button[aria-label*="password"] { min-width: 40px; }
+  .cx main .min-h-screen > .max-w-md { padding-inline: 18px; }
+}
