@@ -22,6 +22,22 @@ Follow [CAPABLE activation and DEMO certification](VPS_SUPERVISED_DEPLOYMENT.md#
 
 **Status:** host preparation reported complete; new attested recovery revision, signed deployment, post-release verification and trading certification pending. This record neither certifies strategy performance nor permits commercial launch.
 
+## 2 January 2027 — CAPABLE / DEMO activation checkpoint
+
+**Decision:** The operator authorized DEMO activation as the next stage toward BOTH and reported setting the root-owned release mode to `CAPABLE`. This is a staged host setting, not proof that the serving runtime has changed. No new LIVE entries are authorized by this record.
+
+- Recovery baseline: `f9e2ddaa05fa05bcd21dce57f0f855507f4e0001`. [Worker-handover correction PR #54](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/pull/54), [all eight PR checks](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/actions/runs/52877912192), and [signed main deployment and publication](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/actions/runs/53273754017) passed. VPS and all three production aliases were verified on the exact recovery SHA.
+- [Authenticated post-release diagnostics](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/actions/runs/53279543645) verified the LIVE-capable build, both configured and effective submission gates CLOSED, runtime ownership, PostgreSQL, SQLite, reconciliation, protection and lineage, backup header and retained rollback images. The periodic monitor was an optional REVIEW in that observation; the other 15 checks passed.
+- The operator then supplied VPS console output `RECOVERY PRECHECK PASSED` and `CAPABLE` after the guarded precheck of fresh diagnostics, exact revision, closed gates, LIVE build capability, zero local open positions/unresolved submissions, and complete zero-exposure/order-book evidence for the observed accounts. This refers to operator-reported evidence at that time, not an independently captured account-specific or venue certification.
+- This is a documentation-only revision for the distinct tested main release required by the [CAPABLE runbook](VPS_SUPERVISED_DEPLOYMENT.md#capable-activation-and-demo-certification). It makes no runtime, risk-policy, entitlement, credential, or strategy changes. Do not change the root mode to BOTH during the release.
+
+### CAPABLE acceptance and next decision
+
+1. Require all eight checks on the reviewed PR head, then on the resulting main revision. Use the existing signed supervised release and Vercel publication. Retain the prior attested SEALED recovery revision.
+2. Verify actual serving revision and signed LIVE-capable bot/user/admin images. Require configured and effective system DEMO submission OPEN, and configured and effective LIVE entry submission CLOSED. Verify runtime ownership, shared service health, reconciliation, backups, rollback, protection and monitoring.
+3. Independently complete the production customer/admin interactive journeys, including MFA and emergency access, using authorized identities. Certify the intended broker/market DEMO execution and recovery scenarios with explicitly authorized test accounts; ordinary eligible connected customers use their own accounts and consent, not a platform-owned trading account. Record observed fills, venue-side protective orders, reduction, revocation, retries and takeover without real-money test orders. Record account-specific ineligibility without classifying the whole platform as down.
+4. Production trading certification and strategy performance remain pending. BOTH is a separate release decision after DEMO certification; confirm account-level LIVE consent, eligibility, venue approval, risk/protection, and a retained CAPABLE rollback revision. Never interpret system capability as account permission.
+
 ## Evidence and scope
 
 - [PR #5](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/pull/5) established the previous baseline at `a2c0ae2c4f0eaf63f3f87f48d4dd6cdf3e8d628b`. [Main CI](https://github.com/CosmicforgeHealthnet/cosmicforge-bot/actions/runs/50249101048) passed eight jobs and skipped deployment.
